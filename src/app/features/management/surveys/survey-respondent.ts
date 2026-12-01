@@ -133,7 +133,7 @@ export class SurveyRespondent {
       if (this.previewSurvey()) return;
       this.audience();
       this.clientId();
-      this.linkParams().preview;
+      this.readOnly();
       this.api.company();
       untracked(() => void this.load());
     });

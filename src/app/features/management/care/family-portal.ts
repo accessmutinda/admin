@@ -115,6 +115,9 @@ export class FamilyPortal {
         this.api.records.allowed() &&
         this.api.records.access.can('care', 'family', 'read')),
   );
+  protected readonly queryParams = computed<{ preview?: string }>(() =>
+    this.preview() ? { preview: '1' } : {},
+  );
   protected readonly fullPreview = computed(() => false);
   protected readonly record = this.api.shared;
   protected readonly allowed = computed(() => {
@@ -263,9 +266,6 @@ export class FamilyPortal {
     if (page === 'surveys') return ['/family-portal', page];
     const s = this.selected();
     return s ? ['/family', s.clientId, s.accessId, page] : ['/family-portal', page];
-  }
-  protected queryParams() {
-    return this.preview() ? { preview: '1' } : {};
   }
   protected select(value: string): void {
     const choice = this.choices().find((c) => c.accessId === value);

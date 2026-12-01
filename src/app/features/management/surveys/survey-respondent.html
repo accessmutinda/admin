@@ -8,8 +8,17 @@
   @if (loading()) {
     <p class="feedback" role="status">Loading assigned surveys…</p>
   } @else if (loadError()) {
-    <p class="feedback error" role="alert">{{ loadError() }}</p>
-    <button class="button" (click)="load()">Retry</button>
+    <section class="panel">
+      <h2>Couldn’t load your surveys</h2>
+      <p class="feedback error" role="alert">{{ loadError() }}</p>
+      <p>Try again. If the problem continues, contact your care team for help.</p>
+      <div class="actions">
+        <button class="button primary" type="button" (click)="load()">Retry</button>
+        @if (assignmentId()) {
+          <a class="button" [routerLink]="homeLink()" [queryParams]="linkParams()">Back to surveys</a>
+        }
+      </div>
+    </section>
   } @else if (survey(); as form) {
     @if (done() || previousSubmission()) {
       <section class="panel confirmation" aria-live="polite">
@@ -444,7 +453,10 @@
       <span class="material-symbols-outlined hero-icon" aria-hidden="true">forum</span>
     </header>
     @if (assignmentId()) {
-      <p class="feedback" role="status">This assignment is currently unavailable.</p>
+      <p class="feedback" role="status">
+        This survey is unavailable. Choose a survey from the list below or contact your care team
+        if you expected to have access.
+      </p>
     }
     <section class="panel">
       <h2>

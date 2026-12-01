@@ -7,6 +7,8 @@ import { FamilyPortal } from './family-portal';
 import { ServiceUsersApi } from '../clients/service-users-api.service';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import type { PortalEntry } from '../surveys/survey-api';
+import { emptyAssignment, emptySurvey, question } from '../surveys/survey-models';
 const record = () => ({
   company_id: 'north',
   service_user_id: 'person-1',
@@ -84,9 +86,11 @@ describe('Connected family-facing portal', () => {
     params: BehaviorSubject<any>,
     query: BehaviorSubject<any>,
     scope: ReturnType<typeof signal<string>>,
-    shared: any;
+    shared: any,
+    surveyEntries: PortalEntry[];
   beforeEach(async () => {
     shared = record();
+    surveyEntries = [];
     scope = signal('north:family');
     params = new BehaviorSubject(
       convertToParamMap({ clientId: 'person-1', accessId: 'family-1', page: 'overview' }),
@@ -107,6 +111,8 @@ describe('Connected family-facing portal', () => {
           etag: '"v1"',
         };
       if (path.includes('/content?')) return new Blob(['Shared file'], { type: 'application/pdf' });
+      if (path.endsWith('/family-portal/surveys'))
+        return { entries: surveyEntries, preview: false };
       if (/family-portal\?/.test(path))
         return {
           company_id: 'north',
@@ -139,7 +145,10 @@ describe('Connected family-facing portal', () => {
             snapshot: { paramMap: params.value, queryParamMap: query.value },
           },
         },
-        { provide: CompanyAccessService, useValue: { canPath: () => true } },
+        {
+          provide: CompanyAccessService,
+          useValue: { canPath: () => true, companyId: signal('north') },
+        },
         {
           provide: AuthService,
           useValue: {
@@ -214,6 +223,35 @@ describe('Connected family-facing portal', () => {
       'json',
     );
     expect(fixture.nativeElement.textContent).toContain('Approved wellbeing update');
+  });
+  it('keeps the survey form loaded when opening an assignment and changing consent', async () => {
+    const survey = {
+      ...emptySurvey('Family / Advocates'),
+      title: 'Family Care Feedback',
+      status: 'Published' as const,
+      questions: [question('text', 'What could we improve?')],
+    };
+    const assignment = {
+      ...emptyAssignment(survey),
+      status: 'Active' as const,
+      consent: true,
+      consentText: 'I agree to take part.',
+    };
+    surveyEntries = [{ survey, assignment, draft: null, completed: false, recipient: '' }];
+
+    await page('surveys');
+    expect(fixture.nativeElement.textContent).toContain('Open Survey');
+    query.next(convertToParamMap({ assignment: assignment.id }));
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-survey-title]').textContent).toBe(survey.title);
+
+    const consent: HTMLInputElement = fixture.nativeElement.querySelector('.consent input');
+    consent.click();
+    await settle(fixture);
+    expect(consent.checked).toBe(true);
+    expect(fixture.nativeElement.querySelector('.consent input')).toBe(consent);
+    expect(request.mock.calls.filter(([path]) => path.endsWith('/family-portal/surveys')))
+      .toHaveLength(1);
   });
   it('sends a family reply inside CareVerity with an idempotency key', async () => {
     await page('messages');
