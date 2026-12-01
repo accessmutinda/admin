@@ -323,6 +323,21 @@ describe('Roster API company boundaries', () => {
     expect(await service.loadPackages('client')).toBe(false);
     expect(service.data().calls).toEqual([]);
   });
+  it('keeps the directory visible while loading packages for another person', async () => {
+    request.mockResolvedValueOnce(packagePage(workspace.calls));
+    await service.loadPackages('client');
+    let finish!: (value: ReturnType<typeof packagePage>) => void;
+    request.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+
+    const pending = service.loadPackages('second-client');
+    expect(service.data().clients.map((client) => client.id)).toEqual(['client']);
+    expect(service.data().calls).toEqual([]);
+    expect(service.packageMeta()?.metrics.active_packages).toBe(77);
+
+    finish(packagePage([{ ...workspace.calls[0], id: 'second-call', clientId: 'second-client' }]));
+    expect(await pending).toBe(true);
+    expect(service.data().calls.map((call) => call.id)).toEqual(['second-call']);
+  });
   it('uses the editor version when a package refresh has a newer version', async () => {
     request.mockResolvedValue(packagePage(workspace.calls));
     await service.loadPackages('client');

@@ -265,8 +265,7 @@
 .cv-management .app-body .page-content:not(:has(cv-ecm-wallboard)) .client-content,
 .cv-management .app-body .page-content:not(:has(cv-ecm-wallboard)) .client-overview-grid,
 .cv-management .app-body .page-content:not(:has(cv-ecm-wallboard)) .payroll-overview,
-.cv-management .app-body .page-content:not(:has(cv-ecm-wallboard)) .rota-overview-lower,
-.cv-management .app-body .page-content:not(:has(cv-ecm-wallboard)) .rota-package-grid {
+.cv-management .app-body .page-content:not(:has(cv-ecm-wallboard)) .rota-overview-lower {
   gap: var(--panel-gap);
 }
 .cv-management .app-body .page-content:not(:has(cv-ecm-wallboard)) .directory-heading-icon,

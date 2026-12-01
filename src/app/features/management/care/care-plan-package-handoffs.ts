@@ -35,7 +35,7 @@ import { PackageHandoff } from './care-plan.models';
     <p class="message">
       {{
         connected()
-          ? 'Review care needs in the service user care plan and configure the authorised recurring calls below.'
+          ? 'Review care needs in the service user care plan before configuring authorised recurring calls.'
           : 'Simulated handoff only. These steps do not alter recurring calls or published allocations.'
       }}
     </p>

@@ -297,17 +297,34 @@ describe('Connected rota screens', () => {
     );
     fixture.destroy();
   });
-  it('renders call packages from the API without allocation workflow cards', async () => {
+  it('finds a service user by reference and adds calls from the selected package panel', async () => {
     TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
+    workspace.clients.push({
+      ...workspace.clients[0],
+      id: 'other-client',
+      name: 'Another person',
+      reference: 'SU-2',
+    });
     const fixture = TestBed.createComponent(Rota);
     await settle(fixture);
-    const editor = fixture.componentInstance as any;
-    editor.packageClient.set('client');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.package-add-call')).toBeNull();
+    const search = root.querySelector<HTMLInputElement>('input[aria-label="Search service users"]')!;
+    search.value = ' SU-1 ';
+    search.dispatchEvent(new Event('input'));
     await settle(fixture);
-    expect(fixture.nativeElement.querySelector('.rota-call-list').textContent).toContain(
-      'Recorded instructions',
-    );
-    expect(fixture.nativeElement.querySelector('.rota-workflows')).toBeNull();
+    const [person] = Array.from(root.querySelectorAll<HTMLButtonElement>('.package-person-select'));
+    expect(root.querySelectorAll('.package-person-select')).toHaveLength(1);
+    person.click();
+    await settle(fixture);
+    expect(person.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('#selected-call-packages-title')?.textContent?.trim()).toBe('Recorded person');
+    expect(root.querySelector('.rota-call-list')?.textContent).toContain('Recorded instructions');
+    expect(root.querySelector('.rota-workflows')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.package-add-call')!.click();
+    await settle(fixture);
+    expect((fixture.componentInstance as any).call.clientId).toBe('client');
+    expect(root.querySelector('[role="dialog"] #rota-modal-title')?.textContent?.trim()).toBe('Call package');
   });
   it('shows an open check-in independently of the second carer in visit history', async () => {
     TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'history' };

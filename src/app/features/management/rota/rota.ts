@@ -62,7 +62,7 @@ import {
     'form.ng-submitted input.ng-invalid { border-color: #b42318; outline: 1px solid #b42318; }',
   ],
   templateUrl: './rota.html',
-  styleUrl: './call-package-instructions.css',
+  styleUrls: ['./call-package-instructions.css', './call-packages.css'],
 })
 export class Rota {
   protected readonly service = inject(RosterApi);
@@ -403,7 +403,7 @@ export class Rota {
     this.service
       .data()
       .clients.filter((c) =>
-        `${c.name} ${c.reference} ${c.postcode}`.toLowerCase().includes(this.query().toLowerCase()),
+        `${c.name} ${c.reference} ${c.postcode}`.toLowerCase().includes(this.query().trim().toLowerCase()),
       ),
   );
   protected readonly audit = computed(() =>

@@ -58,6 +58,7 @@ export class RosterApi {
     history?: Record<string, string>;
   } = { start: londonDate(), end: addDays(londonDate(), 30), client: '' };
   private generation = 0;
+  private packageScope = '';
   private candidateGeneration = 0;
   private destroyed = false;
   private readonly intents = new Map<string, string>();
@@ -375,11 +376,12 @@ export class RosterApi {
   async loadPackages(client = ''): Promise<boolean> {
     const scope = this.scope(),
       generation = ++this.generation;
+    const previous = this.packageScope === scope && this.packageMeta() ? this.raw() : null;
     this.period = { start: londonDate(), end: londonDate(), client: '', packages: client };
-    this.raw.set(null);
+    this.raw.set(previous ? { ...previous, calls: [] } : null);
     this.overview.set(null);
     this.publishing.set(null);
-    this.packageMeta.set(null);
+    if (!previous) this.packageMeta.set(null);
     this.historyMeta.set(null);
     this.error.set('');
     this.loading.set(true);
@@ -417,6 +419,7 @@ export class RosterApi {
           calls.some((c) => c.clientId !== client || c.company_id !== this.records.companyId()))
       )
         throw Error('The call packages do not match this service user. Reload the register.');
+      this.packageScope = scope;
       this.raw.set({ ...context, calls });
       this.packageMeta.set(meta);
       return true;
