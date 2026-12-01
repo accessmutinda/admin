@@ -18,6 +18,7 @@ import { ServiceLocation, hasCoordinates } from './locations.models';
 export type MapLocation = Pick<ServiceLocation, 'id' | 'name' | 'latitude' | 'longitude'> & {
   kind?: 'service-user' | 'care-worker';
   badge?: string;
+  tone?: string;
   label?: string;
   offset?: readonly [number, number];
 };
@@ -61,6 +62,7 @@ export const LOCATION_MAP_TILES = new InjectionToken('Location map tiles', {
 export class LocationMap {
   readonly locations = input.required<MapLocation[]>();
   readonly route = input<readonly MapPoint[]>([]);
+  readonly comparisonRoute = input<readonly MapPoint[]>([]);
   readonly mapLabel = input('Service locations map');
   readonly emptyTitle = input('No coordinates recorded');
   readonly emptyMessage = input('Add latitude and longitude to show locations here.');
@@ -74,10 +76,13 @@ export class LocationMap {
   private observer?: ResizeObserver;
   private markers = new Map<string, L.Marker>();
   private routeLine?: L.Polyline;
+  private comparisonLine?: L.Polyline;
   private extent = '';
 
   constructor() {
-    afterRenderEffect(() => this.renderMap(this.mapped(), this.selectedId(), this.route()));
+    afterRenderEffect(() =>
+      this.renderMap(this.mapped(), this.selectedId(), this.route(), this.comparisonRoute()),
+    );
     inject(DestroyRef).onDestroy(() => this.removeMap());
   }
 
@@ -85,6 +90,7 @@ export class LocationMap {
     locations: MapLocation[],
     selectedId: string | undefined,
     route: readonly MapPoint[],
+    comparison: readonly MapPoint[],
   ): void {
     if (!locations.length) {
       this.removeMap();
@@ -121,6 +127,21 @@ export class LocationMap {
     } else {
       this.routeLine?.remove();
       this.routeLine = undefined;
+    }
+    const comparisonPoints = comparison.map(([latitude, longitude]) =>
+      L.latLng(latitude, longitude),
+    );
+    if (comparisonPoints.length > 1) {
+      this.comparisonLine ??= L.polyline([], {
+        color: '#7b29bf',
+        weight: 4,
+        dashArray: '7, 6',
+        interactive: false,
+      }).addTo(map);
+      this.comparisonLine.setLatLngs(comparisonPoints);
+    } else {
+      this.comparisonLine?.remove();
+      this.comparisonLine = undefined;
     }
     const ids = new Set(locations.map((location) => location.id));
     for (const [id, marker] of this.markers) {
@@ -177,6 +198,7 @@ export class LocationMap {
             this.select.emit(location.id);
           }
         };
+      if (element) element.dataset['tone'] = location.tone ?? '';
       element?.setAttribute('aria-label', 'Select ' + label);
       element?.setAttribute('aria-pressed', String(selected));
       element?.setAttribute('title', label);
@@ -188,11 +210,12 @@ export class LocationMap {
     const extent = JSON.stringify([
       locations.map((row) => [row.id, row.latitude, row.longitude]).sort(),
       route,
+      comparison,
     ]);
     if (extent !== this.extent) {
       map.invalidateSize({ pan: false });
       const points = locations.map((row) => L.latLng(row.latitude!, row.longitude!));
-      map.fitBounds(L.latLngBounds(points.concat(routePoints)), {
+      map.fitBounds(L.latLngBounds(points.concat(routePoints, comparisonPoints)), {
         padding: [32, 32],
         maxZoom: 15,
         animate: false,
@@ -207,6 +230,7 @@ export class LocationMap {
     this.map?.remove();
     this.map = undefined;
     this.routeLine = undefined;
+    this.comparisonLine = undefined;
     this.markers.clear();
     this.extent = '';
   }

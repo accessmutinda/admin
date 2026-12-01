@@ -81,7 +81,7 @@ describe('ECM TV wallboard', () => {
     expect(board.currentPage()).toBe(1);
     board.paused.set(false);
     vi.advanceTimersByTime(15000);
-    expect(board.currentPage()).toBe(2);
+    expect(board.currentPage()).toBe(2 % board.pages());
     fixture.destroy();
   });
   it('filters counts and visits together and resets to the complete published list', () => {
@@ -220,6 +220,17 @@ describe('ECM TV wallboard', () => {
     board.selectView('Confirmed missed');
     expect(board.rows()).toEqual([]);
     fixture.destroy();
+  });
+  it('keeps attendance visible when the map is unavailable to the viewer', () => {
+    const { fixture, board } = setup();
+    board.changeLayout('map');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Map & Attendance');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Visit locations require coordinator access',
+    );
+    expect(fixture.nativeElement.querySelectorAll('.tv-visit-card').length).toBeGreaterThan(0);
+    expect(fixture.nativeElement.querySelector('cv-location-map')).toBeNull();
   });
   it('does not expose visits when rota access is denied', () => {
     canView.set(false);

@@ -14,6 +14,9 @@ import { FormsModule } from '@angular/forms';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
 import { Router } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
+import { LocationMap, type MapLocation } from '../locations/location-map';
+import { postcodeDistrict } from '../rota/postcode-districts';
 import { A11yModule } from '@angular/cdk/a11y';
 import { EcmApi } from './ecm-api.service';
 import { EcmService } from './ecm.service';
@@ -30,25 +33,47 @@ import {
   visitMonitoring,
 } from './ecm-attendance-monitoring';
 
+type WallboardGeoSubject = {
+  id: string;
+  kind: string;
+  savedPosition: { latitude: number; longitude: number } | null;
+};
 type WallboardRow = { v: MonitoredVisit; live: VisitMonitoring };
-import { RISK_FLAGS, RiskFlag, RotaVisit, addDays, londonDate, londonInstant } from '../rota/rota.models';
+import {
+  RISK_FLAGS,
+  RiskFlag,
+  RotaVisit,
+  addDays,
+  londonDate,
+  londonInstant,
+} from '../rota/rota.models';
 import { ManagementStore } from '../shared/management.store';
 import { AccessRequired } from '../shared/access-required';
 import { Logo } from '../../../shared/ui/logo';
 
 @Component({
   selector: 'cv-ecm-wallboard',
-  imports: [FormsModule, MatSelectModule, CvSelect, A11yModule, AccessRequired, Logo],
+  imports: [FormsModule, MatSelectModule, CvSelect, A11yModule, AccessRequired, Logo, LocationMap],
   templateUrl: './ecm-wallboard.html',
   encapsulation: ViewEncapsulation.None,
-  styleUrls: ['./ecm-wallboard.css', './ecm-wallboard-layout.css'],
+  styleUrls: ['./ecm-wallboard.css', './ecm-wallboard-layout.css', './ecm-wallboard-register.css'],
 })
 export class EcmWallboard {
   protected readonly service = inject(EcmService);
   protected readonly api = this.service.connected ? (this.service as unknown as EcmApi) : null;
   protected readonly store = inject(ManagementStore);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService, { optional: true });
+  protected readonly layout = signal<'operations' | 'map'>('operations');
+  protected readonly day = signal('');
+  protected readonly area = signal('');
+  protected readonly staffFilter = signal('');
+  protected readonly selectedPin = signal<string | undefined>(undefined);
+  private readonly geo = signal<{ scope: string; subjects: WallboardGeoSubject[] } | null>(null);
+  protected readonly geoError = signal('');
+  private geoGeneration = 0;
   protected readonly now = signal(Date.now());
+  protected readonly boardDay = computed(() => this.day() || londonDate(new Date(this.now())));
   protected readonly refreshed = signal(Date.now());
   protected readonly filtersOpen = signal(false);
   protected readonly call = signal('');
@@ -58,6 +83,7 @@ export class EcmWallboard {
   protected readonly highOnly = signal(false);
   protected readonly view = signal('All visits');
   protected readonly page = signal(0);
+  protected readonly urgentPage = signal(0);
   protected readonly paused = signal(false);
   protected readonly fullscreenActive = signal(!!document.fullscreenElement);
   protected readonly fullscreenError = signal('');
@@ -72,13 +98,24 @@ export class EcmWallboard {
     'In progress',
     'Completed',
     'Manager action',
+    'Late / missed',
+    'On time',
   ];
   protected readonly monitoringStates = monitoringStates;
+  protected readonly legend = [
+    'on-time',
+    'early',
+    'slightly-late',
+    'critically-late',
+    'upcoming',
+    'completed',
+  ] as const;
   protected readonly statuses = Object.entries(monitoringStates);
   protected readonly all = computed<WallboardRow[]>(() =>
     this.service.rota.can('view')
-      ? this.service.rota.data().visits
-          .filter((v) => v.state === 'Published' && onBoardDate(v, londonDate(new Date(this.now()))))
+      ? this.service.rota
+          .data()
+          .visits.filter((v) => v.state === 'Published' && onBoardDate(v, this.boardDay()))
           .map((v) => ({
             v,
             live: visitMonitoring(v, this.now(), this.service.data(), (id) => this.personName(id)),
@@ -92,6 +129,8 @@ export class EcmWallboard {
   protected readonly filtered = computed(() =>
     this.all().filter(
       ({ v, live }) =>
+        (!this.area() || this.district(v) === this.area()) &&
+        (!this.staffFilter() || v.staffIds.includes(this.staffFilter())) &&
         (!this.call() || v.callName === this.call()) &&
         (!this.status() || live.state === this.status()) &&
         (!this.risk() || this.flags(v).includes(this.risk() as RiskFlag)) &&
@@ -109,7 +148,7 @@ export class EcmWallboard {
     const rows = this.filtered();
     return [
       {
-        label: 'Visits today',
+        label: 'Expected visits',
         value: rows.length,
         tone: 'blue',
         icon: 'event_note',
@@ -130,18 +169,20 @@ export class EcmWallboard {
         view: 'Late visits',
       },
       {
-        label: 'Needs attention',
-        value: rows.filter((r) => this.matches(r, 'Manager action')).length,
+        label: 'Late / missed',
+        value: rows.filter((r) => this.matches(r, 'Late / missed')).length,
         tone: 'red',
         icon: 'warning',
-        view: 'Manager action',
+        view: 'Late / missed',
       },
       {
-        label: 'In progress',
-        value: rows.filter((r) => this.matches(r, 'In progress')).length,
+        label: this.layout() === 'map' ? 'On time' : 'In progress',
+        value: rows.filter((r) =>
+          this.matches(r, this.layout() === 'map' ? 'On time' : 'In progress'),
+        ).length,
         tone: 'green',
         icon: 'monitor_heart',
-        view: 'In progress',
+        view: this.layout() === 'map' ? 'On time' : 'In progress',
       },
       {
         label: 'Completed',
@@ -150,17 +191,76 @@ export class EcmWallboard {
         icon: 'task_alt',
         view: 'Completed',
       },
-    ];
+    ].sort((a, b) => {
+      const order = [
+        'All visits',
+        'In progress',
+        'On time',
+        'Early arrivals',
+        'Late visits',
+        'Late / missed',
+        'Completed',
+      ];
+      return order.indexOf(a.view) - order.indexOf(b.view);
+    });
   });
+  protected readonly districts = computed(() => {
+    const counts = new Map<string, number>();
+    for (const { v } of this.all()) {
+      const name = this.district(v);
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return [...counts].sort(([a], [b]) => a.localeCompare(b));
+  });
+  protected readonly staffOptions = computed(() =>
+    [
+      ...new Map(
+        this.all().flatMap(({ live }) =>
+          live.workers
+            .filter((w) => w.personId && w.name)
+            .map((w) => [w.personId!, w.name!] as const),
+        ),
+      ).entries(),
+    ].sort((a, b) => a[1].localeCompare(b[1])),
+  );
+  protected readonly mapAllowed = computed(() => {
+    const access = this.api?.records.access;
+    return !!access?.can('care', 'ecm', 'edit') && access.can('care', 'records', 'read');
+  });
+  protected readonly markers = computed<MapLocation[]>(() => {
+    if (!this.mapAllowed() || this.geo()?.scope !== this.api?.scope()) return [];
+    const byClient = new Map(
+      this.geo()
+        ?.subjects.filter((s) => s.kind === 'service-user')
+        .map((s) => [s.id, s.savedPosition]) ?? [],
+    );
+    const distinct = new Map<string, WallboardRow>();
+    for (const row of this.rows())
+      if (!distinct.has(row.v.clientId)) distinct.set(row.v.clientId, row);
+    return [...distinct.values()].flatMap((row) => {
+      const point = byClient.get(row.v.clientId);
+      if (!point || row.v.location === 'Community') return [];
+      return [
+        {
+          id: row.v.clientId,
+          name: row.v.clientName,
+          ...point,
+          kind: 'service-user',
+          tone: monitoringStates[row.live.state].tone,
+        },
+      ];
+    });
+  });
+  protected readonly selectedVisits = computed(() =>
+    this.markers().some((marker) => marker.id === this.selectedPin())
+      ? this.rows().filter(({ v }) => v.clientId === this.selectedPin())
+      : [],
+  );
   protected readonly compact = toSignal(inject(BreakpointObserver).observe('(max-height: 850px)'));
-  protected readonly pageSize = computed(() => (this.compact()?.matches ? 2 : 4));
-  protected readonly attentionSize = computed(() => (this.compact()?.matches ? 1 : 2));
+  protected readonly pageSize = computed(() => (this.compact()?.matches ? 7 : 10));
+  protected readonly attentionSize = computed(() => (this.compact()?.matches ? 2 : 3));
   protected readonly pages = computed(() =>
-    Math.max(
-      1,
-      Math.ceil(this.rows().length / this.pageSize()),
-      Math.ceil(this.attention().length / this.attentionSize()),
-    ),
+    Math.max(1, Math.ceil(this.rows().length / this.pageSize())),
   );
   protected readonly currentPage = computed(() => this.page() % this.pages());
   protected readonly visible = computed(() => {
@@ -170,25 +270,42 @@ export class EcmWallboard {
   });
   protected readonly visibleAttention = computed(() => {
     const rows = this.attention();
-    const start =
-      (this.currentPage() % Math.max(1, Math.ceil(rows.length / this.attentionSize()))) *
-      this.attentionSize();
+    const start = (this.urgentPage() % this.urgentPages()) * this.attentionSize();
     return rows.slice(start, start + this.attentionSize());
   });
-  protected readonly highCount = computed(() => this.rows().filter((r) => this.isHigh(r.v)).length);
+  protected readonly urgentPages = computed(() =>
+    Math.max(1, Math.ceil(this.attention().length / this.attentionSize())),
+  );
   protected readonly filterCount = computed(
     () =>
-      [this.call(), this.status(), this.risk(), this.double(), this.highOnly()].filter(Boolean)
-        .length,
+      [
+        this.call(),
+        this.status(),
+        this.risk(),
+        this.double(),
+        this.highOnly(),
+        this.area(),
+        this.staffFilter(),
+      ].filter(Boolean).length,
   );
 
   protected refresh(): void {
     if (this.api) void this.api.load();
-    else this.refreshed.set(this.now());
+    if (this.layout() === 'map') void this.loadMap();
+    if (!this.api) this.refreshed.set(this.now());
   }
 
   constructor() {
     this.api?.connect();
+    effect(() => {
+      this.api?.scope();
+      if (this.layout() === 'map' && this.mapAllowed()) void this.loadMap();
+      else {
+        this.geoGeneration++;
+        this.geo.set(null);
+        this.selectedPin.set(undefined);
+      }
+    });
     afterNextRender(() => document.getElementById('tv-wallboard-title')?.focus());
     effect(() => {
       this.service.data();
@@ -198,9 +315,12 @@ export class EcmWallboard {
     let rotation = 0;
     const timer = setInterval(() => {
       this.now.set(Date.now());
+      if (this.layout() === 'map' && this.mapAllowed() && this.now() % 60000 < 1000)
+        void this.loadMap();
       if (!this.api && this.now() - this.refreshed() >= 180000) this.refreshed.set(this.now());
       if (!this.paused() && !this.filtersOpen() && ++rotation >= 15) {
         this.next();
+        this.nextUrgent();
         rotation = 0;
       }
     }, 1000);
@@ -208,6 +328,7 @@ export class EcmWallboard {
     document.addEventListener('fullscreenchange', onFullscreen);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
+      this.geoGeneration++;
       document.removeEventListener('fullscreenchange', onFullscreen);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     });
@@ -224,7 +345,18 @@ export class EcmWallboard {
       case 'Early arrivals':
         return live.workers.some((worker) => worker.arrival === 'early');
       case 'Late visits':
-        return live.state === 'slightly-late' || live.workers.some((worker) => worker.arrival === 'slightly-late');
+        return (
+          live.state === 'slightly-late' ||
+          live.workers.some((worker) => worker.arrival === 'slightly-late')
+        );
+      case 'On time':
+        return live.workers.some((worker) => worker.arrival === 'on-time');
+      case 'Late / missed':
+        return (
+          ['critically-late', 'missing-check-in', 'missing-check-out', 'confirmed-missed'].includes(
+            live.state,
+          ) || live.workers.some((worker) => worker.arrival === 'critically-late')
+        );
       case 'Confirmed missed':
         return live.state === 'confirmed-missed';
       case 'Not checked in':
@@ -303,14 +435,67 @@ export class EcmWallboard {
       month: 'short',
     }).format(this.now());
   }
+  protected changeLayout(layout: 'operations' | 'map'): void {
+    this.layout.set(layout);
+    if (layout === 'operations' && this.day()) this.changeDate('');
+    this.selectView('All visits');
+  }
+  protected changeDate(day: string): void {
+    this.day.set(day);
+    this.page.set(0);
+    this.urgentPage.set(0);
+    this.api?.selectDate(day);
+  }
+  protected district(visit: RotaVisit): string {
+    return (
+      postcodeDistrict(
+        this.service.rota.data().clients.find((client) => client.id === visit.clientId)?.postcode ??
+          '',
+      ) || 'Area not recorded'
+    );
+  }
+  private async loadMap(): Promise<void> {
+    const api = this.api;
+    if (!api || !this.auth || !this.mapAllowed()) return;
+    const company = api.records.companyId();
+    const scope = api.scope();
+    const generation = ++this.geoGeneration;
+    this.geoError.set('');
+    const current = () =>
+      this.geoGeneration === generation &&
+      api.scope() === scope &&
+      this.mapAllowed() &&
+      this.layout() === 'map';
+    try {
+      const result = await this.auth.api<{ company_id: string; subjects: WallboardGeoSubject[] }>(
+        `/companies/${company}/ecm/geomap?kind=service-user`,
+      );
+      if (current() && result.company_id === company)
+        this.geo.set({
+          scope,
+          subjects: result.subjects.filter((subject) => subject.kind === 'service-user'),
+        });
+    } catch {
+      if (current()) {
+        this.geo.set(null);
+        this.geoError.set('Visit map could not be loaded.');
+      }
+    }
+  }
   protected selectView(view: string): void {
     this.view.set(view);
     this.page.set(0);
+    this.urgentPage.set(0);
+  }
+  protected nextUrgent(): void {
+    this.urgentPage.update((page) => (page + 1) % this.urgentPages());
   }
   protected next(direction = 1): void {
     this.page.set((this.currentPage() + direction + this.pages()) % this.pages());
   }
   protected reset(): void {
+    this.area.set('');
+    this.staffFilter.set('');
     this.call.set('');
     this.status.set('');
     this.risk.set('');

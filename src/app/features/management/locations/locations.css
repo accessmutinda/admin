@@ -402,7 +402,7 @@
 }
 .loc-map {
   position: relative;
-  height: 190px;
+  height: var(--loc-map-height, 190px);
   border: 1px solid #dfe8ed;
   border-radius: 6px;
   background: #f0f7f4;

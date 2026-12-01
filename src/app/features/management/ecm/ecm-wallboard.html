@@ -1,33 +1,31 @@
-@if (api?.loading()) {
-  <p role="status">Loading current visit records…</p>
-}
-@if (api?.error()) {
-  <p role="alert">{{ api?.error() }}</p>
-}
-<section class="tv" aria-label="Live ECM TV wallboard">
+<section class="tv tv-register-view" aria-label="Live ECM TV wallboard">
   <header class="tv-header">
     <div class="tv-brand">
       <cv-logo tone="light" /><span></span>
       <div>
-        <p>CARE DELIVERY · OPERATIONS LIVE</p>
-        <h1 id="tv-wallboard-title" tabindex="-1">ECM TV wallboard</h1>
+        <h1 id="tv-wallboard-title" tabindex="-1">
+          ECM TV Wallboard · {{ layout() === 'map' ? 'Map & Attendance' : 'Operations Summary' }}
+        </h1>
+        <p>Live visits, attendance and location verification across care areas</p>
       </div>
     </div>
     <div class="tv-time">
-      <span class="tv-live-label"><i></i> LIVE · {{ store.company()?.code }} · UK TIME</span
-      ><strong
-        >{{ time(now()) }}<small>{{ time(now(), true).slice(-2) }}</small></strong
-      ><span>{{ dateLabel() }}</span>
+      <span class="tv-live-label"><i></i>{{ api?.error() ? 'Updates interrupted' : 'Live' }}</span>
+      <strong>{{ time(now(), true) }}</strong>
+      <span>{{ dateLabel() }}</span>
     </div>
     <div class="tv-controls">
+      <button (click)="refresh()" [disabled]="!!api?.loading()" aria-label="Refresh wallboard">
+        <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+        Refresh every {{ api ? '15 sec' : '3 min' }}
+      </button>
       @if (!fullscreenActive()) {
         <button (click)="fullscreen()" aria-label="Enter browser full screen">
-          <span class="material-symbols-outlined">fullscreen</span>
+          <span class="material-symbols-outlined" aria-hidden="true">fullscreen</span>
         </button>
       }
-      <button (click)="exit()">
-        <span class="material-symbols-outlined" aria-hidden="true">close_fullscreen</span>Exit TV
-        mode
+      <button (click)="exit()" aria-label="Exit TV mode">
+        <span class="material-symbols-outlined" aria-hidden="true">close_fullscreen</span>
       </button>
     </div>
   </header>
@@ -39,261 +37,355 @@
       permissionsTitle="Visits & Rota access"
     />
   } @else {
+    @if (api?.error(); as error) {
+      <p class="tv-error" role="alert">{{ error }}</p>
+    }
     <div class="tv-metrics">
       @for (metric of totals(); track metric.label) {
         <button
           class="tv-metric"
           [attr.data-tone]="metric.tone"
-          [class.tv-has-alert]="metric.value > 0 && metric.tone === 'red'"
           [class.selected]="view() === metric.view"
           [attr.aria-pressed]="view() === metric.view"
           (click)="selectView(metric.view)"
         >
-          <span
+          <span class="material-symbols-outlined" aria-hidden="true">{{ metric.icon }}</span>
+          <span class="tv-metric-text"
             >{{ metric.label
-            }}<span class="material-symbols-outlined" aria-hidden="true">{{
-              metric.icon
-            }}</span></span
-          ><strong>{{
-            api && !api.loadedAt() ? '—' : metric.value.toString().padStart(2, '0')
-          }}</strong
-          ><small>{{
-            metric.view === 'Manager action' && metric.value
-              ? 'Immediate attention required'
-              : metric.view === 'All visits'
-                ? 'Published visits · today'
-                : 'Select to view visits'
-          }}</small>
+            }}<strong>{{ api && !api.loadedAt() ? '—' : metric.value }}</strong></span
+          >
         </button>
       }
     </div>
     <nav class="tv-toolbar" aria-label="Wallboard views">
       <div>
         <button
-          [class.active]="view() === 'All visits' && !highOnly()"
-          (click)="highOnly.set(false); selectView('All visits')"
+          [class.active]="layout() === 'operations'"
+          [attr.aria-pressed]="layout() === 'operations'"
+          (click)="changeLayout('operations')"
         >
-          All visits</button
-        ><button
-          [class.active]="view() === 'Manager action'"
-          (click)="selectView('Manager action')"
+          Operations summary
+        </button>
+        <button
+          [class.active]="layout() === 'map'"
+          [attr.aria-pressed]="layout() === 'map'"
+          (click)="changeLayout('map')"
         >
-          Needs attention</button
-        ><button
-          [class.active]="highOnly()"
-          [attr.aria-pressed]="highOnly()"
-          (click)="highOnly.set(!highOnly()); page.set(0)"
-        >
-          High risk <span>{{ highCount() }}</span>
+          Map &amp; attendance
+        </button>
+        <button [class.active]="view() === 'Manager action'" (click)="selectView('Manager action')">
+          Needs attention
         </button>
       </div>
       <div class="tv-toolbar-right">
-        <span>{{ rows().length }} of {{ all().length }} visits</span
-        ><button (click)="filtersOpen.set(true)" [attr.aria-expanded]="filtersOpen()">
+        @if (layout() === 'map' && api) {
+          <label class="tv-date-control"
+            >Visit date
+            <input type="date" [ngModel]="boardDay()" (ngModelChange)="changeDate($event)"
+          /></label>
+        }
+        <button (click)="filtersOpen.set(true)" [attr.aria-expanded]="filtersOpen()">
           <span class="material-symbols-outlined" aria-hidden="true">tune</span>Filters
           {{ filterCount() ? '· ' + filterCount() : '' }}
         </button>
       </div>
     </nav>
-    <div class="tv-board">
-      <section class="tv-priority">
-        <div class="tv-lane-heading">
-          <div>
-            <p>ACT FIRST</p>
-            <h2>
-              Attention queue <span>{{ attention().length }}</span>
+    <div class="tv-register-grid" [class.tv-map-layout]="layout() === 'map'">
+      @if (layout() === 'map') {
+        <section class="tv-surface tv-map-panel" aria-labelledby="tv-map-title">
+          <div class="tv-section-head">
+            <h2 id="tv-map-title">
+              <span class="material-symbols-outlined" aria-hidden="true">location_on</span>Live
+              Visit Map
             </h2>
           </div>
-          <span class="material-symbols-outlined" aria-hidden="true">notification_important</span>
+          @if (mapAllowed()) {
+            @defer {
+              <cv-location-map
+                [locations]="markers()"
+                [selectedId]="selectedPin()"
+                (select)="selectedPin.set($event)"
+                mapLabel="Planned visit locations"
+                emptyTitle="No mapped visits"
+                [emptyMessage]="
+                  geoError() || 'Saved service-user locations appear here for matching home visits.'
+                "
+              />
+            } @placeholder {
+              <p role="status">Loading visit map…</p>
+            }
+            <small class="tv-map-source"
+              >Pins show planned visit locations. Check-in and check-out verification appears in the
+              register.</small
+            >
+            @if (selectedVisits().length) {
+              <div class="tv-map-selection">
+                <div class="tv-section-head">
+                  <h3>{{ selectedVisits()[0].v.clientName }}</h3>
+                  <button (click)="selectedPin.set(undefined)" aria-label="Close selected visit">
+                    ×
+                  </button>
+                </div>
+                @for (r of selectedVisits(); track r.v.id) {
+                  <div class="tv-map-visit">
+                    <strong>{{ r.v.start }}–{{ r.v.end }} · {{ r.v.callName }}</strong>
+                    <span
+                      [attr.data-tone]="monitoringStates[r.live.state].tone"
+                      class="tv-status-pill"
+                      >{{ displayStatus(r) }}</span
+                    >
+                    @for (worker of r.live.workers; track $index) {
+                      <span
+                        >{{ worker.name || 'Unallocated' }} · In
+                        {{ attendanceTime(worker.checkInAt) }} · Out
+                        {{ attendanceTime(worker.checkOutAt) }}</span
+                      >
+                    }
+                  </div>
+                }
+              </div>
+            }
+          } @else {
+            <p class="tv-map-source">Visit locations require coordinator access.</p>
+          }
+        </section>
+      }
+      <section class="tv-surface tv-register" aria-labelledby="tv-register-title">
+        <div class="tv-section-head">
+          <h2 id="tv-register-title">
+            <span class="material-symbols-outlined" aria-hidden="true">list</span
+            >{{ layout() === 'map' ? 'Live Calls' : 'Live Visits / ECM' }}
+          </h2>
+          <div class="tv-inline-filters">
+            <select
+              aria-label="Care area"
+              [ngModel]="area()"
+              (ngModelChange)="area.set($event); page.set(0)"
+            >
+              <option value="">All care areas</option>
+              @for (option of districts(); track option[0]) {
+                <option [value]="option[0]">{{ option[0] }}</option>
+              }
+            </select>
+            @if (layout() === 'operations') {
+              <select
+                aria-label="Care worker"
+                [ngModel]="staffFilter()"
+                (ngModelChange)="staffFilter.set($event); page.set(0)"
+              >
+                <option value="">All staff</option>
+                @for (option of staffOptions(); track option[0]) {
+                  <option [value]="option[0]">{{ option[1] }}</option>
+                }
+              </select>
+            } @else {
+              <select
+                aria-label="Status"
+                [ngModel]="status()"
+                (ngModelChange)="status.set($event); page.set(0)"
+              >
+                <option value="">All statuses</option>
+                @for (entry of statuses; track entry[0]) {
+                  <option [value]="entry[0]">{{ entry[1].label }}</option>
+                }
+              </select>
+            }
+          </div>
         </div>
-        <div class="tv-priority-cards">
+        <div class="tv-table-scroll" role="region" aria-label="Live visit register" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th>Service user</th>
+                <th>Staff name</th>
+                <th>Planned time</th>
+                <th>Actual in</th>
+                <th>Actual out</th>
+                <th>Visit status</th>
+                <th>Check-in geo</th>
+                <th>Check-out geo</th>
+              </tr>
+            </thead>
+            @for (r of visible(); track r.v.id) {
+              <tbody class="tv-visit-card" [attr.data-tone]="monitoringStates[r.live.state].tone">
+                @for (worker of r.live.workers; track $index) {
+                  <tr>
+                    @if ($first) {
+                      <th scope="rowgroup" [attr.rowspan]="r.live.workers.length">
+                        <strong>{{ r.v.clientName }}</strong
+                        ><small>{{ r.v.callName }}</small>
+                        @if (r.v.carers > 1) {
+                          <small>{{ arrivals(r) }}/{{ r.v.carers }} arrived</small>
+                        }
+                      </th>
+                    }
+                    <td>{{ worker.name || 'Unallocated' }}</td>
+                    <td class="tv-planned-time">{{ r.v.start }}–{{ r.v.end }}</td>
+                    <td
+                      class="tv-actual"
+                      [attr.data-tone]="
+                        worker.arrival ? monitoringStates[worker.arrival].tone : null
+                      "
+                    >
+                      <strong>{{ attendanceTime(worker.checkInAt) }}</strong>
+                    </td>
+                    <td class="tv-actual">
+                      <strong>{{ attendanceTime(worker.checkOutAt) }}</strong>
+                    </td>
+                    <td>
+                      <span
+                        class="tv-status-pill"
+                        [attr.data-tone]="monitoringStates[worker.state].tone"
+                        >{{ monitoringStates[worker.state].label }}</span
+                      >
+                      @if (
+                        worker.arrival &&
+                        worker.arrival !== worker.state &&
+                        worker.arrival !== 'on-time'
+                      ) {
+                        <small
+                          class="tv-arrival-label"
+                          [attr.data-tone]="monitoringStates[worker.arrival].tone"
+                          >{{ monitoringStates[worker.arrival].label }}</small
+                        >
+                      }
+                      @if ($first && attentionMessage(r); as concern) {
+                        <small class="tv-visit-concern" [title]="concern">{{ concern }}</small>
+                      }
+                    </td>
+                    <td
+                      [class.tv-gps-warning]="
+                        !!worker.checkInAt && worker.checkInLocation?.state !== 'verified'
+                      "
+                    >
+                      {{ worker.checkInAt ? gps(worker.checkInLocation) : '—' }}
+                    </td>
+                    <td
+                      [class.tv-gps-warning]="
+                        !!worker.checkOutAt && worker.checkOutLocation?.state !== 'verified'
+                      "
+                    >
+                      {{ worker.checkOutAt ? gps(worker.checkOutLocation) : '—' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            } @empty {
+              <tbody>
+                <tr>
+                  <td colspan="8" class="tv-table-empty">
+                    {{
+                      api && !api.loadedAt()
+                        ? 'Loading published visits…'
+                        : all().length
+                          ? 'No matching visits'
+                          : 'No published visits for this date'
+                    }}
+                    @if (all().length) {
+                      <button (click)="reset()">Reset filters</button>
+                    }
+                  </td>
+                </tr>
+              </tbody>
+            }
+          </table>
+        </div>
+        <div class="tv-register-page">
+          <span>Showing {{ visible().length }} of {{ rows().length }} visits</span>
+          <div>
+            <button (click)="next(-1)" [disabled]="pages() === 1" aria-label="Previous visit page">
+              <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+            </button>
+            <strong>{{ currentPage() + 1 }} of {{ pages() }}</strong>
+            <button (click)="next()" [disabled]="pages() === 1" aria-label="Next visit page">
+              <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            </button>
+            <button
+              (click)="paused.set(!paused())"
+              [attr.aria-pressed]="paused()"
+              [attr.aria-label]="paused() ? 'Resume page rotation' : 'Pause page rotation'"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">{{
+                paused() ? 'play_arrow' : 'pause'
+              }}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+      @if (layout() === 'operations') {
+        <aside class="tv-surface tv-urgent" aria-labelledby="tv-urgent-title">
+          <div class="tv-section-head">
+            <h2 id="tv-urgent-title">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>Urgent visits
+              ({{ attention().length }})
+            </h2>
+            @if (urgentPages() > 1) {
+              <button (click)="nextUrgent()" aria-label="Next urgent visit page">
+                <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+              </button>
+            }
+          </div>
           @for (r of visibleAttention(); track r.v.id) {
             <article
-              class="tv-priority-card"
+              class="tv-urgent-card"
               [attr.data-tone]="monitoringStates[r.live.state].tone === 'red' ? 'red' : 'amber'"
             >
-              <div class="tv-card-top">
-                <span class="tv-status-label"
-                  ><span class="material-symbols-outlined" aria-hidden="true">{{
-                    monitoringStates[r.live.state].tone === 'red' ? 'warning' : 'schedule'
-                  }}</span
-                  >{{ displayStatus(r) }}</span
-                >
+              <div>
+                <strong>{{ r.v.start }}–{{ r.v.end }}</strong
+                ><span class="tv-status-pill">{{ displayStatus(r) }}</span>
               </div>
               <h3>{{ r.v.clientName }}</h3>
-              <p class="tv-visit-time">
-                {{ r.v.start }}–{{ r.v.end }} <span>· {{ r.v.callName }}</span>
-              </p>
-              <p class="tv-carers">{{ names(r) }}</p>
+              <p>{{ names(r) }}{{ isHigh(r.v) ? ' · High risk' : '' }}</p>
               @if (attentionMessage(r); as concern) {
-                <p class="tv-concern">{{ concern }}</p>
+                <p>{{ concern }}</p>
               }
-              <div class="tv-card-tags">
-                @if (isHigh(r.v)) {
-                  <span>High risk</span>
-                }
-                @if (r.v.carers === 2) {
-                  <span>Double-up · {{ arrivals(r) }}/2 arrived</span>
-                }
-                @for (flag of flags(r.v); track flag) {
-                  <span>{{ flag }}</span>
-                }
-              </div>
             </article>
           } @empty {
-            <div class="tv-empty">
-              <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
-              <h3>
-                {{ api && !api.loadedAt() ? 'Loading visit alerts…' : 'Nothing needs attention' }}
-              </h3>
-              <p>
-                {{
-                  api && !api.loadedAt()
-                    ? 'Waiting for current company records.'
-                    : 'No alerts in the selected visits.'
-                }}
-              </p>
-            </div>
+            <p class="tv-map-source">No urgent visits in the current selection.</p>
           }
-        </div>
-      </section>
-      <section class="tv-visits">
-        <div class="tv-lane-heading">
-          <div>
-            <p>CARE AT A GLANCE</p>
-            <h2>
-              {{ highOnly() ? 'High-risk visits' : view() }} <span>{{ rows().length }}</span>
-            </h2>
-          </div>
-          <span class="tv-lane-note">Priority order</span>
-        </div>
-        <div class="tv-visit-cards">
-          @for (r of visible(); track r.v.id) {
-            <article class="tv-visit-card" [attr.data-tone]="monitoringStates[r.live.state].tone">
-              <div class="tv-visit-card-top">
-                <strong>
-                  {{ r.v.start }}–{{ r.v.end }}
-                  @if (r.live.plannedMinutes !== null) {
-                    <small>· {{ r.live.plannedMinutes }} min planned</small>
-                  }
-                </strong>
-                <span
-                  class="tv-call-badge"
-                  [style.background]="service.data().styles[r.v.callName]?.background"
-                  [style.color]="service.data().styles[r.v.callName]?.color"
-                  >{{ r.v.callName }}</span
-                >
-              </div>
-              <h3>{{ r.v.clientName }}</h3>
-              <div class="tv-visit-status">
-                <span><i></i>{{ displayStatus(r) }}</span>
-                @if (r.v.carers > 1) {
-                  <strong>{{ arrivals(r) }}/{{ r.v.carers }} arrived</strong>
-                }
-              </div>
-              <ul class="tv-workers" aria-label="Care worker attendance">
-                @for (worker of r.live.workers; track $index) {
-                  <li>
-                    <div class="tv-worker-heading">
-                      <strong>{{ worker.name || 'Unallocated' }}</strong>
-                      <span [attr.data-tone]="monitoringStates[worker.arrival || worker.state].tone">
-                        {{ monitoringStates[worker.arrival || worker.state].label }}
-                        @if (worker.arrivalOffsetMinutes; as offset) {
-                          · {{ offset < 0 ? -offset + 'm early' : offset + 'm late' }}
-                        }
-                      </span>
-                    </div>
-                    <div class="tv-worker-times">
-                      <span>In <strong>{{ attendanceTime(worker.checkInAt) }}</strong></span>
-                      <span>Out <strong>{{ attendanceTime(worker.checkOutAt) }}</strong></span>
-                      @if (worker.actualMinutes !== null) { <span>{{ worker.actualMinutes }} min in care</span> }
-                      @if (worker.state === 'missing-check-out') { <span class="tv-gps-warning">Missing check-out</span> }
-                    </div>
-                    @if (worker.checkInAt || worker.checkOutAt) {
-                      <div class="tv-worker-gps">
-                        @if (worker.checkInAt) {
-                          <span [class.tv-gps-warning]="worker.checkInLocation?.state !== 'verified'">
-                            In: {{ gps(worker.checkInLocation) }}
-                          </span>
-                        }
-                        @if (worker.checkOutAt) {
-                          <span [class.tv-gps-warning]="worker.checkOutLocation?.state !== 'verified'">
-                            Out: {{ gps(worker.checkOutLocation) }}
-                          </span>
-                        }
-                      </div>
-                    }
-                  </li>
-                }
-              </ul>
-              <div class="tv-card-tags">
-                @if (isHigh(r.v)) {
-                  <span class="tv-risk-tag">High risk</span>
-                }
-                @if (r.v.carers === 2) { <span>Double-up</span> }
-                @if (attentionMessage(r); as concern) { <span class="tv-concern">{{ concern }}</span> }
-              </div>
-            </article>
-          } @empty {
-            <div class="tv-empty">
-              <span class="material-symbols-outlined" aria-hidden="true">event_available</span>
-              <h3>
-                {{
-                  api && !api.loadedAt()
-                    ? 'Loading published visits…'
-                    : all().length
-                      ? 'No matching visits'
-                      : 'No published visits today'
-                }}
-              </h3>
-              <p>
-                {{
-                  api && !api.loadedAt()
-                    ? 'Waiting for current company records.'
-                    : all().length
-                      ? 'Adjust your filters to see more visits.'
-                      : 'Published rota visits will appear here automatically.'
-                }}
-              </p>
-              @if (all().length) {
-                <button (click)="reset()">Reset filters</button>
-              }
-            </div>
-          }
-        </div>
-      </section>
+        </aside>
+      }
     </div>
-    <footer class="tv-footer">
-      <span
-        ><i></i
-        >{{
-          api && !api.loadedAt()
-            ? 'Waiting for visit records'
-            : 'Updated ' + time(refreshed(), true)
-        }}
-        · Refresh every {{ api ? '15 sec' : '3 min' }}
-        <button (click)="refresh()" [disabled]="!!api?.loading()" aria-label="Refresh wallboard">
-          <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-        </button></span
-      >
-      <div>
-        <button (click)="next(-1)" [disabled]="pages() === 1" aria-label="Previous visit page">
-          <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button
-        ><span
-          >PAGE <strong>{{ currentPage() + 1 }} / {{ pages() }}</strong></span
-        ><button (click)="next()" [disabled]="pages() === 1" aria-label="Next visit page">
-          <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button
-        ><button
-          (click)="paused.set(!paused())"
-          [attr.aria-pressed]="paused()"
-          [attr.aria-label]="paused() ? 'Resume page rotation' : 'Pause page rotation'"
-        >
-          <span class="material-symbols-outlined" aria-hidden="true">{{
-            paused() ? 'play_arrow' : 'pause'
-          }}</span></button
-        ><span>{{ paused() ? 'Paused' : 'Rotates every 15s' }}</span>
-      </div>
-      <span class="tv-privacy-note">Authorised office display · {{ store.company()?.name }}</span>
+    <div class="tv-bottom">
+      <section class="tv-surface tv-status-key">
+        <h2>Visit status colours</h2>
+        @for (key of legend; track key) {
+          <span class="tv-status-pill" [attr.data-tone]="monitoringStates[key].tone">{{
+            monitoringStates[key].label
+          }}</span>
+        }
+      </section>
+      @if (layout() === 'operations') {
+        <section class="tv-surface tv-areas">
+          <h2>Care area overview</h2>
+          <div>
+            @for (district of districts(); track district[0]) {
+              <button
+                (click)="area.set(area() === district[0] ? '' : district[0]); page.set(0)"
+                [attr.aria-pressed]="area() === district[0]"
+              >
+                {{ district[0] }}<strong>{{ district[1] }}</strong>
+              </button>
+            } @empty {
+              <p>No care areas in the daily roster.</p>
+            }
+          </div>
+        </section>
+      } @else {
+        <section class="tv-surface tv-areas">
+          <h2>Location verification</h2>
+          <p>
+            GPS is captured at check-in and check-out. The register shows each event’s verification
+            and distance from the saved visit location when available.
+          </p>
+        </section>
+      }
+    </div>
+    <footer class="tv-register-foot">
+      {{
+        api && !api.loadedAt() ? 'Waiting for visit records' : 'Updated ' + time(refreshed(), true)
+      }}
+      · {{ store.company()?.name }} · Authorised office display
     </footer>
   }
   @if (fullscreenError()) {

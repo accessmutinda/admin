@@ -1,373 +1,111 @@
 cv-ecm-wallboard {
   display: block;
-  --tv-navy: #0f2d4a;
-  --tv-muted: #a7becf;
 }
 .tv {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: radial-gradient(ellipse at 75% 0%, #174561 0%, #0b233b 65%);
-  color: #f6fafc;
-  padding: 16px 20px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  height: 100dvh;
   overflow: auto;
 }
 .tv button {
   color: inherit;
   font: inherit;
-  border: 1px solid #ffffff25;
-  border-radius: 8px;
-  background: #ffffff08;
+  border: 1px solid #ffffff55;
+  border-radius: 7px;
+  background: #ffffff0d;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 9px 10px;
+  gap: 5px;
+  padding: 6px 8px;
   cursor: pointer;
 }
 .tv button:hover {
-  background: #ffffff18;
+  filter: brightness(0.96);
 }
 .tv button:focus-visible,
-.tv select:focus-visible {
-  outline: 3px solid #5ae3cf;
-  outline-offset: 3px;
+.tv select:focus-visible,
+.tv input:focus-visible {
+  outline: 2px solid #007caa;
+  outline-offset: 2px;
 }
 .tv button:disabled {
-  opacity: 0.35;
+  opacity: 0.45;
+  cursor: default;
 }
 .tv .material-symbols-outlined {
   font-size: 22px;
 }
-.tv-header {
+.tv h1,
+.tv h2,
+.tv h3,
+.tv p {
+  margin: 0;
+}
+.tv-header,
+.tv-brand,
+.tv-controls,
+.tv-toolbar,
+.tv-toolbar > div {
   display: flex;
   align-items: center;
-  gap: 20px;
-  flex-shrink: 0;
+  gap: 8px;
+}
+.tv-header {
+  justify-content: space-between;
+  gap: 14px;
 }
 .tv-brand {
-  display: flex;
-  align-items: center;
-  gap: 16px;
   flex: 1;
+  gap: 14px;
 }
 .tv-brand > span {
   height: 44px;
   width: 1px;
-  background: #ffffff25;
-}
-.tv-brand p,
-.tv-lane-heading p,
-.tv-filter-heading p {
-  color: #65d8c9;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 2px;
-}
-.tv h1 {
-  color: white;
-  font-size: clamp(24px, 2vw, 36px);
-  letter-spacing: -1px;
+  background: #ffffff55;
 }
 .tv-time {
   display: grid;
   grid-template-columns: auto auto;
-  column-gap: 10px;
-  align-items: center;
+  column-gap: 8px;
 }
 .tv-live-label {
-  grid-column: 1/-1;
-  font-size: 10px;
-  color: #9bbaca;
-  letter-spacing: 1.5px;
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 12px;
+  color: #16452c;
+  border-radius: 16px;
+  background: white;
+  padding: 3px 8px;
 }
-.tv-time > strong {
-  font-size: clamp(36px, 3.2vw, 56px);
-  font-weight: 600;
-  letter-spacing: -2px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-.tv-time strong small {
-  color: #77a6b8;
-  margin-left: 6px;
-  font-size: 20px;
-  letter-spacing: 0;
-}
-.tv-time > span:last-child {
-  color: #aac2d1;
-  font-size: 13px;
-}
-i,
 .tv-live-label i {
   display: inline-block;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #32d5bb;
-  margin-right: 6px;
+  background: #35ad60;
+  margin-right: 5px;
 }
-.tv-controls {
-  display: flex;
-  gap: 8px;
+.tv-time strong {
+  font-variant-numeric: tabular-nums;
+}
+.tv-time > span:last-child {
+  font-size: 12px;
 }
 .tv-metrics {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  flex-shrink: 0;
-}
-.tv .tv-metric {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  text-align: left;
-  padding: 8px 12px 6px;
-  border-radius: 12px;
-  background: #183c56;
-  position: relative;
-  overflow: hidden;
-  border-color: #3b6077;
-}
-.tv-metric > span {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-transform: uppercase;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.8px;
-}
-.tv-metric > strong {
-  font-size: clamp(38px, 3.6vw, 68px);
-  line-height: 1.15;
-  font-weight: 600;
-  letter-spacing: -2px;
-  font-variant-numeric: tabular-nums;
-}
-.tv-metric > small {
-  color: #bed2df;
-  font-size: 10px;
-}
-.tv .tv-metric[data-tone='amber'] {
-  background: linear-gradient(120deg, #a95a08, #d48717);
-  border-color: #ecac45;
-}
-.tv .tv-metric[data-tone='red'] {
-  background: linear-gradient(120deg, #a91f3e, #e4484f);
-  border-color: #fc7f8d;
-}
-.tv .tv-metric[data-tone='teal'] {
-  background: linear-gradient(120deg, #086764, #099688);
-  border-color: #20b3a2;
-}
-.tv .tv-metric[data-tone='green'] {
-  background: linear-gradient(120deg, #19583b, #24754a);
-  border-color: #61aa80;
-}
-.tv .tv-metric[data-tone='pink'] {
-  background: linear-gradient(120deg, #753552, #a64f75);
-  border-color: #d787a8;
-}
-.tv-metric[data-tone='red'] > small,
-.tv-metric[data-tone='amber'] > small {
-  color: #fff2e5;
-}
-.tv .tv-metric.selected {
-  box-shadow: inset 0 -3px #c8ffef;
-}
-.tv-has-alert::after {
-  content: '';
-  position: absolute;
-  width: 130px;
-  height: 130px;
-  border: 20px solid #ffffff09;
-  border-radius: 50%;
-  right: -48px;
-  bottom: -45px;
 }
 .tv-toolbar {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  flex-shrink: 0;
 }
 .tv-toolbar > div {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.tv-toolbar button {
-  border-color: transparent;
-  color: #b5cbd8;
-  font-size: 12px;
-  padding: 8px 10px;
-}
-.tv-toolbar button.active {
-  background: #3ed6bc1c;
-  color: #6de7d3;
-  border-color: #38bda855;
-}
-.tv-toolbar button span:not(.material-symbols-outlined) {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: #ffffff15;
-}
-.tv-toolbar-right > span {
-  color: #94adbe;
-  font-size: 12px;
-}
-.tv-board {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr);
-  gap: 16px;
-  flex: 1;
-  min-height: 0;
-}
-.tv-priority,
-.tv-visits {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  gap: 10px;
-}
-.tv-lane-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-shrink: 0;
-}
-.tv .tv-lane-heading h2 {
-  font-size: 20px;
-  color: #f6fafc;
-  margin-top: 3px;
-}
-.tv-lane-heading h2 span {
-  font-size: 12px;
-  color: #aac6d6;
-  background: #ffffff0c;
-  padding: 3px 8px;
-  border-radius: 5px;
-  margin-left: 6px;
-}
-.tv-lane-heading > .material-symbols-outlined {
-  color: #f69f78;
-}
-.tv-lane-note {
-  font-size: 11px;
-  color: #8eabbf;
-}
-.tv-priority-cards {
-  display: grid;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  flex: 1;
-  min-height: 0;
-}
-.tv-priority-card {
-  border-radius: 12px;
-  border: 1px solid #df954855;
-  border-left: 5px solid #efa943;
-  background: linear-gradient(120deg, #654324, #3b3433);
-  padding: 10px 12px;
-  overflow: auto;
-}
-.tv-priority-card[data-tone='red'] {
-  border-color: #fc697666;
-  border-left-color: #ff6677;
-  background: linear-gradient(120deg, #812a40, #4b2b3e);
-  box-shadow: 0 0 22px #fa425b0b;
-}
-.tv-card-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  align-items: start;
-}
-.tv-status-label {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  text-transform: uppercase;
-  font-size: 11px;
-  letter-spacing: 0.6px;
-  color: #ffcf9a;
-  font-weight: 700;
-}
-[data-tone='red'] .tv-status-label {
-  color: #ffc4cd;
-}
-.tv-card-top > strong {
-  font-size: 32px;
-  line-height: 1;
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-}
-.tv-card-top strong small {
-  max-width: 35px;
-  font-size: 8px;
-  line-height: 1.4;
-  letter-spacing: 1px;
-}
-.tv h3 {
-  font-size: clamp(17px, 1.3vw, 24px);
-  line-height: 1.25;
-  font-weight: 600;
-  margin-top: 8px;
-  color: #fff;
-  letter-spacing: -0.5px;
-}
-.tv .tv-visit-time {
-  font-size: 15px;
-  color: #fbe5e1;
-  font-weight: 600;
-  margin-top: 5px;
-  line-height: 1.3;
-}
-.tv-visit-time span {
-  color: #dec3bc;
-  font-size: 12px;
-  font-weight: 400;
-}
-.tv .tv-carers {
-  color: #acc5d6;
-  font-size: 12px;
-  line-height: 1.4;
-  margin-top: 6px;
-}
-.tv-priority-card .tv-carers {
-  color: #e4cfd0;
-}
-.tv-card-tags {
-  display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 10px;
 }
-.tv-card-tags span {
-  font-size: 9px;
-  font-weight: 500;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: #ffffff0b;
-  border: 1px solid #ffffff16;
-  color: #b8ccd9;
-}
-.tv-priority-card .tv-card-tags span {
-  color: #ffdfd8;
-  border-color: #ffffff22;
-}
-.tv-visit-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  flex: 1;
-  min-height: 0;
+@media (max-width: 700px) {
+  .tv-brand > span {
+    display: none;
+  }
+  .tv-brand {
+    flex-wrap: wrap;
+  }
 }
