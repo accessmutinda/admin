@@ -13,7 +13,7 @@ import { InspectorProviderApi } from './inspector-provider-api.service';
 import { NavigationEnd } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { PageNavigation } from '../../core/navigation/page-navigation.service';
-import { PageLoading } from '../../shared/layouts/page-loading';
+import { PageTransition } from '../../shared/layouts/page-transition';
 import { CompanyAccessService } from '../../core/access/company-access.service';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -26,7 +26,7 @@ import { INSPECTOR_PAGES } from './inspector.models';
 
 @Component({
   selector: 'cv-inspector-layout',
-  imports: [PageLoading, RouterLink, RouterLinkActive, RouterOutlet, A11yModule],
+  imports: [PageTransition, RouterLink, RouterLinkActive, RouterOutlet, A11yModule],
   styleUrl: './inspector-layout.css',
   template: `
     <a class="skip" href="#inspector-content">Skip to content</a>
@@ -105,8 +105,8 @@ import { INSPECTOR_PAGES } from './inspector.models';
         >
       </header>
       <main id="inspector-content" tabindex="-1">
-        @if (navigationState.localDestination('inspector'); as destination) {
-          <cv-page-loading [url]="destination" />
+        @if (navigationState.localDestination('inspector')) {
+          <cv-page-transition class="cv-page-transition-inline" />
         }
         <div
           class="inspector-route-content"

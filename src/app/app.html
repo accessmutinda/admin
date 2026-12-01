@@ -1,18 +1,15 @@
 <cv-session-timeout />
 <div
   class="app-route-content"
-  [hidden]="!ready() || !!navigation.rootDestination()"
-  [attr.inert]="!ready() || navigation.rootDestination() ? '' : null"
+  [hidden]="loading()"
+  [attr.inert]="loading() ? '' : null"
 >
   <router-outlet />
 </div>
-@if (ready() && navigation.rootDestination(); as destination) {
-  <cv-page-transition [url]="destination" />
+@if (loading()) {
+  <cv-page-transition />
 }
-@if (!ready()) {
-  <cv-page-transition [url]="initialPath" />
-}
-@if (failed()) {
+@if (!loading() && failed()) {
   <div role="alert" class="p-6">
     <p>This page could not be loaded.</p>
     <button type="button" (click)="retry()">Retry</button>

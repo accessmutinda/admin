@@ -1,6 +1,6 @@
 import { PageNavigation } from './core/navigation/page-navigation.service';
 import { PageTransition } from './shared/layouts/page-transition';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,10 +15,10 @@ import { SessionTimeout } from './core/auth/session-timeout';
 export class App {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
-  protected readonly navigation = inject(PageNavigation);
-  protected readonly ready = signal(false);
+  private readonly navigation = inject(PageNavigation);
+  private readonly ready = signal(false);
+  protected readonly loading = computed(() => !this.ready() || !!this.navigation.rootDestination());
   protected readonly failed = signal(false);
-  protected readonly initialPath = window.location.pathname;
   constructor() {
     this.router.events
       .pipe(

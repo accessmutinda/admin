@@ -14,8 +14,8 @@ import { Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from './core/auth/auth.service';
 import { App } from './app';
-describe('Application session skeleton', () => {
-  it('renders the branded shell before session restoration and defers routing until authority is known', async () => {
+describe('Application loading screen', () => {
+  it('keeps the logo loader visible through session restoration and the first navigation', async () => {
     let restore!: () => void;
     const initialize = vi.fn(() => new Promise<void>((resolve) => (restore = resolve)));
     TestBed.configureTestingModule({
@@ -40,17 +40,26 @@ describe('Application session skeleton', () => {
     const navigate = vi.spyOn(router, 'initialNavigation').mockImplementation(() => {});
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[aria-busy=true]')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('mat-spinner')).toBeNull();
+    const loader = fixture.nativeElement.querySelector('cv-page-transition');
+    const content = fixture.nativeElement.querySelector('.app-route-content');
+    expect(loader.querySelector('img').getAttribute('src')).toBe('brand/logo-icon.png');
+    expect(loader.querySelector('cv-skeleton, form')).toBeNull();
+    expect(content.hidden).toBe(true);
+    expect(content.hasAttribute('inert')).toBe(true);
     expect(navigate).not.toHaveBeenCalled();
     restore();
     await Promise.resolve();
     expect(navigate).toHaveBeenCalledOnce();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('cv-page-transition')).toBe(loader);
+    expect(content.hidden).toBe(true);
     events.next(new NavigationEnd(1, '/auth/sign-in', '/auth/sign-in'));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('cv-auth-loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('cv-page-transition')).toBeNull();
+    expect(content.hidden).toBe(false);
+    expect(content.hasAttribute('inert')).toBe(false);
   });
-  it('shows the global destination skeleton while a page transition is pending and restores on cancellation', () => {
+  it('shows the logo for portal and authentication transitions and restores content on cancellation', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -75,7 +84,7 @@ describe('Application session skeleton', () => {
     fixture.detectChanges();
     events.next(new NavigationStart(2, '/staff-portal/tasks'));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('cv-page-transition cv-page-loading')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('cv-page-transition img')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.app-route-content').hidden).toBe(true);
     events.next(
       new NavigationCancel(
@@ -90,6 +99,6 @@ describe('Application session skeleton', () => {
     expect(fixture.nativeElement.querySelector('.app-route-content').hidden).toBe(false);
     events.next(new NavigationStart(3, '/auth/forgot-password'));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('cv-page-transition cv-auth-loading')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('cv-page-transition img')).toBeTruthy();
   });
 });
