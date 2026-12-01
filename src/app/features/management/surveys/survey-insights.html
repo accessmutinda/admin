@@ -1,0 +1,455 @@
+<div class="survey-ui">
+  <header class="spread page-title">
+    <div>
+      <h1>{{ analytics() ? 'Survey Analytics & Insights' : 'Surveys & Feedback' }}</h1>
+      <p>
+        {{
+          analytics()
+            ? 'Explore survey feedback, trends and improvement priorities across audiences.'
+            : 'Create accessible surveys, collect feedback and turn responses into better care.'
+        }}
+      </p>
+    </div>
+    @if (analytics()) {
+      <div class="actions">
+        <button class="button" (click)="exportCsv()">
+          <span class="material-symbols-outlined" aria-hidden="true">download</span> Export CSV
+        </button>
+        <button class="button primary" (click)="print()">
+          <span class="material-symbols-outlined" aria-hidden="true">description</span> Print Report
+        </button>
+      </div>
+    }
+  </header>
+  @if (analytics()) {
+    <section class="panel filters" aria-label="Analytics filters">
+      <label
+        >Analytics Period<select [ngModel]="period()" (ngModelChange)="period.set(+$event)">
+          <option [ngValue]="30">Last 30 Days</option>
+          <option [ngValue]="60">Last 60 Days</option>
+          <option [ngValue]="90">Last 90 Days</option>
+          <option [ngValue]="120">Last 120 Days</option>
+        </select></label
+      >
+      <label
+        >Survey Type<select [ngModel]="audience()" (ngModelChange)="audience.set($event)">
+          <option value="">All Surveys</option>
+          @for (value of audiences; track value) {
+            <option>{{ value }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Service / Location<select [ngModel]="location()" (ngModelChange)="location.set($event)">
+          <option value="">All Services</option>
+          @for (value of locations; track value) {
+            <option>{{ value }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Response Mode<select [ngModel]="filter()" (ngModelChange)="filter.set($event)">
+          <option value="">All Modes</option>
+          <option>Standard</option>
+          <option>Easy Read</option>
+          <option>Visual Choice</option>
+          <option>Voice Assisted</option>
+        </select></label
+      >
+    </section>
+  }
+  <section class="metric-grid" aria-label="Survey summary">
+    @for (metric of analytics() ? analyticMetrics() : dashboardMetrics(); track metric.label) {
+      <article class="cv-metric" [attr.data-card-tone]="metric.tone">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ metric.icon }}</span>
+        <div>
+          <h2 class="cv-metric-label">{{ metric.label }}</h2>
+          <strong>{{ metric.value }}</strong
+          ><small>{{ metric.note }}</small>
+        </div>
+      </article>
+    }
+  </section>
+  @if (!analytics()) {
+    <div class="grid survey-overview-grid">
+      <section class="create-card">
+        <div>
+          <h2>
+            <span class="material-symbols-outlined" aria-hidden="true">add_box</span> Create New
+            Survey
+          </h2>
+          <p>Build an accessible survey from a template or start from scratch.</p>
+          <a class="button" routerLink="/manage/surveys/builder"
+            ><span class="material-symbols-outlined" aria-hidden="true">add</span> Create Survey</a
+          >
+          <a
+            class="create-link"
+            routerLink="/manage/surveys/builder"
+            [queryParams]="{ survey: staff, copy: 1 }"
+            ><span class="material-symbols-outlined" aria-hidden="true">description</span> Use Staff
+            Template</a
+          >
+        </div>
+        <span class="material-symbols-outlined create-art" aria-hidden="true"
+          >assignment_turned_in</span
+        >
+      </section>
+      <section class="panel">
+        <div class="spread">
+          <h2>
+            <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+            Scheduled Surveys
+          </h2>
+          <a routerLink="/manage/surveys/assignments">View all <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="table-scroll" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th>Survey</th>
+                <th>Audience</th>
+                <th>Starts</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of scheduled(); track item.id) {
+                <tr>
+                  <td>
+                    <a
+                      routerLink="/manage/surveys/assignments"
+                      [queryParams]="{ assignment: item.id }"
+                      >{{ name(item.surveyId) }}</a
+                    >
+                  </td>
+                  <td>{{ item.audience }}</td>
+                  <td>{{ item.start | date: 'd MMM' }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="3">No upcoming surveys.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="spread">
+          <h2>
+            <span class="material-symbols-outlined" aria-hidden="true">chat</span> Recent Responses
+          </h2>
+          <a routerLink="/manage/surveys/responses">View all <span aria-hidden="true">→</span></a>
+        </div>
+        @for (item of overviewRows(); track item.id) {
+          <a
+            class="list-link"
+            routerLink="/manage/surveys/responses"
+            [queryParams]="{ response: item.id }"
+            ><span class="material-symbols-outlined tile" aria-hidden="true">forum</span
+            ><span
+              ><strong>{{ item.title }}</strong
+              ><small>{{ item.audience }} · {{ item.date | date: 'd MMM' }}</small></span
+            ><span class="badge" [attr.data-status]="item.sentiment">{{ item.sentiment }}</span></a
+          >
+        }
+      </section>
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">accessibility_new</span>
+          Accessibility Options in Use
+        </h2>
+        <p>How people are choosing to take part.</p>
+        @for (item of featureStats(); track item.label) {
+          <div class="bar-row">
+            <span>{{ item.label }}</span
+            ><progress [value]="item.percent" max="100"></progress
+            ><strong>{{ item.percent }}%</strong>
+          </div>
+        }
+      </section>
+      <section class="panel">
+        <div class="spread">
+          <h2>
+            <span class="material-symbols-outlined" aria-hidden="true">monitoring</span> Survey
+            Performance
+          </h2>
+          <select
+            aria-label="Performance period"
+            [ngModel]="trendPeriod()"
+            (ngModelChange)="trendPeriod.set(+$event)"
+          >
+            <option [ngValue]="30">Last 30 days</option>
+            <option [ngValue]="60">Last 60 days</option>
+            <option [ngValue]="90">Last 90 days</option>
+          </select>
+        </div>
+        <p>Responses received over time.</p>
+        <cv-survey-trend [points]="trend()" [max]="maxVolume()" />
+        <a routerLink="/manage/surveys/analytics"
+          >Explore analytics <span aria-hidden="true">→</span></a
+        >
+      </section>
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span> Try a
+          Respondent View
+        </h2>
+        @for (
+          view of [
+            {
+              label: 'Staff Survey',
+              hint: 'Staff Portal',
+              icon: 'group',
+              path: '/staff-portal/surveys',
+            },
+            {
+              label: 'Service User Surveys',
+              hint: 'Easy Read, Visual Choice and Voice Assisted',
+              icon: 'accessibility_new',
+              path: '/manage/clients/' + profile + '/surveys',
+            },
+            {
+              label: 'Family & Advocate Survey',
+              hint: 'Family Portal',
+              icon: 'diversity_3',
+              path: '/family-portal/surveys',
+            },
+          ];
+          track view.path
+        ) {
+          <a
+            class="list-link"
+            [routerLink]="view.path"
+            [queryParams]="view.hint === 'Family Portal' ? { preview: 1 } : null"
+            ><span class="material-symbols-outlined tile" aria-hidden="true">{{ view.icon }}</span
+            ><span
+              ><strong>{{ view.label }}</strong
+              ><small>{{ view.hint }}</small></span
+            ><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></a
+          >
+        }
+      </section>
+    </div>
+    <section class="panel">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">layers</span> Survey
+        Accessibility Options
+      </h2>
+      <div class="feature-grid">
+        @for (feature of features; track feature.label; let index = $index) {
+          <div class="feature" [attr.data-tone]="index % 4">
+            <span class="material-symbols-outlined" aria-hidden="true">{{ feature.icon }}</span
+            ><strong>{{ feature.label }}</strong
+            ><small>{{ feature.detail }}</small>
+          </div>
+        }
+      </div>
+    </section>
+    <section class="panel">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">library_books</span> Survey
+        Library
+      </h2>
+      @for (survey of demo.surveys(); track survey.id) {
+        <div class="survey-list-item spread">
+          <div>
+            <h3>{{ survey.title }}</h3>
+            <p>{{ survey.audience }} · {{ survey.status }}</p>
+          </div>
+          <div class="actions">
+            <a
+              class="button"
+              routerLink="/manage/surveys/builder"
+              [queryParams]="{ survey: survey.id, copy: 1 }"
+              >Copy</a
+            ><a
+              class="button"
+              routerLink="/manage/surveys/builder"
+              [queryParams]="{ survey: survey.id }"
+              >Edit Survey</a
+            >
+          </div>
+        </div>
+      }
+    </section>
+  } @else {
+    <div class="grid survey-overview-grid">
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">groups</span> Responses by
+          Survey Type
+        </h2>
+        <p>Response volume across the selected audiences.</p>
+        <div class="donut-layout">
+          <div class="donut" [style.background]="ring(audienceRows())">
+            <div>
+              <strong>{{ total() }}</strong
+              ><small>Responses</small>
+            </div>
+          </div>
+          <div class="legends">
+            @for (item of audienceRows(); track item.label; let index = $index) {
+              <div>
+                <span class="dot" [style.background]="palette[index]"></span
+                ><span>{{ item.label }}</span
+                ><strong>{{ item.count }}</strong>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">show_chart</span> Satisfaction
+          Trend Over Time
+        </h2>
+        <p>Average satisfaction score out of 5.</p>
+        <cv-survey-trend [points]="trend()" />
+      </section>
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">sentiment_satisfied</span>
+          Feedback Sentiment
+        </h2>
+        <p>Grouped by the scores in submitted responses.</p>
+        <div class="donut-layout">
+          <div
+            class="donut"
+            [style.background]="ring(sentiments(), ['#209566', '#e39d24', '#d54257', '#677b91'])"
+          >
+            <div>
+              <strong>{{ positive() }}%</strong><small>Positive</small>
+            </div>
+          </div>
+          <div class="legends">
+            @for (item of sentiments(); track item.label; let index = $index) {
+              <div>
+                <span
+                  class="dot"
+                  [style.background]="['#209566', '#e39d24', '#d54257', '#677b91'][index]"
+                ></span
+                ><span>{{ item.label }}</span
+                ><strong>{{ item.count }}</strong>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">accessibility_new</span>
+          Accessibility Feature Usage
+        </h2>
+        <p>Options used when submitting feedback.</p>
+        @for (item of featureStats(); track item.label) {
+          <div class="bar-row">
+            <span>{{ item.label }}</span
+            ><progress [value]="item.percent" max="100"></progress
+            ><strong>{{ item.percent }}%</strong>
+          </div>
+        }
+      </section>
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">bar_chart</span> Common Issues
+          by Theme
+        </h2>
+        <p>Response count and average satisfaction score.</p>
+        <div class="table-scroll" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th>Theme</th>
+                <th>Responses</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of themeRows(); track item.label) {
+                <tr>
+                  <td>{{ item.label }}</td>
+                  <td>{{ item.count }}</td>
+                  <td>
+                    <span
+                      class="badge"
+                      [attr.data-status]="
+                        item.average === 0
+                          ? ''
+                          : item.average < 3.5
+                            ? 'Negative'
+                            : item.average < 4
+                              ? 'Neutral'
+                              : 'Positive'
+                      "
+                      >{{ item.average ? item.average.toFixed(2) : '—' }}</span
+                    >
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="3">No responses match these filters.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">diversity_3</span> Satisfaction
+          by Audience
+        </h2>
+        <p>Scores and positive sentiment for each group.</p>
+        @for (item of audienceRows(); track item.label) {
+          <div class="survey-list-item spread">
+            <div>
+              <h3>{{ item.label }}</h3>
+              <p>{{ item.count }} responses · {{ item.positive }}% positive</p>
+            </div>
+            <strong>{{ item.average ? item.average.toFixed(2) + ' / 5' : '—' }}</strong>
+          </div>
+        }
+      </section>
+    </div>
+    <section class="panel">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">task_alt</span> Completion Rate
+        by Survey Type
+      </h2>
+      @for (item of completionRows(); track item.label) {
+        <div class="bar-row">
+          <span>{{ item.label }}</span
+          ><progress [value]="item.rate" max="100"></progress><strong>{{ item.rate }}%</strong>
+        </div>
+      }
+    </section>
+    <section class="panel">
+      <div class="spread">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">track_changes</span> Areas
+          Requiring Improvement
+        </h2>
+        <a routerLink="/manage/surveys/responses"
+          >View all responses <span aria-hidden="true">→</span></a
+        >
+      </div>
+      <div class="grid three">
+        @for (item of themeRows().slice(0, 3); track item.label) {
+          <article class="subpanel theme-card">
+            <h3>{{ item.label }}</h3>
+            <strong>{{ item.average ? item.average.toFixed(2) + ' / 5' : 'Unscored' }}</strong>
+            <p>{{ item.count }} responses in this period</p>
+            <a
+              class="button"
+              routerLink="/manage/surveys/responses"
+              [queryParams]="{ theme: item.label }"
+              >Review and Plan Action</a
+            >
+          </article>
+        } @empty {
+          <p>No themes to review for the selected filters.</p>
+        }
+      </div>
+    </section>
+  }
+</div>

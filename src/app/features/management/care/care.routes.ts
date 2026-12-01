@@ -2,6 +2,11 @@ import { Routes, Router } from '@angular/router';
 import { inject } from '@angular/core';
 export const CARE_ROUTES: Routes = [
   {
+    path: 'surveys',
+    title: 'Service User Surveys & Feedback · CareVerity',
+    loadComponent: () => import('../surveys/survey-profile').then((m) => m.SurveyProfile),
+  },
+  {
     path: 'journal/tasks',
     data: { careJournalTasks: true },
     title: 'Client journal tasks · CareVerity',

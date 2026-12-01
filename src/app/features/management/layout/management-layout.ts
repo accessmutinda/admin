@@ -266,6 +266,15 @@ import { FINANCE_AREAS } from '../payroll/finance/finance-navigation';
           ><span class="material-symbols-outlined" aria-hidden="true">monitoring</span>Rich KPI</a
         >
       }
+      @if (access.canPath('/manage/surveys')) {
+        <a
+          routerLink="/manage/surveys"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="menuOpen.set(false)"
+          ><span class="material-symbols-outlined" aria-hidden="true">rate_review</span>Surveys &amp; Feedback</a
+        >
+      }
       @if (access.can('Finance')) {
         <p class="nav-label">FINANCE</p>
         @for (item of finance; track item.key) {

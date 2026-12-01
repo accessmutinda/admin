@@ -46,6 +46,8 @@ export function routeAccess(url: string): [string, string][] {
   const parsed = new URL(url, 'https://local.invalid');
   const path = parsed.pathname;
   if (path.startsWith('/manage/care-plans')) return [['care', 'planning']];
+  if (path === '/manage/surveys' || path.startsWith('/manage/surveys/'))
+    return [['quality', 'dashboards']];
   if (path.startsWith('/manage/clients')) {
     if (parsed.searchParams.get('section') === 'plan') return [['care', 'planning']];
     const area = path.split('/')[4] ?? '';

@@ -1,0 +1,496 @@
+<cv-survey-design />
+<div
+  class="survey-ui respondent"
+  [class.high-contrast]="contrast()"
+  [class.low-sensory]="lowSensory()"
+  [class.large-text]="assisted() && large()"
+>
+  @if (survey(); as form) {
+    @if (done() || previousSubmission()) {
+      <section class="panel confirmation" aria-live="polite">
+        <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+        <h2 tabindex="-1" data-survey-focus data-survey-title>
+          {{ previewSurvey() ? 'Preview complete' : 'Thank you for your feedback' }}
+        </h2>
+        <p>
+          {{
+            previewSurvey()
+              ? 'The preview reached the end of the survey.'
+              : 'Your demo response is available for review in this browser.'
+          }}
+        </p>
+        @if (!previewSurvey()) {
+          <a class="button primary" [routerLink]="homeLink()" [queryParams]="linkParams()"
+            >Back to surveys</a
+          >
+        }
+      </section>
+    } @else {
+      <header class="survey-hero" [class.assisted-hero]="assisted()">
+        <div>
+          <p class="survey-context">
+            {{
+              assisted()
+                ? mode() === 'easy'
+                  ? 'Easy Read Survey'
+                  : 'Service User Survey'
+                : family()
+                  ? 'Family Portal'
+                  : 'Staff Portal'
+            }}
+            · Demo
+          </p>
+          <h1 tabindex="-1" data-survey-title>{{ assisted() ? title() : form.title }}</h1>
+          <p>
+            {{
+              assisted() && mode() === 'voice'
+                ? 'Listen to a question, then choose the answer that feels right for you.'
+                : form.description
+            }}
+          </p>
+          @if (assisted()) {
+            <p class="reassurance">
+              <span class="material-symbols-outlined" aria-hidden="true">favorite</span> There are
+              no right or wrong answers.
+            </p>
+          }
+        </div>
+        @if (assisted() && pictures() && !lowSensory()) {
+          <img src="/demo/images/survey-care.webp" alt="" width="280" height="160" />
+        }
+        @if (!assisted()) {
+          <span class="material-symbols-outlined hero-icon" aria-hidden="true">{{
+            family() ? 'diversity_3' : 'assignment'
+          }}</span>
+        }
+      </header>
+      @if (assisted()) {
+        <section class="panel preferences" aria-label="Accessibility and preferences">
+          <div>
+            <h2>
+              <span class="material-symbols-outlined" aria-hidden="true">accessibility_new</span>
+              Accessibility &amp; Preferences
+            </h2>
+            <p>Make the survey easier for you.</p>
+          </div>
+          @if (form.settings.large) {
+            <button class="button" [attr.aria-pressed]="large()" (click)="large.set(!large())">
+              Large Text
+            </button>
+          }
+          @if (mode() === 'visual') {
+            <button
+              class="button"
+              [attr.aria-pressed]="pictures()"
+              (click)="pictures.set(!pictures())"
+            >
+              Visual Mode
+            </button>
+            <button
+              class="button"
+              [attr.aria-pressed]="lowSensory()"
+              (click)="lowSensory.set(!lowSensory())"
+            >
+              Low Sensory Mode
+            </button>
+          } @else {
+            <button
+              class="button"
+              [attr.aria-pressed]="contrast()"
+              (click)="contrast.set(!contrast())"
+            >
+              High Contrast
+            </button>
+          }
+          @if (form.settings.plain) {
+            <button class="button" [attr.aria-pressed]="plain()" (click)="plain.set(!plain())">
+              {{ mode() === 'easy' ? 'Easy-Read Mode' : 'Plain Language' }}
+            </button>
+          }
+          <span class="badge"
+            ><span class="material-symbols-outlined" aria-hidden="true">language</span> English
+            (UK)</span
+          >
+        </section>
+        @if (mode() === 'visual') {
+          <section class="panel visual-schedule">
+            <h2>
+              <span class="material-symbols-outlined" aria-hidden="true">calendar_today</span> My
+              Visual Schedule
+            </h2>
+            <ol>
+              @for (
+                step of ['Say what I think', 'Choose an answer', 'Answer the questions', 'Finish'];
+                track step;
+                let index = $index
+              ) {
+                <li
+                  [class.current]="
+                    index ===
+                    (current() === 0
+                      ? pageQuestions()[0] && answers()[pageQuestions()[0].id]
+                        ? 1
+                        : 0
+                      : current() === questionPages().length - 1
+                        ? 3
+                        : 2)
+                  "
+                >
+                  @if (pictures()) {
+                    <span class="material-symbols-outlined" aria-hidden="true">{{
+                      ['assignment', 'touch_app', 'checklist', 'flag'][index]
+                    }}</span>
+                  }
+                  {{ step }}
+                </li>
+              }
+            </ol>
+          </section>
+        }
+        <section class="panel progress-row" aria-label="Survey progress">
+          <strong>Question {{ current() + 1 }} of {{ questionPages().length }}</strong>
+          <progress
+            aria-label="Survey completion progress"
+            [value]="current() + 1"
+            [max]="questionPages().length"
+          ></progress>
+          @if (!previewSurvey()) {
+            <a class="button" [routerLink]="homeLink()" [queryParams]="linkParams()">Exit Survey</a>
+          }
+        </section>
+      }
+      @if (assignment()?.consent && current() === 0) {
+        <label class="panel checkbox consent"
+          ><input
+            type="checkbox"
+            [ngModel]="consent()"
+            (ngModelChange)="confirmConsent($event)"
+          />{{ assignment()?.consentText }}</label
+        >
+      }
+      @if (family()) {
+        <div class="grid two">
+          <section class="panel">
+            <h2>
+              <span class="material-symbols-outlined" aria-hidden="true">groups</span> Your
+              Relationship to the Service User
+            </h2>
+            <label
+              >Choose the option that best describes you
+              <select
+                required
+                [ngModel]="familyDraft().relationship"
+                (ngModelChange)="familyField('relationship', $event)"
+              >
+                <option value="">Select your relationship…</option>
+                @for (
+                  item of [
+                    'Partner or spouse',
+                    'Child',
+                    'Parent',
+                    'Sibling',
+                    'Other family member',
+                    'Friend',
+                    'Advocate',
+                    'Other',
+                  ];
+                  track item
+                ) {
+                  <option>{{ item }}</option>
+                }
+              </select>
+            </label>
+          </section>
+          <section class="panel">
+            <h2>
+              <span class="material-symbols-outlined" aria-hidden="true">visibility_off</span>
+              Anonymous Feedback
+            </h2>
+            <label class="checkbox"
+              ><input
+                type="checkbox"
+                [disabled]="!!assignment()?.anonymous || form.settings.anonymous"
+                [ngModel]="
+                  familyDraft().anonymous || !!assignment()?.anonymous || form.settings.anonymous
+                "
+                (ngModelChange)="familyField('anonymous', $event)"
+              />
+              Share my feedback anonymously</label
+            >
+          </section>
+        </div>
+      }
+      <div class="grid" [class.two]="family()">
+        @for (item of pageQuestions(); track item.id) {
+          @if (item.type === 'section') {
+            <section class="section-break">
+              <h2>{{ item.prompt }}</h2>
+            </section>
+          } @else {
+            <section
+              class="panel question-panel"
+              [class.assisted-question]="assisted()"
+              [attr.data-mode]="assisted() ? mode() : null"
+            >
+              <h2 tabindex="-1" [attr.data-survey-focus]="$first ? '' : null">
+                @if (assisted()) {
+                  <span class="badge">Q{{ current() + 1 }}</span>
+                }
+                {{ labelFor(item) }}
+                @if (!assisted()) {
+                  <span class="field-marker">{{ item.required ? ' *' : ' (Optional)' }}</span>
+                }
+              </h2>
+              @if (family() && item.plain) {
+                <p>{{ item.plain }}</p>
+              }
+              @if (form.settings.voice && assisted()) {
+                <div class="playback" aria-label="Voice playback">
+                  @if (speechAvailable) {
+                    <button
+                      class="button primary"
+                      [disabled]="playback() === 'playing'"
+                      (click)="speak(item)"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">volume_up</span
+                      >{{ playback() === 'paused' ? 'Resume' : 'Read Question Aloud' }}
+                    </button>
+                    <button class="button" (click)="speak(item, true)">
+                      <span class="material-symbols-outlined" aria-hidden="true">replay</span>
+                      Replay Question
+                    </button>
+                    @if (mode() === 'voice') {
+                      <button
+                        class="button"
+                        [disabled]="playback() !== 'playing'"
+                        (click)="pause()"
+                      >
+                        Pause
+                      </button>
+                    }
+                    <label class="range"
+                      >Volume
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.1"
+                        [ngModel]="volume()"
+                        (ngModelChange)="volume.set(+$event)"
+                    /></label>
+                    <label
+                      >Speed
+                      <select [ngModel]="speed()" (ngModelChange)="speed.set(+$event)">
+                        <option [ngValue]="0.75">Slower</option>
+                        <option [ngValue]="1">Normal</option>
+                        <option [ngValue]="1.15">Faster</option>
+                      </select></label
+                    >
+                    <span class="sr-only" role="status">{{
+                      playback() === 'playing'
+                        ? 'Reading question'
+                        : playback() === 'paused'
+                          ? 'Paused'
+                          : ''
+                    }}</span>
+                  } @else {
+                    <p>Voice playback is unavailable in this browser.</p>
+                  }
+                </div>
+              }
+              <cv-survey-question
+                [question]="displayed(item)"
+                [value]="answers()[item.id]"
+                [faces]="form.settings.emoji && (!assisted() || pictures())"
+                [large]="assisted()"
+                (answered)="answer(item.id, $event)"
+              />
+              @if (assisted() && mode() === 'voice') {
+                <button
+                  class="button assist"
+                  [attr.aria-pressed]="helped()"
+                  (click)="helped.set(!helped())"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">groups</span> Caregiver
+                  Assist
+                </button>
+                @if (helped()) {
+                  <p>
+                    A care worker or family member can read the question, explain it, or help you
+                    choose an answer.
+                  </p>
+                }
+              }
+            </section>
+          }
+        }
+        @if (family() && current() + 1 === questionPages().length) {
+          <section class="panel">
+            <h2>
+              <span class="material-symbols-outlined" aria-hidden="true">event_available</span>
+              Request a Follow-Up
+            </h2>
+            @if (familyDraft().anonymous || assignment()?.anonymous || form.settings.anonymous) {
+              <p>
+                Follow-up is available when you choose to share your relationship with the team.
+              </p>
+            } @else {
+              <label class="checkbox"
+                ><input
+                  type="checkbox"
+                  [ngModel]="familyDraft().followup"
+                  (ngModelChange)="familyField('followup', $event)"
+                />
+                Yes, please contact me for a follow-up.</label
+              >
+              @if (familyDraft().followup) {
+                <div class="grid two">
+                  <label
+                    >Preferred contact method<select
+                      required
+                      [ngModel]="familyDraft().contact"
+                      (ngModelChange)="familyField('contact', $event)"
+                    >
+                      <option value="">Select a method…</option>
+                      <option>Phone</option>
+                      <option>Email</option>
+                      <option>Family Portal</option>
+                    </select></label
+                  >
+                  <label
+                    >Best time to contact (optional)<select
+                      [ngModel]="familyDraft().time"
+                      (ngModelChange)="familyField('time', $event)"
+                    >
+                      <option value="">Select a time…</option>
+                      <option>Morning</option>
+                      <option>Afternoon</option>
+                      <option>Evening</option>
+                    </select></label
+                  >
+                </div>
+              }
+            }
+          </section>
+        }
+      </div>
+      @if (error()) {
+        <p class="feedback error" role="alert">{{ error() }}</p>
+      }
+      @if (notice()) {
+        <p class="feedback" role="status">{{ notice() }}</p>
+      }
+      <footer class="spread form-footer">
+        <div class="actions">
+          @if (current() > 0) {
+            <button class="button" (click)="goTo(current() - 1)">
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> Back
+            </button>
+          }
+          @if (!assisted() && !previewSurvey()) {
+            <a class="button" [routerLink]="homeLink()" [queryParams]="linkParams()"
+              >Back to surveys</a
+            >
+          }
+        </div>
+        @if (!assisted()) {
+          <p class="muted">Demo feedback is saved in this browser. Please use fictional details.</p>
+        }
+        <div class="actions">
+          @if (!previewSurvey() && !assisted()) {
+            <button class="button" (click)="saveForLater()">
+              <span class="material-symbols-outlined" aria-hidden="true">save</span> Save and Finish
+              Later
+            </button>
+          }
+          @if (assisted() && mode() === 'visual') {
+            <button class="button" (click)="next(true)">Skip</button>
+          }
+          <button class="button primary" (click)="next()">
+            {{ current() + 1 < questionPages().length ? 'Next Question' : 'Submit Feedback' }}
+            <span class="material-symbols-outlined" aria-hidden="true">{{
+              current() + 1 < questionPages().length ? 'arrow_forward' : 'send'
+            }}</span>
+          </button>
+        </div>
+      </footer>
+    }
+  } @else {
+    <header class="survey-hero">
+      <div>
+        <p class="survey-context">Demo workspace</p>
+        <h1>Surveys &amp; Feedback</h1>
+        <p>
+          {{
+            audience() === 'Staff'
+              ? 'Share feedback about your work, wellbeing and the support you receive.'
+              : 'Tell us about the care and support we provide.'
+          }}
+        </p>
+      </div>
+      <span class="material-symbols-outlined hero-icon" aria-hidden="true">forum</span>
+    </header>
+    @if (assignmentId()) {
+      <p class="feedback" role="status">This assignment is currently unavailable.</p>
+    }
+    <section class="panel">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">assignment</span> Your Surveys
+      </h2>
+      @for (item of available(); track item.id) {
+        @let survey = surveyFor(item.surveyId);
+        <article class="survey-list-item spread">
+          <div>
+            <h3>{{ survey?.title }}</h3>
+            <p>{{ survey?.description }}</p>
+            <small>Due {{ item.due }}</small>
+          </div>
+          @if (audience() === 'Service Users') {
+            <div class="actions">
+              <a
+                class="button primary"
+                [routerLink]="homeLink()"
+                [queryParams]="{ preview: linkParams().preview, assignment: item.id, mode: 'easy' }"
+                >Easy Read</a
+              >
+              <a
+                class="button"
+                [routerLink]="homeLink()"
+                [queryParams]="{
+                  preview: linkParams().preview,
+                  assignment: item.id,
+                  mode: 'visual',
+                }"
+                >Visual Choice</a
+              >
+              <a
+                class="button"
+                [routerLink]="homeLink()"
+                [queryParams]="{
+                  preview: linkParams().preview,
+                  assignment: item.id,
+                  mode: 'voice',
+                }"
+                >Voice Assisted</a
+              >
+            </div>
+          } @else {
+            <a
+              class="button primary"
+              [routerLink]="homeLink()"
+              [queryParams]="{ preview: linkParams().preview, assignment: item.id }"
+              >{{
+                survey?.settings?.once && demo.completed(item.id)
+                  ? 'View completion'
+                  : 'Open Survey'
+              }}
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></a
+            >
+          }
+        </article>
+      } @empty {
+        <p>There are no active demo assignments for this audience.</p>
+      }
+    </section>
+  }
+</div>

@@ -16,6 +16,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatSelectModule, MAT_SELECT_CONFIG } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
+import { SurveyRespondent } from '../surveys/survey-respondent';
 import { familyMedicationStatus, upcomingFamilyVisit } from './family-portal.models';
 import { A11yModule } from '@angular/cdk/a11y';
 import { BreakpointObserver } from '@angular/cdk/layout';
@@ -26,7 +27,7 @@ import { londonDate, addDays } from '../rota/rota.models';
 
 @Component({
   selector: 'cv-family-portal',
-  imports: [DatePipe, FormsModule, RouterLink, A11yModule, MatSelectModule, CvSelect],
+  imports: [DatePipe, FormsModule, RouterLink, A11yModule, MatSelectModule, CvSelect, SurveyRespondent],
   providers: [
     FamilySharingApi,
     { provide: MAT_SELECT_CONFIG, useValue: { overlayPanelClass: 'cv-select-overlay' } },
@@ -92,9 +93,11 @@ export class FamilyPortal {
     { path: 'messages', label: 'Messages', icon: 'forum', scope: 'Messages' },
     { path: 'photos', label: 'Photos & wellbeing', icon: 'image', scope: 'Photos' },
     { path: 'invoices', label: 'Invoices', icon: 'receipt_long', scope: 'Invoices' },
+    { path: 'surveys', label: 'Surveys & Feedback', icon: 'rate_review', scope: '' },
     { path: 'permissions', label: 'Access & permissions', icon: 'verified_user', scope: '' },
   ];
   protected readonly page = computed(() => this.params().get('page') ?? 'overview');
+  protected readonly surveyPage = computed(() => this.page() === 'surveys');
   protected readonly heading = computed(
     () => this.links.find((l) => l.path === this.page())?.label ?? 'Help & support',
   );
@@ -257,6 +260,7 @@ export class FamilyPortal {
     return this.record()?.medication?.filter((m) => m.controlled === controlled).length ?? 0;
   }
   protected href(page: string): string[] {
+    if (page === 'surveys') return ['/family-portal', page];
     const s = this.selected();
     return s ? ['/family', s.clientId, s.accessId, page] : ['/family-portal', page];
   }
@@ -406,6 +410,7 @@ export class FamilyPortal {
     effect(() => {
       const scope = this.api.scope(),
         preview = this.preview();
+      if (this.surveyPage()) return;
       untracked(() => {
         void this.api.loadChoices(preview).catch((e) => {
           if (scope === this.api.scope())
@@ -418,6 +423,7 @@ export class FamilyPortal {
         scope = this.api.scope(),
         page = this.page(),
         preview = this.preview();
+      if (page === 'surveys') return;
       untracked(() => {
         if (selected) {
           void this.api.loadShared(selected.clientId, selected.accessId, page, preview);

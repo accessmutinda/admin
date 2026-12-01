@@ -1,0 +1,310 @@
+<div class="survey-ui">
+  <header class="spread page-title">
+    <div>
+      <h1>Survey Builder</h1>
+      <p>Build a survey with accessible, inclusive question types.</p>
+    </div>
+    <div class="actions">
+      <button class="button" (click)="save('draft')">
+        <span class="material-symbols-outlined" aria-hidden="true">save</span> Save
+        {{ draft().status === 'Draft' ? 'Draft' : 'Changes' }}
+      </button>
+      <button class="button" (click)="openPreview(previewDialog)">
+        <span class="material-symbols-outlined" aria-hidden="true">visibility</span> Preview
+      </button>
+      <button class="button" (click)="save('schedule')">
+        <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span> Schedule
+      </button>
+      <button class="button primary" (click)="save('publish')">
+        <span class="material-symbols-outlined" aria-hidden="true">send</span> Publish
+      </button>
+    </div>
+  </header>
+  @if (missing()) {
+    <p class="feedback">That survey could not be found. You can create a new survey below.</p>
+  }
+  @if (error()) {
+    <p class="feedback error" role="alert">{{ error() }}</p>
+  }
+  @if (message()) {
+    <p class="feedback" role="status">{{ message() }}</p>
+  }
+  <section class="survey-hero builder-hero">
+    <span class="material-symbols-outlined hero-icon" aria-hidden="true">assignment_add</span>
+    <div>
+      <h2>{{ draft().status === 'Draft' ? 'Create Survey' : 'Edit Survey' }}</h2>
+      <p>Choose your audience and design the questions they will see.</p>
+    </div>
+    <label
+      >Audience<select [ngModel]="draft().audience" (ngModelChange)="changeAudience($event)">
+        @for (audience of audiences; track audience) {
+          <option>{{ audience }}</option>
+        }
+      </select></label
+    >
+    <label
+      >Survey Type<select [ngModel]="draft().category" (ngModelChange)="set('category', $event)">
+        @for (type of categories(); track type) {
+          <option>{{ type }}</option>
+        }
+      </select></label
+    >
+  </section>
+  <div class="builder-grid">
+    <section class="panel palette">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">layers</span> Question Types
+      </h2>
+      <p>Drag a question to the canvas or select it to add it.</p>
+      @for (type of types; track type.id) {
+        <button
+          class="palette-item"
+          draggable="true"
+          (dragstart)="drag($event, 'type', type.id)"
+          (dragend)="endDrag()"
+          (click)="add(type.id)"
+        >
+          <span class="material-symbols-outlined tile" aria-hidden="true">{{ type.icon }}</span>
+          <span
+            ><strong>{{ type.label }}</strong
+            ><small>{{ type.hint }}</small></span
+          >
+          <span class="material-symbols-outlined drag-icon" aria-hidden="true">drag_indicator</span>
+        </button>
+      }
+    </section>
+    <section class="panel canvas" (dragover)="$event.preventDefault()" (drop)="drop($event)">
+      <div class="spread">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">description</span> Survey
+          Canvas <small>({{ count() }} questions)</small>
+        </h2>
+        <div class="actions">
+          <button class="button compact" (click)="expanded.set(draft().questions.map(questionId))">
+            Expand All
+          </button>
+          <button class="button compact" (click)="expanded.set([])">Collapse All</button>
+        </div>
+      </div>
+      <div class="canvas-heading">
+        <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+        <div>
+          <h3>{{ draft().title || 'Untitled survey' }}</h3>
+          <p>{{ draft().description || 'Add a description in Survey Settings.' }}</p>
+        </div>
+      </div>
+      @for (item of draft().questions; track item.id; let index = $index) {
+        <div
+          class="question-card"
+          (dragover)="$event.preventDefault()"
+          (drop)="drop($event, index)"
+        >
+          <div class="question-card-title">
+            <span
+              class="material-symbols-outlined drag-icon"
+              draggable="true"
+              aria-hidden="true"
+              (dragstart)="drag($event, 'question', item.id)"
+              (dragend)="endDrag()"
+              >drag_indicator</span
+            >
+            <span class="badge">{{
+              isQuestion(item) ? 'Q' + questionNumber(index) : kind(item.type).label
+            }}</span>
+            <strong>{{ item.prompt || 'Untitled question' }}</strong>
+            <span class="badge question-kind"
+              ><span class="material-symbols-outlined" aria-hidden="true">{{
+                kind(item.type).icon
+              }}</span>
+              {{ kind(item.type).label }}</span
+            >
+            <div class="actions">
+              <button
+                class="icon-button"
+                [attr.aria-label]="'Duplicate item ' + (index + 1)"
+                (click)="duplicate(item, index)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+              </button>
+              <button
+                class="icon-button"
+                [attr.aria-label]="'Remove item ' + (index + 1)"
+                (click)="remove(item.id)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
+              <button
+                class="icon-button"
+                [attr.aria-label]="'Edit item ' + (index + 1)"
+                [attr.aria-expanded]="expanded().includes(item.id)"
+                (click)="toggle(item.id)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">{{
+                  expanded().includes(item.id) ? 'expand_less' : 'expand_more'
+                }}</span>
+              </button>
+            </div>
+          </div>
+          @if (expanded().includes(item.id)) {
+            <div class="question-editor">
+              <label
+                >{{ isQuestion(item) ? 'Question' : 'Title'
+                }}<input
+                  [ngModel]="item.prompt"
+                  (ngModelChange)="change(item.id, { prompt: $event })"
+                  maxlength="200"
+              /></label>
+              @if (isQuestion(item)) {
+                @if (draft().audience !== 'Staff') {
+                  <label
+                    >{{
+                      draft().audience === 'Family / Advocates'
+                        ? 'Question guidance (optional)'
+                        : 'Easy-read wording (optional)'
+                    }}<input
+                      [ngModel]="item.plain || ''"
+                      (ngModelChange)="change(item.id, { plain: $event })"
+                      maxlength="200"
+                  /></label>
+                }
+                @if (
+                  ['choice', 'emoji', 'dropdown', 'matrix', 'rating', 'yes-no'].includes(item.type)
+                ) {
+                  <label
+                    >Answer choices or items, one per line<textarea
+                      #optionList
+                      [value]="item.options.join('\n')"
+                      (change)="setOptions(item, optionList.value)"
+                      rows="3"
+                    ></textarea>
+                  </label>
+                }
+                @if (item.type === 'choice') {
+                  <label class="checkbox"
+                    ><input
+                      type="checkbox"
+                      [ngModel]="!!item.multiple"
+                      (ngModelChange)="change(item.id, { multiple: $event })"
+                    />
+                    Allow multiple answers</label
+                  >
+                }
+                <label class="checkbox"
+                  ><input
+                    type="checkbox"
+                    [ngModel]="item.required"
+                    (ngModelChange)="change(item.id, { required: $event })"
+                  />
+                  Required</label
+                >
+              }
+              <div class="actions">
+                <button
+                  class="button compact"
+                  [disabled]="index === 0"
+                  (click)="move(item.id, index - 1)"
+                >
+                  Move Up
+                </button>
+                <button
+                  class="button compact"
+                  [disabled]="index === draft().questions.length - 1"
+                  (click)="move(item.id, index + 1)"
+                >
+                  Move Down
+                </button>
+              </div>
+            </div>
+          } @else if (isQuestion(item)) {
+            <fieldset class="question-preview" disabled>
+              <cv-survey-question [question]="item" [faces]="draft().settings.emoji" />
+            </fieldset>
+          }
+        </div>
+      } @empty {
+        <div class="drop-zone">
+          <span class="material-symbols-outlined" aria-hidden="true">post_add</span>
+          <p>Add your first question</p>
+          <button class="button" (click)="loadTemplate()">Use Staff Template Questions</button>
+        </div>
+      }
+      <div class="actions canvas-actions">
+        <label class="inline-select"
+          >Add Question
+          <select #questionType (change)="addFromSelect(questionType)">
+            <option value="" disabled selected>Select a type</option>
+            @for (type of types.slice(0, 7); track type.id) {
+              <option [value]="type.id">{{ type.label }}</option>
+            }
+          </select>
+        </label>
+        <button class="button" (click)="add('section')">
+          <span class="material-symbols-outlined" aria-hidden="true">layers</span> Add Section
+        </button>
+        <button class="button" (click)="add('page')">
+          <span class="material-symbols-outlined" aria-hidden="true">splitscreen</span> Add Page
+          Break
+        </button>
+      </div>
+    </section>
+    <aside class="panel settings">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">settings</span> Survey Settings
+      </h2>
+      <p>Configure survey details and response options.</p>
+      <label
+        >Survey Title
+        <input
+          required
+          [ngModel]="draft().title"
+          (ngModelChange)="set('title', $event)"
+          maxlength="120"
+      /></label>
+      <label
+        >Audience<select [ngModel]="draft().audience" (ngModelChange)="changeAudience($event)">
+          @for (audience of audiences; track audience) {
+            <option>{{ audience }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Description<textarea
+          rows="3"
+          [ngModel]="draft().description"
+          (ngModelChange)="set('description', $event)"
+          maxlength="250"
+        ></textarea>
+      </label>
+      <small class="character-count">{{ draft().description.length }} / 250</small>
+      <h3>Accessibility &amp; Inclusion</h3>
+      @for (setting of settings; track setting.key; let index = $index) {
+        @if (index === 4) {
+          <h3>Response Options</h3>
+        }
+        <label class="setting">
+          <span class="material-symbols-outlined tile" aria-hidden="true">{{ setting.icon }}</span>
+          <span
+            ><strong>{{ setting.label }}</strong
+            ><small>{{ setting.hint }}</small></span
+          >
+          <input
+            class="switch"
+            type="checkbox"
+            role="switch"
+            [ngModel]="draft().settings[setting.key]"
+            (ngModelChange)="toggleSetting(setting.key, $event)"
+          />
+        </label>
+      }
+    </aside>
+  </div>
+  <dialog #previewDialog class="preview-dialog" (close)="preview.set(false)">
+    <div class="spread dialog-heading">
+      <h2>Survey Preview</h2>
+      <button class="button" (click)="previewDialog.close()">Close Preview</button>
+    </div>
+    @if (preview()) {
+      <cv-survey-respondent [previewSurvey]="draft()" />
+    }
+  </dialog>
+</div>

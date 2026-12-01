@@ -85,6 +85,9 @@
 </aside>
 <div class="portal-body">
   <main id="family-content" tabindex="-1">
+    @if (surveyPage()) {
+      <cv-survey-respondent audience="Family / Advocates" homeLink="/family-portal/surveys" [sampleProfile]="true" [linkParams]="queryParams()" />
+    } @else {
     @if (api.loading()) {
       <p class="message" role="status">Loading shared information…</p>
     }
@@ -1175,6 +1178,7 @@
           <a class="text-link" routerLink="/select-workspace">Select another workspace</a>
         }
       </section>
+    }
     }
   </main>
   <footer>

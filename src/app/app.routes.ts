@@ -495,6 +495,13 @@ export const routes: Routes = [
           import('./features/management/care/care-plan-register').then((m) => m.CarePlanRegister),
       },
       {
+        path: 'surveys',
+        loadComponent: () =>
+          import('./features/management/surveys/survey-workspace').then((m) => m.SurveyWorkspace),
+        loadChildren: () =>
+          import('./features/management/surveys/survey.routes').then((m) => m.SURVEY_ROUTES),
+      },
+      {
         path: 'clients',
         canDeactivate: [(component: { canLeave: () => boolean }) => component.canLeave()],
         data: { module: 'Care delivery' },

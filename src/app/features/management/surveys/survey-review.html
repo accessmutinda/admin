@@ -1,0 +1,363 @@
+<div class="survey-ui">
+  <header class="page-title">
+    <h1>Response Review &amp; Action Planning</h1>
+    <p>Review survey responses, assess themes and turn feedback into actions.</p>
+  </header>
+  <section class="metric-grid seven" aria-label="Response summary">
+    @for (item of metrics(); track item.label) {
+      <article class="cv-metric" [attr.data-card-tone]="item.tone">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
+        <div>
+          <h2 class="cv-metric-label">{{ item.label }}</h2>
+          <strong>{{ item.value }}</strong>
+        </div>
+      </article>
+    }
+  </section>
+  <section class="panel filters">
+    <label
+      >Date Range<select [ngModel]="period()" (ngModelChange)="period.set($event); reset()">
+        <option value="">All Dates</option>
+        <option value="7">Last 7 Days</option>
+        <option value="30">Last 30 Days</option>
+        <option value="90">Last 90 Days</option>
+      </select></label
+    >
+    <label
+      >Service<select [ngModel]="location()" (ngModelChange)="location.set($event); reset()">
+        <option value="">All Services</option>
+        @for (item of locations; track item) {
+          <option>{{ item }}</option>
+        }
+      </select></label
+    >
+    <label
+      >Survey<select [ngModel]="survey()" (ngModelChange)="survey.set($event); reset()">
+        <option value="">All Surveys</option>
+        @for (item of demo.surveys(); track item.id) {
+          <option [value]="item.id">{{ item.title }}</option>
+        }
+      </select></label
+    >
+    <label
+      >Sentiment<select [ngModel]="sentiment()" (ngModelChange)="sentiment.set($event); reset()">
+        <option value="">All Sentiments</option>
+        @for (item of ['Positive', 'Neutral', 'Negative', 'Unrated']; track item) {
+          <option>{{ item }}</option>
+        }
+      </select></label
+    >
+    @if (showTheme()) {
+      <label
+        >Quality Theme<select [ngModel]="theme()" (ngModelChange)="theme.set($event); reset()">
+          <option value="">All Themes</option>
+          @for (item of themes; track item) {
+            <option>{{ item }}</option>
+          }
+        </select></label
+      >
+    }
+    <button
+      class="button"
+      [attr.aria-expanded]="showTheme()"
+      (click)="showTheme.set(!showTheme()); theme.set(showTheme() ? theme() : ''); reset()"
+    >
+      <span class="material-symbols-outlined" aria-hidden="true">filter_list</span>
+      {{ showTheme() ? 'Fewer Filters' : 'More Filters' }}
+    </button>
+  </section>
+  <nav class="tabs" aria-label="Response status">
+    @for (item of tabs; track item) {
+      <button class="button" [attr.aria-pressed]="tab() === item" (click)="tab.set(item); reset()">
+        {{ item }} ({{ group(baseRows(), item).length }})
+      </button>
+    }
+  </nav>
+  @if (notice()) {
+    <p class="feedback" role="status">{{ notice() }}</p>
+  }
+  <div class="review-grid">
+    <section class="panel">
+      <div class="spread">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">list</span> Responses ({{
+            count()
+          }})
+        </h2>
+        <select
+          aria-label="Sort responses"
+          [ngModel]="oldestFirst()"
+          (ngModelChange)="oldestFirst.set($event); reset()"
+        >
+          <option [ngValue]="false">Newest first</option>
+          <option [ngValue]="true">Oldest first</option>
+        </select>
+      </div>
+      <label class="search"
+        >Search responses<input
+          type="search"
+          placeholder="Keywords or survey…"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event); reset()"
+      /></label>
+      <div class="response-list">
+        @for (item of visible(); track item.id) {
+          <button
+            class="response-row"
+            [class.selected]="selected()?.id === item.id"
+            [attr.aria-pressed]="selected()?.id === item.id"
+            (click)="select(item.id)"
+          >
+            <span class="response-face" aria-hidden="true">{{ face(item.sentiment) }}</span>
+            <span
+              ><strong>{{ item.message }}</strong
+              ><small>{{ item.title }}</small
+              ><small>{{ item.audience }} · {{ item.date | date: 'd MMM' }}</small></span
+            >
+            <span class="badge" [attr.data-status]="item.status">{{ item.status }}</span>
+          </button>
+        } @empty {
+          <p>No responses match these filters.</p>
+        }
+      </div>
+      <div class="spread pagination">
+        <small>{{ count() ? first() + 1 : 0 }}–{{ displayEnd() }} of {{ count() }}</small>
+        <div class="actions">
+          <button
+            class="icon-button"
+            aria-label="Previous page"
+            [disabled]="page() <= 1"
+            (click)="pageTo(page() - 1)"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+          </button>
+          <strong>{{ page() }} / {{ pageCount() }}</strong>
+          <button
+            class="icon-button"
+            aria-label="Next page"
+            [disabled]="page() >= pageCount()"
+            (click)="pageTo(page() + 1)"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+      </div>
+    </section>
+    @if (selected(); as item) {
+      <section class="panel response-detail">
+        <div class="spread">
+          <h2>
+            <span class="material-symbols-outlined" aria-hidden="true">chat</span> Response Details
+          </h2>
+          <small>{{ item.id }}</small>
+        </div>
+        <div class="subpanel detail-intro">
+          <span class="response-face" aria-hidden="true">{{ face(item.sentiment) }}</span>
+          <div>
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.audience }} · {{ item.date | date: 'd MMM yyyy' }}</p>
+          </div>
+        </div>
+        <div class="context-badges">
+          <span class="badge" [attr.data-status]="item.sentiment">{{ item.sentiment }}</span
+          ><span class="badge" [attr.data-status]="item.status">{{ item.status }}</span
+          ><span class="badge">{{ item.score === null ? 'Unrated' : item.score + ' / 5' }}</span>
+        </div>
+        <div class="subpanel">
+          <h3>
+            <span class="material-symbols-outlined" aria-hidden="true">description</span> Response
+            Content
+          </h3>
+          <blockquote>{{ item.message }}</blockquote>
+          @if (item.answers?.length) {
+            <dl class="details">
+              @for (answer of item.answers; track $index) {
+                <div>
+                  <dt>{{ answer.prompt }}</dt>
+                  <dd>{{ answer.value }}</dd>
+                </div>
+              }
+            </dl>
+          }
+        </div>
+        <div class="subpanel">
+          <h3>
+            <span class="material-symbols-outlined" aria-hidden="true">info</span> Response Context
+          </h3>
+          <dl class="details">
+            <div>
+              <dt>Service</dt>
+              <dd>{{ item.location }}</dd>
+            </div>
+            <div>
+              <dt>Accessibility Mode</dt>
+              <dd>{{ item.mode }}</dd>
+            </div>
+            <div>
+              <dt>Related Theme</dt>
+              <dd>{{ item.theme }}</dd>
+            </div>
+            <div>
+              <dt>Survey</dt>
+              <dd>
+                <a routerLink="/manage/surveys/builder" [queryParams]="{ survey: item.surveyId }"
+                  >View Survey</a
+                >
+              </dd>
+            </div>
+            @if (item.sampleProfile) {
+              <div>
+                <dt>Service User</dt>
+                <dd>
+                  <a [routerLink]="['/manage/clients', sample, 'surveys']">View Demo Profile</a>
+                </dd>
+              </div>
+            }
+          </dl>
+        </div>
+        <div class="canvas-heading">
+          <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+          <div>
+            <h3>Suggested Follow-Up</h3>
+            <p>
+              {{
+                item.sentiment === 'Positive'
+                  ? 'Consider recognising the team or sharing what worked well.'
+                  : 'Review the comments and agree the next step with the service team.'
+              }}
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="spread">
+          <h2>
+            <span class="material-symbols-outlined" aria-hidden="true">track_changes</span> Action
+            Planning
+          </h2>
+          <button class="button" [attr.aria-expanded]="history()" (click)="history.set(!history())">
+            Action History ({{ item.history?.length ?? 0 }})
+          </button>
+        </div>
+        @if (history()) {
+          <ul class="history">
+            @for (event of item.history; track $index) {
+              <li>{{ event }}</li>
+            } @empty {
+              <li>No saved action history.</li>
+            }
+          </ul>
+        }
+        <div class="grid two action-fields">
+          <label
+            >Action Category<select
+              [ngModel]="action().category"
+              (ngModelChange)="change('category', $event)"
+            >
+              @for (
+                value of [
+                  'Care & Support',
+                  'Staff Recognition',
+                  'Training',
+                  'Service Delivery',
+                  'Safety',
+                ];
+                track value
+              ) {
+                <option>{{ value }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Owner<select [ngModel]="action().owner" (ngModelChange)="change('owner', $event)">
+              @for (
+                value of ['Care Home Manager', 'Line Manager', 'Quality Lead', 'Safeguarding Lead'];
+                track value
+              ) {
+                <option>{{ value }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Due Date<input
+              type="date"
+              [ngModel]="action().due"
+              (ngModelChange)="change('due', $event)"
+          /></label>
+          <label
+            >Priority<select
+              [ngModel]="action().priority"
+              (ngModelChange)="change('priority', $event)"
+            >
+              <option>Low</option>
+              <option>Medium</option>
+              <option>High</option>
+            </select></label
+          >
+        </div>
+        <label
+          >Linked Quality Theme<select
+            [ngModel]="action().theme"
+            (ngModelChange)="change('theme', $event)"
+          >
+            @for (value of themes; track value) {
+              <option>{{ value }}</option>
+            }
+          </select></label
+        >
+        <fieldset class="action-type">
+          <legend>Action Type</legend>
+          @for (value of types; track value; let index = $index) {
+            <label class="delivery-card" [class.selected]="action().type === value">
+              <input
+                type="radio"
+                name="action-type"
+                [value]="value"
+                [ngModel]="action().type"
+                (ngModelChange)="change('type', $event)"
+              />
+              <span class="material-symbols-outlined" aria-hidden="true">{{
+                ['chat', 'thumb_up', 'verified_user', 'track_changes'][index]
+              }}</span
+              ><strong>{{ value }}</strong>
+            </label>
+          }
+        </fieldset>
+        <label
+          >Action Description / Plan<textarea
+            required
+            rows="4"
+            maxlength="500"
+            placeholder="Describe what the team should do…"
+            [ngModel]="action().notes"
+            (ngModelChange)="change('notes', $event)"
+          ></textarea>
+        </label>
+        <small class="character-count">{{ action().notes.length }} / 500</small>
+        <label class="checkbox subpanel"
+          ><input
+            type="checkbox"
+            [ngModel]="action().qip"
+            (ngModelChange)="change('qip', $event)"
+          />
+          Link to Demo Quality Improvement Plan</label
+        >
+        @if (error()) {
+          <p class="feedback error" role="alert">{{ error() }}</p>
+        }
+        <div class="actions action-buttons">
+          <button class="button" (click)="commit('assign')">Assign Action</button>
+          <button class="button" (click)="commit('resolve')">Mark Resolved</button>
+          <button class="button primary" (click)="commit('qip')">
+            Add to Quality Improvement Plan
+          </button>
+        </div>
+      </section>
+    } @else {
+      <section class="panel empty-state">
+        <h2>Response Details</h2>
+        <p>Select a response to see its details and plan an action.</p>
+      </section>
+    }
+  </div>
+</div>

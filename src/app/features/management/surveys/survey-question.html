@@ -1,0 +1,82 @@
+@let item = question();
+@switch (item.type) {
+  @case ('text') {
+    <textarea
+      #textAnswer
+      [attr.aria-label]="item.prompt"
+      [value]="value() ?? ''"
+      maxlength="1000"
+      placeholder="Share your thoughts…"
+      (input)="answered.emit(textAnswer.value)"
+    ></textarea>
+    <small class="character-count">{{ value()?.length ?? 0 }} / 1,000</small>
+  }
+  @case ('dropdown') {
+    <select
+      #dropdownAnswer
+      [attr.aria-label]="item.prompt"
+      [value]="value() ?? ''"
+      (change)="answered.emit(dropdownAnswer.value)"
+    >
+      <option value="">Choose an answer</option>
+      @for (label of item.options; track $index) {
+        <option [value]="label">{{ label }}</option>
+      }
+    </select>
+  }
+  @case ('matrix') {
+    <div class="matrix">
+      @for (label of item.options; track $index; let row = $index) {
+        <label
+          >{{ label }}
+          <select #rowAnswer [value]="value()?.[row] ?? ''" (change)="matrix(row, rowAnswer.value)">
+            <option value="">Choose a rating</option>
+            @for (score of [1, 2, 3, 4, 5]; track score) {
+              <option [value]="score">{{ score }} / 5</option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+  }
+  @default {
+    <div
+      class="choices"
+      [class.large-choices]="large()"
+      [class.score-choices]="item.type === 'rating' || item.type === 'emoji'"
+    >
+      @for (label of item.options; track $index; let index = $index) {
+        <button
+          type="button"
+          class="choice"
+          [class.selected]="selected(label)"
+          [attr.data-score]="tone(index)"
+          [attr.aria-pressed]="selected(label)"
+          (click)="choose(label)"
+        >
+          @if (item.type === 'rating') {
+            <span class="choice-mark"
+              ><span class="material-symbols-outlined" aria-hidden="true">star</span>
+              {{ index + 1 }}</span
+            >
+            @if (label !== (index + 1).toString()) {
+              <span>{{ label }}</span>
+            }
+          } @else {
+            @if (item.type === 'emoji' && faces()) {
+              <span class="choice-face" aria-hidden="true">{{
+                label === 'I want help'
+                  ? '🤝'
+                  : face(
+                      item.options.length - (item.options.includes('I want help') ? 1 : 0),
+                      index
+                    )
+              }}</span>
+            }
+            <span>{{ label }}</span>
+          }
+        </button>
+      }
+    </div>
+  }
+}

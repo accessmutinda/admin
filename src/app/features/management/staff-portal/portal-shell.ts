@@ -282,6 +282,7 @@ export class PortalShell {
     { path: 'dashboard', label: 'My dashboard', icon: 'space_dashboard' },
     { path: 'work', label: 'My visits and activity', icon: 'calendar_month' },
     { path: 'training', label: 'CareVerity Academy', icon: 'school' },
+    { path: 'surveys', label: 'Surveys & Feedback', icon: 'rate_review' },
     { path: 'journal', label: 'Journal & messages', icon: 'forum' },
     { path: 'tasks', label: 'Staff & tasks', icon: 'assignment' },
     { path: 'concerns', label: 'Concerns', icon: 'health_and_safety' },

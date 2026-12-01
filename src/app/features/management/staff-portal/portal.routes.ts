@@ -26,6 +26,11 @@ const CLIENT_PROVIDERS = [
 const leave = (c: { canLeave: () => boolean }) => c.canLeave();
 export const PORTAL_ROUTES: Routes = [
   ...ACADEMY_STAFF_ROUTES,
+  {
+    path: 'surveys',
+    title: 'Staff Surveys & Feedback · CareVerity',
+    loadComponent: () => import('../surveys/survey-workspace').then((m) => m.StaffSurveys),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   {
     path: 'work',

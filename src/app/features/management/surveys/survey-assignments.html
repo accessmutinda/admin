@@ -1,0 +1,411 @@
+<div class="survey-ui">
+  <header class="page-title">
+    <h1>Survey Assignment &amp; Delivery</h1>
+    <p>Schedule surveys, select audiences and configure delivery and reminders.</p>
+  </header>
+  <section class="metric-grid four" aria-label="Assignment summary">
+    <article class="cv-metric" data-card-tone="blue">
+      <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+      <div>
+        <h2 class="cv-metric-label">Scheduled Surveys</h2>
+        <strong>{{ scheduled() }}</strong
+        ><small>Future start dates</small>
+      </div>
+    </article>
+    <article class="cv-metric" data-card-tone="blue">
+      <span class="material-symbols-outlined" aria-hidden="true">send</span>
+      <div>
+        <h2 class="cv-metric-label">Active Assignments</h2>
+        <strong>{{ active() }}</strong
+        ><small>Currently open</small>
+      </div>
+    </article>
+    <article class="cv-metric" data-card-tone="green">
+      <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+      <div>
+        <h2 class="cv-metric-label">Average Response Target</h2>
+        <strong>{{ target() }}%</strong><small>Across demo assignments</small>
+      </div>
+    </article>
+    <article class="cv-metric" data-card-tone="red">
+      <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+      <div>
+        <h2 class="cv-metric-label">Low Score Escalations</h2>
+        <strong>{{ escalated() }}</strong
+        ><small>Awaiting review</small>
+      </div>
+    </article>
+  </section>
+  <nav class="tabs" aria-label="Assignment audience">
+    @for (item of audiences; track item; let index = $index) {
+      <button
+        class="button"
+        [attr.aria-pressed]="audience() === item"
+        (click)="selectAudience(item)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">{{
+          ['groups', 'person', 'diversity_3'][index]
+        }}</span>
+        {{ item }}
+      </button>
+    }
+  </nav>
+  <div class="grid assignment-summary">
+    <section class="create-card">
+      <div>
+        <h2>Assign &amp; Schedule Surveys</h2>
+        <p>Set dates, delivery methods and audience rules.</p>
+        <button class="button" (click)="create()">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span> Create Assignment
+        </button>
+      </div>
+      <span class="material-symbols-outlined" aria-hidden="true">event_available</span>
+    </section>
+    <section class="panel">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">groups</span> Current Audience ·
+        {{ audience() }}
+      </h2>
+      <div class="mini-stats">
+        @for (
+          stat of [
+            { label: 'Active assignments', value: activeForAudience(), icon: 'assignment' },
+            { label: 'Due this month', value: dueThisMonth(), icon: 'event' },
+            { label: 'Responses', value: audienceResponses(), icon: 'forum' },
+          ];
+          track stat.label
+        ) {
+          <div>
+            <span class="material-symbols-outlined tile" aria-hidden="true">{{ stat.icon }}</span
+            ><span
+              ><small>{{ stat.label }}</small
+              ><strong>{{ stat.value }}</strong></span
+            >
+          </div>
+        }
+      </div>
+    </section>
+  </div>
+  @if (notice()) {
+    <p class="feedback" role="status">{{ notice() }}</p>
+  }
+  <section class="panel">
+    <div class="spread">
+      <div>
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">event_note</span> Survey
+          Schedule &amp; Assignments
+        </h2>
+        <p>Manage schedules, delivery and targets for {{ audience().toLowerCase() }}.</p>
+      </div>
+      <div class="actions">
+        <label class="sr-only" for="find-assignment">Search assignments</label
+        ><input
+          id="find-assignment"
+          type="search"
+          placeholder="Search surveys…"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+        <label class="sr-only" for="assignment-status">Assignment status</label
+        ><select id="assignment-status" [ngModel]="status()" (ngModelChange)="status.set($event)">
+          <option value="">All statuses</option>
+          @for (value of ['Active', 'Scheduled', 'Draft', 'Closed']; track value) {
+            <option>{{ value }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div class="table-scroll" tabindex="0" aria-label="Survey schedule table">
+      <table>
+        <thead>
+          <tr>
+            <th>Survey</th>
+            <th>Schedule Type</th>
+            <th>Due Date</th>
+            <th>Delivery Methods</th>
+            <th>Reminders</th>
+            <th>Response Target</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of rows(); track item.id) {
+            <tr>
+              <td>
+                <a routerLink="/manage/surveys/builder" [queryParams]="{ survey: item.surveyId }">{{
+                  title(item.surveyId)
+                }}</a>
+              </td>
+              <td>{{ item.schedule }}</td>
+              <td>{{ item.due | date: 'd MMM yyyy' }}</td>
+              <td>
+                <div class="actions">
+                  @for (method of delivery; track method.label) {
+                    @if (item.methods.includes(method.label)) {
+                      <span
+                        class="material-symbols-outlined tile"
+                        [title]="method.label"
+                        role="img"
+                        [attr.aria-label]="method.label"
+                        >{{ method.icon }}</span
+                      >
+                    }
+                  }
+                </div>
+              </td>
+              <td>{{ item.reminders }}</td>
+              <td>≥ {{ item.target }}%</td>
+              <td>
+                <span class="badge" [attr.data-status]="demo.assignmentStatus(item)">{{
+                  demo.assignmentStatus(item)
+                }}</span>
+              </td>
+              <td>
+                <div class="actions">
+                  <button
+                    class="icon-button"
+                    [attr.aria-label]="'Edit ' + title(item.surveyId) + ' assignment'"
+                    (click)="edit(item)"
+                  >
+                    <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                  </button>
+                  <button
+                    class="icon-button"
+                    [attr.aria-label]="'Copy ' + title(item.surveyId) + ' assignment'"
+                    (click)="edit(item, true)"
+                  >
+                    <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8">No matching assignments.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+  @if (draft(); as item) {
+    <section class="panel assignment-editor" aria-label="Assignment editor">
+      <div class="spread">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">edit_calendar</span>
+          {{ item.status === 'Draft' ? 'Configure Assignment' : 'Edit Assignment' }}
+        </h2>
+        <button class="button" (click)="cancel()">Close Editor</button>
+      </div>
+      <div class="grid four-fields">
+        <label
+          >Survey<select
+            [disabled]="surveyLocked()"
+            [ngModel]="item.surveyId"
+            (ngModelChange)="chooseSurvey($event)"
+          >
+            <option value="">Select a survey…</option>
+            @for (survey of surveys(); track survey.id) {
+              <option [value]="survey.id">
+                {{ survey.title }}{{ survey.status === 'Draft' ? ' (Draft)' : '' }}
+              </option>
+            }
+          </select></label
+        >
+        <label
+          >Schedule type<select [ngModel]="item.schedule" (ngModelChange)="set('schedule', $event)">
+            @for (value of scheduleTypes; track value) {
+              <option>{{ value }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Start date<input
+            type="date"
+            [ngModel]="item.start"
+            (ngModelChange)="set('start', $event)"
+        /></label>
+        <label
+          >Due date<input type="date" [ngModel]="item.due" (ngModelChange)="set('due', $event)"
+        /></label>
+      </div>
+      @if (selectedSurvey()?.status === 'Draft') {
+        <p class="feedback">
+          This survey is a draft.
+          <a routerLink="/manage/surveys/builder" [queryParams]="{ survey: item.surveyId }"
+            >Open it in the builder to publish</a
+          >.
+        </p>
+      }
+      <div class="grid two editor-panels">
+        <section class="subpanel">
+          <h3>
+            <span class="material-symbols-outlined" aria-hidden="true">send</span> Delivery Methods
+          </h3>
+          <p>Select one or more methods for this assignment.</p>
+          <div class="delivery-grid">
+            @for (method of delivery; track method.label) {
+              <label class="delivery-card" [class.selected]="item.methods.includes(method.label)">
+                <input
+                  type="checkbox"
+                  [ngModel]="item.methods.includes(method.label)"
+                  (ngModelChange)="toggleMethod(method.label, $event)"
+                />
+                <span class="material-symbols-outlined" aria-hidden="true">{{ method.icon }}</span
+                ><strong>{{ method.label }}</strong
+                ><small>{{ method.hint }}</small>
+              </label>
+            }
+          </div>
+        </section>
+        <section class="subpanel">
+          <h3>
+            <span class="material-symbols-outlined" aria-hidden="true">verified_user</span> Care
+            &amp; Compliance
+          </h3>
+          <label class="checkbox"
+            ><input
+              type="checkbox"
+              [ngModel]="item.consent"
+              (ngModelChange)="set('consent', $event)"
+            />
+            Require consent before the survey</label
+          >
+          @if (item.consent) {
+            <label
+              >Consent message<textarea
+                [ngModel]="item.consentText"
+                (ngModelChange)="set('consentText', $event)"
+                rows="2"
+                maxlength="300"
+              ></textarea>
+            </label>
+          }
+          <label class="checkbox"
+            ><input
+              #anonymousInput
+              type="checkbox"
+              [checked]="item.anonymous || !!selectedSurvey()?.settings?.anonymous"
+              [disabled]="!!selectedSurvey()?.settings?.anonymous"
+              (change)="set('anonymous', anonymousInput.checked)"
+            />
+            Anonymous mode</label
+          >
+          <label class="checkbox"
+            ><input
+              type="checkbox"
+              [ngModel]="item.escalation"
+              (ngModelChange)="set('escalation', $event)"
+            />
+            Escalate low scores</label
+          >
+          @if (item.escalation) {
+            <div class="grid two">
+              <label
+                >Threshold<select
+                  [ngModel]="item.threshold"
+                  (ngModelChange)="set('threshold', +$event)"
+                >
+                  @for (score of [1, 2, 3, 4, 5]; track score) {
+                    <option [ngValue]="score">≤ {{ score }} out of 5</option>
+                  }
+                </select></label
+              >
+              <label
+                >Escalate to<select
+                  [ngModel]="item.escalateTo"
+                  (ngModelChange)="set('escalateTo', $event)"
+                >
+                  <option>Care Home Manager</option>
+                  <option>Line Manager</option>
+                  <option>Quality Lead</option>
+                </select></label
+              >
+            </div>
+          }
+          <p><strong>Survey language</strong> · English (UK)</p>
+        </section>
+        <section class="subpanel">
+          <h3>
+            <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
+            Reminders
+          </h3>
+          <div class="grid two">
+            <label
+              >Number of reminders<input
+                type="number"
+                min="0"
+                max="5"
+                [ngModel]="item.reminders"
+                (ngModelChange)="set('reminders', $event)"
+            /></label>
+            <label
+              >Reminder timing<select
+                [ngModel]="item.timing"
+                (ngModelChange)="set('timing', $event)"
+              >
+                <option>3 and 1 days before due</option>
+                <option>7 and 3 days before due</option>
+                <option>1 day before due</option>
+              </select></label
+            >
+          </div>
+          <label class="checkbox"
+            ><input
+              type="checkbox"
+              [ngModel]="item.finalReminder"
+              (ngModelChange)="set('finalReminder', $event)"
+            />
+            Send a final reminder on the due date</label
+          >
+        </section>
+        <section class="subpanel">
+          <h3>
+            <span class="material-symbols-outlined" aria-hidden="true">groups</span> Assignment
+            Options
+          </h3>
+          <label
+            >Response target (%)<input
+              type="number"
+              min="1"
+              max="100"
+              [ngModel]="item.target"
+              (ngModelChange)="set('target', $event)"
+          /></label>
+          <label class="checkbox"
+            ><input
+              type="checkbox"
+              [ngModel]="item.autoAssign"
+              (ngModelChange)="set('autoAssign', $event)"
+            />
+            Automatically assign to new members of this audience</label
+          >
+          <label class="checkbox"
+            ><input
+              type="checkbox"
+              [ngModel]="item.reassign"
+              (ngModelChange)="set('reassign', $event)"
+            />
+            Reassign to non-responders after the final reminder</label
+          >
+        </section>
+      </div>
+      @if (error()) {
+        <p class="feedback error" role="alert">{{ error() }}</p>
+      }
+      <footer class="actions end">
+        <button class="button" (click)="cancel()">Cancel</button
+        ><button class="button" (click)="save(false)">
+          <span class="material-symbols-outlined" aria-hidden="true">save</span>
+          {{ item.status === 'Draft' ? 'Save Draft' : 'Save Changes' }}
+        </button>
+        <button class="button primary" (click)="save(true)">
+          <span class="material-symbols-outlined" aria-hidden="true">event_available</span> Schedule
+          &amp; Assign
+        </button>
+      </footer>
+    </section>
+  }
+</div>
