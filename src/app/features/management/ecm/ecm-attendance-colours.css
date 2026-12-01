@@ -1,0 +1,35 @@
+[data-status='blue'] {
+  --attendance-surface: #eef6ff;
+  --attendance-accent: #2477c5;
+  --attendance-ink: #094985;
+}
+[data-status='green'] {
+  --attendance-surface: #edf9ef;
+  --attendance-accent: #328753;
+  --attendance-ink: #205d35;
+}
+[data-status='pink'] {
+  --attendance-surface: #fceefa;
+  --attendance-accent: #c54c89;
+  --attendance-ink: #8b2f69;
+}
+[data-status='amber'] {
+  --attendance-surface: #fffae7;
+  --attendance-accent: #b67b17;
+  --attendance-ink: #775013;
+}
+[data-status='red'] {
+  --attendance-surface: #fff0f2;
+  --attendance-accent: #c44553;
+  --attendance-ink: #913340;
+}
+[data-status='teal'] {
+  --attendance-surface: #e9f8f6;
+  --attendance-accent: #20988b;
+  --attendance-ink: #14615a;
+}
+[data-status='purple'] {
+  --attendance-surface: #f5effc;
+  --attendance-accent: #8656ad;
+  --attendance-ink: #663c8a;
+}

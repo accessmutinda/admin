@@ -1,0 +1,257 @@
+<cv-module-design />
+<nav class="co-breadcrumb" aria-label="Breadcrumb">
+  <a routerLink="/manage/ecm">Live Visits / ECM</a><span aria-hidden="true">›</span
+  ><span>Staff Live Shift View</span>
+</nav>
+<header class="page-heading shift-heading">
+  <div>
+    <h1>Staff Live Shift View</h1>
+    <p>Review a care worker’s scheduled route, visit attendance and time between visits.</p>
+  </div>
+  @if (allowed()) {
+    <div class="shift-live">
+      <strong>{{ error() ? 'Updates interrupted' : 'Live' }}</strong>
+      @if (data(); as current) {
+        <span>Updated {{ time(current.asOf) }} · Every 15 sec</span>
+      }
+      <button class="button" (click)="refresh()" [disabled]="loading()">
+        <span class="material-symbols-outlined" aria-hidden="true">refresh</span>Refresh
+      </button>
+    </div>
+  }
+</header>
+@if (!allowed()) {
+  <p class="shift-message">Coordinator access to Live Visits is required.</p>
+} @else {
+  <cv-ecm-navigation />
+  @if (error()) {
+    <p class="shift-message" role="alert">{{ error() }}</p>
+  }
+  <div class="shift-dashboard">
+    <section class="shift-overview" aria-label="Shift summary">
+      <div class="shift-filters">
+        <label
+          >Care worker<select [ngModel]="worker()" (ngModelChange)="chooseWorker($event)">
+            <option value="">Select a care worker</option>
+            @for (person of workers(); track person.id) {
+              <option [value]="person.id">{{ person.name }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Date<input type="date" [ngModel]="day()" (ngModelChange)="chooseDay($event)"
+        /></label>
+        <button class="button" (click)="move(-1)" aria-label="Previous day">‹</button
+        ><button class="button" (click)="move(1)" aria-label="Next day">›</button>
+      </div>
+      @if (data()?.worker) {
+        <div class="shift-summary">
+          <div class="shift-metrics">
+            <article data-tone="blue">
+              <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+              <h2>Planned shift</h2>
+              <strong>{{ duration(data()?.plannedShiftMinutes) }}</strong
+              ><small>Contracted weekly · {{ duration(data()?.contractedWeeklyMinutes) }}</small>
+            </article>
+            <article data-tone="green">
+              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+              <h2>Worked visits</h2>
+              <strong>{{ duration(data()?.workedVisitMinutes) }}</strong
+              ><small>Booked visits · {{ duration(data()?.bookedVisitMinutes) }}</small>
+            </article>
+            <article data-tone="blue">
+              <span class="material-symbols-outlined" aria-hidden="true">directions_car</span>
+              <h2>Observed gaps</h2>
+              <strong>{{ duration(data()?.observedGapMinutes) }}</strong
+              ><small>From check-out to next check-in</small>
+            </article>
+            <article data-tone="amber">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+              <h2>Outside scheduled shift</h2>
+              <strong>{{ duration(data()?.overtimeRiskMinutes) }}</strong
+              ><small>Completed visit time outside shift</small>
+            </article>
+            <article data-tone="red">
+              <span class="material-symbols-outlined" aria-hidden="true">alarm_off</span>
+              <h2>Missing check-outs</h2>
+              <strong>{{ missingCheckout() }}</strong>
+            </article>
+          </div>
+          <section class="shift-panel shift-progress">
+            <h2>Shift progress</h2>
+            <progress [value]="progress()" max="100" aria-label="Visits completed"></progress>
+            <p>
+              <strong>{{ complete() }} of {{ visits().length }}</strong> visits completed
+            </p>
+            @for (count of lateCounts(); track count.state) {
+              <div>
+                <span class="shift-status" [attr.data-tone]="states[count.state].tone">{{
+                  states[count.state].label
+                }}</span
+                ><strong>{{ count.count }}</strong>
+              </div>
+            }
+            @for (shift of data()?.shifts; track shift.id) {
+              <small>Shift {{ time(shift.startsAt) }}–{{ time(shift.endsAt) }}</small>
+            }
+          </section>
+        </div>
+      } @else {
+        <p class="shift-message">
+          {{
+            loading()
+              ? 'Loading shift information…'
+              : 'Choose a care worker to see their shift and visits.'
+          }}
+        </p>
+      }
+    </section>
+    <section class="shift-panel shift-map">
+      <header>
+        <h2>Day route map</h2>
+        <div class="shift-buttons" aria-label="Map display">
+          <button
+            class="button"
+            [attr.aria-pressed]="mapMode() === 'route'"
+            (click)="mapMode.set('route')"
+          >
+            Route</button
+          ><button
+            class="button"
+            [attr.aria-pressed]="mapMode() === 'stops'"
+            (click)="mapMode.set('stops')"
+          >
+            Stops
+          </button>
+        </div>
+      </header>
+      @defer {
+        <cv-location-map
+          [locations]="markers()"
+          [route]="mapMode() === 'route' ? plannedRoute() : []"
+          [comparisonRoute]="mapMode() === 'route' ? observedRoute() : []"
+          [selectedId]="selected()"
+          (select)="selected.set($event)"
+          mapLabel="Day route and recorded GPS"
+          emptyTitle="No stops to map"
+          emptyMessage="Saved home locations and available attendance GPS appear for the selected worker."
+        />
+      } @placeholder {
+        <p role="status">Loading route map…</p>
+      }
+      @if (mapMode() === 'route') {
+        <div class="shift-map-key">
+          <span>Planned stop order</span><span>Recorded GPS sequence</span>
+        </div>
+      }
+      @if (selectedVisit(); as visit) {
+        <p class="shift-map-selection">
+          {{ visit.clientName }} · {{ visit.callName }} · {{ time(visit.startsAt) }}–{{
+            time(visit.endsAt)
+          }}
+        </p>
+      }
+    </section>
+  </div>
+  <section class="shift-panel shift-register">
+    <header>
+      <h2>Day route · {{ day() }}</h2>
+      <div class="shift-buttons">
+        <button class="button" (click)="view.set(view() === 'list' ? 'timeline' : 'list')">
+          {{ view() === 'list' ? 'Timeline view' : 'Table view' }}</button
+        ><a class="button" routerLink="/manage/ecm/on-the-road">Live journeys</a>
+      </div>
+    </header>
+    @if (view() === 'list') {
+      <div class="shift-table-scroll" tabindex="0" role="region" aria-label="Care worker visits">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Service user</th>
+              <th>Call type</th>
+              <th>Planned time</th>
+              <th>Actual in</th>
+              <th>Actual out</th>
+              <th>Check-in geo</th>
+              <th>Check-out geo</th>
+              <th>Observed gap</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (visit of visits(); track visit.id) {
+              <tr
+                [attr.data-tone]="
+                  states[visit.state === 'completed' ? visit.arrival || visit.state : visit.state]
+                    .tone
+                "
+              >
+                <td>{{ $index + 1 }}</td>
+                <th scope="row">{{ visit.clientName }}</th>
+                <td>{{ visit.callName }}</td>
+                <td>{{ time(visit.startsAt) }}–{{ time(visit.endsAt) }}</td>
+                <td>{{ time(visit.checkInAt) }}</td>
+                <td>{{ time(visit.checkOutAt) }}</td>
+                <td>{{ geo(visit.checkInAt, visit.checkInLocation) }}</td>
+                <td>{{ geo(visit.checkOutAt, visit.checkOutLocation) }}</td>
+                <td>{{ duration(visit.previousGapMinutes) }}</td>
+                <td>
+                  <span class="shift-status">{{ states[visit.state].label }}</span>
+                  @if (
+                    visit.arrival && visit.arrival !== visit.state && visit.arrival !== 'on-time'
+                  ) {
+                    <small>{{ states[visit.arrival].label }}</small>
+                  }
+                </td>
+                <td>
+                  <a
+                    class="button"
+                    [routerLink]="['/manage/ecm/visit-evidence', visit.id]"
+                    [queryParams]="{ date: day() }"
+                    >View</a
+                  >
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="11">
+                  {{
+                    data()?.worker
+                      ? 'No visits scheduled for this worker and date.'
+                      : 'Choose a care worker to see their visits.'
+                  }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <ol class="shift-timeline">
+        @for (visit of visits(); track visit.id) {
+          <li [attr.data-tone]="states[visit.state].tone">
+            <div>
+              <strong>{{ time(visit.startsAt) }}–{{ time(visit.endsAt) }}</strong
+              ><small>{{ visit.callName }}</small>
+            </div>
+            <div>
+              <strong>{{ visit.clientName }}</strong
+              ><small>In {{ time(visit.checkInAt) }} · Out {{ time(visit.checkOutAt) }}</small>
+            </div>
+            <span class="shift-status">{{ states[visit.state].label }}</span
+            ><a
+              class="button"
+              [routerLink]="['/manage/ecm/visit-evidence', visit.id]"
+              [queryParams]="{ date: day() }"
+              >View</a
+            >
+          </li>
+        } @empty {
+          <li>No visits to show.</li>
+        }
+      </ol>
+    }
+  </section>
+}

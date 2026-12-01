@@ -2,7 +2,7 @@ import { CompanyAccessService } from '../../../core/access/company-access.servic
 import { RotaService } from '../rota/rota.service';
 import { PayrollService } from '../payroll/payroll.service';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
 import { WorkspaceService } from '../../../core/auth/workspace.service';
@@ -101,6 +101,8 @@ describe('ECM date rollover', () => {
       workers: [
         {
           ...fallback.workers[0],
+          state: 'completed',
+          checkOutAt: '2026-10-07T07:15:00Z',
           checkInLocation: {
             latitude: 51.5,
             longitude: -0.1,
@@ -146,11 +148,65 @@ describe('ECM date rollover', () => {
     expect(register.textContent).toContain('First worker');
     expect(register.textContent).toContain('Second worker');
     expect(register.textContent).toContain('Waiting for another required carer');
+    const completedCard = fixture.nativeElement.querySelector(
+      '.ecm-board-stat[data-status="teal"] strong',
+    ) as HTMLElement;
+    expect(completedCard.textContent).toBe('1');
+
     const map = register.querySelector<HTMLButtonElement>('.ecm-location-link');
     expect(map?.textContent).toContain('Outside permitted distance');
     map?.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role="dialog"]').textContent).toContain('212 m');
+    fixture.destroy();
+  });
+
+  it.each([
+    { view: 'exceptions', element: 'table[aria-label="Attendance exceptions"]' },
+    { view: 'double-up', element: 'table[aria-label="Double-up and high-risk visits"]' },
+    { view: 'timeline', element: '[aria-label="Planned and actual visits timeline"]' },
+  ])('shows independent double-up attendance in the $view view', ({ view, element }) => {
+    const route = TestBed.inject(ActivatedRoute);
+    route.snapshot.data = { ecmView: view };
+    vi.spyOn(route.snapshot, 'queryParamMap', 'get').mockReturnValue(
+      convertToParamMap({ date: '2026-10-06' }),
+    );
+    const visit: MonitoredVisit = {
+      ...rosterVisit(),
+      date: '2026-10-06',
+      state: 'Published',
+      start: '08:00',
+      end: '08:30',
+      clientName: 'Two-worker service user',
+      staffIds: ['carer-a', 'carer-b'],
+      carers: 2,
+      attendance: [
+        { personId: 'carer-a', start: '2026-10-06T06:52:00Z', end: '2026-10-06T07:28:00Z' },
+      ],
+    };
+    visit.monitoring = visitMonitoring(
+      visit,
+      Date.parse('2026-10-06T07:32:00Z'),
+      { earlyMinutes: 5, lateMinutes: 5, riskMinutes: 15, missedMinutes: 30 },
+      (id) => (id === 'carer-a' ? 'First worker' : 'Second worker'),
+    );
+    const rota = TestBed.inject(RotaService);
+    vi.spyOn(rota, 'data').mockReturnValue({ ...rota.data(), visits: [visit] });
+    vi.mocked(rota.can).mockReturnValue(true);
+    const fixture = TestBed.createComponent(Ecm);
+    fixture.detectChanges();
+    const register = (fixture.nativeElement as HTMLElement).querySelector(element);
+    expect(register?.textContent).toContain('Two-worker service user');
+    expect(register?.textContent).toContain('First worker');
+    expect(register?.textContent).toContain('Second worker');
+    expect(register?.textContent).toContain('07:52');
+    expect(register?.textContent).toContain('08:28');
+    if (view === 'exceptions') expect(register?.textContent).toContain('-8 min');
+    if (view === 'timeline') {
+      register?.querySelector<HTMLButtonElement>('.timeline-card')?.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeTruthy();
+    }
     fixture.destroy();
   });
 });

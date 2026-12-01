@@ -12,8 +12,8 @@
 <div id="ecm-surface">
   <div class="page-heading">
     <div>
-      <h1>Live Visits / ECM</h1>
-      <p>Monitor scheduled visits, attendance and concerns.</p>
+      <h1>{{ viewText.title }}</h1>
+      <p>{{ viewText.description }}</p>
     </div>
     @if (service.rota.can('view')) {
       <div class="row ecm-heading-actions">
@@ -37,8 +37,8 @@
       </div>
     }
   </div>
-  @if (api && service.rota.can('manage')) {
-    <cv-ecm-navigation />
+  @if (service.rota.can('view')) {
+    <cv-ecm-navigation [date]="date()" [coordinator]="!!api && service.rota.can('manage')" />
   }
   @if (!service.rota.can('view')) {
     <cv-access-required
@@ -59,68 +59,43 @@
         <span class="ecm-strip-date">{{ dateLabel(date()) }}</span>
       </div>
       <div>
-        <small
-          >Last updated at {{ time(refreshed().toString(), true) }} · Auto-refresh every
-          {{ api ? '15 sec' : '3 min' }}</small
-        ><button class="button" (click)="refresh()">
+        @if (refreshed()) {
+          <small
+            >Updated {{ time(refreshed().toString(), true) }} · Auto-refresh every
+            {{ api ? '15 sec' : '3 min' }}</small
+          >
+        }
+        <button class="button" type="button" (click)="refresh()" [disabled]="!!api?.loading()">
           <span class="material-symbols-outlined" aria-hidden="true">refresh</span>Refresh
         </button>
       </div>
     </div>
-    <div class="metrics four ecm-metrics">
-      <button class="metric co-stat co-surface" data-tone="blue" (click)="metricView('All visits')">
-        <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">event_note</span>
-        <div>
-          <h2>Expected visits</h2>
-          <strong>{{ api && !api.loadedAt() ? '—' : totals().total }}</strong
-          ><small>{{ api && !api.loadedAt() ? '—' : totals().high }} high-risk calls</small>
-        </div>
-      </button>
-      <button
-        class="metric co-stat co-surface"
-        data-tone="amber"
-        (click)="metricView('Needs attention')"
-      >
-        <span class="co-stat-icon material-symbols-outlined" aria-hidden="true"
-          >notification_important</span
+
+    <div class="ecm-board-metrics" aria-label="Visit totals">
+      @for (metric of metrics(); track metric.key) {
+        <button
+          class="ecm-board-stat"
+          type="button"
+          [attr.data-status]="metric.tone"
+          [attr.aria-pressed]="band() === metric.key"
+          (click)="metricView(metric.key)"
         >
-        <div>
-          <h2>Needs attention</h2>
-          <strong>{{ api && !api.loadedAt() ? '—' : totals().urgent }}</strong
-          ><small
-            >{{ api && !api.loadedAt() ? '—' : totals().red }} red ·
-            {{ api && !api.loadedAt() ? '—' : totals().amber }} amber alerts</small
-          >
-        </div>
-      </button>
-      <button
-        class="metric co-stat co-surface"
-        data-tone="teal"
-        (click)="metricView('Care in progress')"
-      >
-        <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">monitor_heart</span>
-        <div>
-          <h2>Care in progress</h2>
-          <strong>{{ api && !api.loadedAt() ? '—' : totals().progress }}</strong
-          ><small>At least one carer checked in</small>
-        </div>
-      </button>
-      <button class="metric co-stat co-surface" data-tone="green" (click)="metricView('Completed')">
-        <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">task_alt</span>
-        <div>
-          <h2>Completed</h2>
-          <strong>{{ api && !api.loadedAt() ? '—' : totals().completed }}</strong
-          ><small>All carers checked out</small>
-        </div>
-      </button>
+          <span class="material-symbols-outlined" aria-hidden="true">{{ metric.icon }}</span>
+          <span>
+            <span class="ecm-stat-label">{{ metric.title }}</span>
+            <strong>{{ api && !api.loadedAt() ? '—' : metric.count }}</strong>
+          </span>
+        </button>
+      }
     </div>
+
     <section class="panel ecm-register" aria-labelledby="ecm-list-title">
       <div class="panel-toolbar">
         <div>
-          <h2 id="ecm-list-title">{{ quick() }}</h2>
-          <p>{{ rows().length }} of {{ all().length }} scheduled visits · Attention first</p>
+          <h2 id="ecm-list-title">{{ viewText.register }}</h2>
+          <p>{{ rows().length }} of {{ relevant().length }} visits</p>
         </div>
-        @if (api) {
+        @if (canOpenEvidence()) {
           <a
             class="button"
             routerLink="/manage/ecm/attendance-history"
@@ -129,339 +104,705 @@
             <span class="material-symbols-outlined" aria-hidden="true">history</span>Attendance
             history
           </a>
-        } @else if (service.rota.can('export')) {
-          <button class="button" (click)="exportReport()">
+        } @else if (!api && service.rota.can('export')) {
+          <button class="button" type="button" (click)="exportReport()">
             <span class="material-symbols-outlined" aria-hidden="true">download</span>Late / missed
             report
           </button>
         }
       </div>
-      <div class="ecm-filter-body">
-        <label class="mobile-section-selector"
-          >Visit view
+
+      <div class="ecm-board-filters" aria-label="Filter visits">
+        <label
+          >Date (UK)
+          <input type="date" [ngModel]="date()" (ngModelChange)="date.set($event)" />
+        </label>
+        @if (view !== 'double-up') {
+          <label
+            >Care worker
+            <mat-select
+              cvSelect
+              aria-label="Filter by care worker"
+              [ngModel]="staff()"
+              (ngModelChange)="staff.set($event)"
+            >
+              <mat-option value="">All care workers</mat-option>
+              @for (person of staffOptions(); track person.id) {
+                <mat-option [value]="person.id">{{ person.name }}</mat-option>
+              }
+            </mat-select>
+          </label>
+        }
+        <label
+          >Service user
           <mat-select
             cvSelect
-            aria-label="Visit view"
-            [ngModel]="quick()"
-            (ngModelChange)="quick.set($event); status.set('')"
+            aria-label="Filter by service user"
+            [ngModel]="client()"
+            (ngModelChange)="client.set($event)"
           >
-            @for (view of views; track view) {
-              <mat-option [value]="view">{{ view }}</mat-option>
+            <mat-option value="">All service users</mat-option>
+            @for (c of service.rota.data().clients; track c.id) {
+              <mat-option [value]="c.id">{{ c.name }}</mat-option>
             }
-          </mat-select></label
-        >
-        <div class="ecm-views" aria-label="Visit views">
-          @for (view of views; track view) {
-            <button
-              [class.active]="quick() === view"
-              [attr.aria-pressed]="quick() === view"
-              (click)="quick.set(view); status.set('')"
+          </mat-select>
+        </label>
+        @if (view === 'live' || view === 'exceptions') {
+          <label
+            >Call type
+            <mat-select
+              cvSelect
+              aria-label="Filter by call type"
+              [ngModel]="call()"
+              (ngModelChange)="call.set($event)"
             >
-              {{ view }}
-            </button>
+              <mat-option value="">All call types</mat-option>
+              @for (name of calls(); track name) {
+                <mat-option [value]="name">{{ name }}</mat-option>
+              }
+            </mat-select>
+          </label>
+        }
+        @if (view === 'exceptions') {
+          <label
+            >Exception
+            <mat-select
+              cvSelect
+              aria-label="Filter by exception"
+              [ngModel]="exception()"
+              (ngModelChange)="exception.set($event)"
+            >
+              <mat-option value="">All exceptions</mat-option>
+              <mat-option value="early">Early</mat-option>
+              <mat-option value="slightly-late">Slightly late</mat-option>
+              <mat-option value="late">Late or missing attendance</mat-option>
+              <mat-option value="confirmed-missed">Confirmed missed</mat-option>
+            </mat-select>
+          </label>
+          <label
+            >Escalation
+            <mat-select
+              cvSelect
+              aria-label="Filter by escalation"
+              [ngModel]="escalation()"
+              (ngModelChange)="escalation.set($event)"
+            >
+              <mat-option value="">All escalations</mat-option>
+              <mat-option value="Not raised">Not raised</mat-option>
+              <mat-option value="Raised">Raised</mat-option>
+              <mat-option value="Resolved">Resolved</mat-option>
+            </mat-select>
+          </label>
+        } @else {
+          @if (view === 'double-up') {
+            <label
+              >Visit type
+              <mat-select
+                cvSelect
+                aria-label="Filter by visit type"
+                [ngModel]="visitKind()"
+                (ngModelChange)="visitKind.set($event)"
+              >
+                <mat-option value="">All visit types</mat-option>
+                <mat-option value="double-up">Double-up</mat-option>
+                <mat-option value="high-risk">High-risk</mat-option>
+              </mat-select>
+            </label>
+            <label
+              >Risk flag
+              <mat-select
+                cvSelect
+                aria-label="Risk flag"
+                [ngModel]="risk()"
+                (ngModelChange)="risk.set($event)"
+              >
+                <mat-option value="">All risk flags</mat-option>
+                @for (flag of riskFlags; track flag) {
+                  <mat-option [value]="flag">{{ flag }}</mat-option>
+                }
+              </mat-select>
+            </label>
           }
-        </div>
-        <div class="ecm-filters">
           <label
-            >Date (UK)<input type="date" [ngModel]="date()" (ngModelChange)="date.set($event)"
-          /></label>
+            >Status
+            <mat-select
+              cvSelect
+              aria-label="Filter by visit status"
+              [ngModel]="status()"
+              (ngModelChange)="status.set($event)"
+            >
+              <mat-option value="">All statuses</mat-option>
+              @for (state of statuses; track state) {
+                <mat-option [value]="state">{{ monitoringStates[state].label }}</mat-option>
+              }
+            </mat-select>
+          </label>
+          @if (view === 'timeline') {
+            <label
+              >Geolocation
+              <mat-select
+                cvSelect
+                aria-label="Filter by geolocation"
+                [ngModel]="geo()"
+                (ngModelChange)="geo.set($event)"
+              >
+                <mat-option value="">All GPS records</mat-option>
+                <mat-option value="verified">Verified</mat-option>
+                <mat-option value="outside">Outside permitted distance</mat-option>
+                <mat-option value="missing">Missing or unverified</mat-option>
+              </mat-select>
+            </label>
+            <label
+              >Timeframe
+              <mat-select
+                cvSelect
+                aria-label="Timeline timeframe"
+                [ngModel]="timeframe()"
+                (ngModelChange)="timeframe.set($event)"
+              >
+                <mat-option value="all">All day</mat-option>
+                <mat-option value="morning">Morning · 00:00–12:00</mat-option>
+                <mat-option value="afternoon">Afternoon · 12:00–18:00</mat-option>
+                <mat-option value="evening">Evening · 18:00–00:00</mat-option>
+              </mat-select>
+            </label>
+          }
+        }
+        <label
+          >Search
+          <input
+            type="search"
+            placeholder="Service user, carer or address"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+        </label>
+        <button class="ecm-clear" type="button" (click)="clear()">Clear filters</button>
+      </div>
+      @if (view === 'live') {
+        <div class="ecm-live-flags" aria-label="Additional visit filters">
           <label
-            >Search<input
-              type="search"
-              placeholder="Service user, carer or address"
-              [ngModel]="search()"
-              (ngModelChange)="search.set($event)"
-          /></label>
-          <div class="ecm-advanced" [class.ecm-expanded]="advanced()">
-            <label
-              >Service user<mat-select
-                cvSelect
-                aria-label="Filter by service user"
-                [ngModel]="client()"
-                (ngModelChange)="client.set($event)"
-                ><mat-option value="">All service users</mat-option>
-                @for (c of service.rota.data().clients; track c.id) {
-                  <mat-option [value]="c.id">{{ c.name }}</mat-option>
-                }
-              </mat-select></label
-            >
-            <label
-              >Care worker<mat-select
-                cvSelect
-                aria-label="Filter by care worker"
-                [ngModel]="staff()"
-                (ngModelChange)="staff.set($event)"
-                ><mat-option value="">All care workers</mat-option>
-                @for (p of store.data().people; track p.id) {
-                  @if (p.stage === 'Hired') {
-                    <mat-option [value]="p.id">{{ p.name }}</mat-option>
-                  }
-                }
-              </mat-select></label
-            >
-            <label
-              >Call type<mat-select
-                cvSelect
-                aria-label="Filter by call type"
-                [ngModel]="call()"
-                (ngModelChange)="call.set($event)"
-                ><mat-option value="">All call types</mat-option>
-                @for (name of calls(); track name) {
-                  <mat-option [value]="name">{{ name }}</mat-option>
-                }
-              </mat-select></label
-            >
-            <label
-              >Status<mat-select
-                cvSelect
-                aria-label="Filter by visit status"
-                [ngModel]="status()"
-                (ngModelChange)="status.set($event)"
-                ><mat-option value="">All statuses</mat-option>
-                @for (s of statuses; track s) {
-                  <mat-option [value]="s">{{ monitoringStates[s].label }}</mat-option>
-                }
-              </mat-select></label
-            >
-          </div>
-        </div>
-        <button
-          class="button ecm-filter-toggle"
-          [attr.aria-expanded]="advanced()"
-          (click)="advanced.set(!advanced())"
-        >
-          <span class="material-symbols-outlined" aria-hidden="true">filter_list</span
-          >{{ advanced() ? 'Fewer filters' : 'More filters'
-          }}{{
-            client() || staff() || call() || status() || risk() || high() || double()
-              ? ' · Active'
-              : ''
-          }}
-        </button>
-        <div class="ecm-filter-flags" [class.ecm-expanded]="advanced()">
+            ><input type="checkbox" [ngModel]="high()" (ngModelChange)="high.set($event)" />
+            High-risk only</label
+          >
           <label
-            >Risk flag<mat-select
+            ><input type="checkbox" [ngModel]="double()" (ngModelChange)="double.set($event)" />
+            Double-up only</label
+          >
+          <label
+            >Risk flag
+            <mat-select
               cvSelect
               aria-label="Risk flag"
               [ngModel]="risk()"
               (ngModelChange)="risk.set($event)"
-              ><mat-option value="">All risks</mat-option>
-              @for (f of riskFlags; track f) {
-                <mat-option [value]="f">{{ f }}</mat-option>
+            >
+              <mat-option value="">All risk flags</mat-option>
+              @for (flag of riskFlags; track flag) {
+                <mat-option [value]="flag">{{ flag }}</mat-option>
               }
-            </mat-select></label
-          ><label
-            ><input
-              type="checkbox"
-              [ngModel]="high()"
-              (ngModelChange)="high.set($event)"
-            />High-risk only</label
-          ><label
-            ><input
-              type="checkbox"
-              [ngModel]="double()"
-              (ngModelChange)="double.set($event)"
-            />Double-up visits</label
-          ><button class="ecm-clear" (click)="clear()">Clear filters</button
-          ><small
-            >Late {{ service.data().lateMinutes }}m · Critical {{ service.data().riskMinutes }}m ·
-            Missing {{ service.data().missedMinutes }}m</small
-          >
+            </mat-select>
+          </label>
         </div>
-      </div>
-      <ul class="ecm-legend" aria-label="Arrival and visit colours">
-        @for (state of legend; track state) {
-          <li class="ecm-status" [attr.data-status]="monitoringStates[state].tone">
-            {{ monitoringStates[state].label }}
-          </li>
-        }
-      </ul>
-      <div
-        class="table-wrap ecm-register-table"
-        tabindex="0"
-        role="region"
-        aria-label="Scrollable visit register"
-      >
-        <table class="ecm-table" aria-label="Live visit register">
-          <thead>
-            <tr>
-              <th scope="col">Service user / Call</th>
-              <th scope="col">Planned (UK)</th>
-              <th scope="col">Care worker</th>
-              <th scope="col">Check-in</th>
-              <th scope="col">Check-out</th>
-              <th scope="col">Care time</th>
-              <th scope="col">Visit status</th>
-            </tr>
-          </thead>
-          @for (r of rows(); track r.v.id) {
-            @let overall = monitoringStates[r.monitoring.state];
-            <tbody [attr.data-status]="overall.tone">
-              @for (worker of r.monitoring.workers; track $index; let first = $first) {
-                @let workerStatus = monitoringStates[worker.state];
-                <tr>
-                  @if (first) {
-                    <th
-                      scope="rowgroup"
-                      class="ecm-visit-person"
-                      [attr.rowspan]="r.monitoring.workers.length"
-                    >
-                      <strong>{{ r.v.clientName }}</strong>
-                      <span
-                        class="ecm-call"
-                        [style.background]="style(r.v.callName).background"
-                        [style.color]="style(r.v.callName).color"
-                        >{{ style(r.v.callName).label }}</span
+      }
+      @if (view === 'timeline') {
+        <cv-ecm-live-timeline
+          [rows]="rows()"
+          [date]="date()"
+          [now]="now()"
+          [timeframe]="timeframe()"
+          (open)="openVisit($event)"
+        />
+      } @else if (view === 'exceptions') {
+        <div
+          class="table-wrap ecm-register-table"
+          tabindex="0"
+          role="region"
+          aria-label="Scrollable attendance exceptions"
+        >
+          <table class="ecm-table ecm-exceptions-table" aria-label="Attendance exceptions">
+            <thead>
+              <tr>
+                <th scope="col">Service user / Call</th>
+                <th scope="col">Care worker</th>
+                <th scope="col">Planned (UK)</th>
+                <th scope="col">Actual check-in / out</th>
+                <th scope="col">Arrival difference</th>
+                <th scope="col">GPS evidence</th>
+                <th scope="col">Status / Escalation</th>
+                <th scope="col">Notes</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            @for (r of pageRows(); track r.v.id) {
+              <tbody [attr.data-status]="visitRowTone(r)">
+                @for (worker of r.monitoring.workers; track $index; let first = $first) {
+                  <tr>
+                    @if (first) {
+                      <th
+                        class="ecm-visit-person"
+                        scope="rowgroup"
+                        [attr.rowspan]="r.monitoring.workers.length"
                       >
-                      @if (r.v.priority === 'High') {
-                        <span class="ecm-priority">High priority</span>
-                      }
-                      @if (flags(r.v).length) {
-                        <small>{{ flags(r.v).join(' · ') }}</small>
-                      }
-                    </th>
-                    <td
-                      data-label="Planned (UK)"
-                      class="ecm-planned"
-                      [attr.rowspan]="r.monitoring.workers.length"
-                    >
-                      <strong>{{ r.v.start }}–{{ r.v.end }}</strong>
-                      <small>
-                        {{
-                          r.monitoring.plannedMinutes === null
-                            ? 'Duration unavailable'
-                            : r.monitoring.plannedMinutes + ' min'
-                        }}
-                        {{ r.v.end <= r.v.start ? ' · Overnight' : '' }}
-                      </small>
-                      @if (r.v.date !== date()) {
-                        <small>Started {{ dateLabel(r.v.date) }}</small>
+                        <strong>{{ r.v.clientName }}</strong
+                        ><small>{{ style(r.v.callName).label }}</small>
+                      </th>
+                    }
+                    <td data-label="Care worker">
+                      <strong>{{
+                        worker.name || (worker.personId ? 'Assigned worker' : 'Unallocated')
+                      }}</strong>
+                    </td>
+                    <td data-label="Planned (UK)">
+                      <strong>{{ r.v.start }}–{{ r.v.end }}</strong
+                      ><small>{{ r.monitoring.plannedMinutes ?? '—' }} min</small>
+                    </td>
+                    <td data-label="Actual check-in / out">
+                      <small>In {{ worker.checkInAt ? time(worker.checkInAt) : '—' }}</small>
+                      <small>Out {{ worker.checkOutAt ? time(worker.checkOutAt) : '—' }}</small>
+                    </td>
+                    <td data-label="Arrival difference">
+                      @if (worker.arrival; as arrival) {
+                        <span
+                          class="ecm-status"
+                          [attr.data-status]="monitoringStates[arrival].tone"
+                          >{{ signedArrival(worker.arrivalOffsetMinutes) }}</span
+                        >
+                      } @else {
+                        —
                       }
                     </td>
-                  }
-                  <td data-label="Care worker" class="ecm-worker">
-                    <strong>{{
-                      worker.name || (worker.personId ? 'Staff details unavailable' : 'Unallocated')
-                    }}</strong>
-                    @if (r.v.carers > 1) {
-                      <small>Carer {{ $index + 1 }} of {{ r.v.carers }}</small>
-                    }
-                    <span class="ecm-status" [attr.data-status]="workerStatus.tone">{{
-                      workerStatus.label
-                    }}</span>
-                  </td>
-                  <td data-label="Check-in" class="ecm-event">
-                    <strong>{{ worker.checkInAt ? time(worker.checkInAt) : '—' }}</strong>
-                    @if (worker.arrival; as arrival) {
+                    <td data-label="GPS evidence">
+                      <ng-container
+                        *ngTemplateOutlet="
+                          workerLocations;
+                          context: { $implicit: worker, visit: r.v }
+                        "
+                      />
+                    </td>
+                    <td data-label="Status / Escalation">
                       <span
                         class="ecm-status"
-                        [attr.data-status]="monitoringStates[arrival].tone"
-                        >{{ arrivalLabel(worker.arrivalOffsetMinutes) }}</span
+                        [attr.data-status]="monitoringStates[worker.state].tone"
+                        >{{ monitoringStates[worker.state].label }}</span
                       >
+                      <small>{{ escalationFor(r) ?? 'Escalation status unavailable' }}</small>
+                    </td>
+                    @if (first) {
+                      <td data-label="Notes" [attr.rowspan]="r.monitoring.workers.length">
+                        {{ noteCount(r) }}
+                      </td>
                     }
-                    <ng-container
-                      *ngTemplateOutlet="
-                        attendanceLocation;
-                        context: {
-                          $implicit: worker.checkInLocation,
-                          visit: r.v,
-                          worker: worker.name || 'Care worker',
-                          personId: worker.personId,
-                          kind: 'Check-in',
-                          recorded: worker.checkInAt,
+                    <td data-label="Actions">
+                      <div class="ecm-register-actions" [class.two-line]="canFollowUp()">
+                        @if (canFollowUp()) {
+                          @if (worker.personId) {
+                            <button
+                              type="button"
+                              class="button"
+                              (click)="
+                                openRowFollowUp(
+                                  r.v,
+                                  'call',
+                                  worker.name || name(worker.personId),
+                                  worker.personId
+                                )
+                              "
+                            >
+                              Call staff
+                            </button>
+                          }
+                          <button
+                            type="button"
+                            class="button"
+                            (click)="openRowFollowUp(r.v, 'notify')"
+                          >
+                            Notify office
+                          </button>
+                          <button
+                            type="button"
+                            class="button"
+                            (click)="openRowFollowUp(r.v, 'follow-up')"
+                          >
+                            Create follow-up
+                          </button>
                         }
-                      "
-                    />
-                  </td>
-                  <td data-label="Check-out" class="ecm-event">
-                    <strong>{{ worker.checkOutAt ? time(worker.checkOutAt) : '—' }}</strong>
-                    @if (worker.state === 'missing-check-out') {
-                      <small>Missing check-out</small>
-                    } @else if (worker.checkInAt && !worker.checkOutAt) {
-                      <small>Open</small>
-                    }
-                    <ng-container
-                      *ngTemplateOutlet="
-                        attendanceLocation;
-                        context: {
-                          $implicit: worker.checkOutLocation,
-                          visit: r.v,
-                          worker: worker.name || 'Care worker',
-                          personId: worker.personId,
-                          kind: 'Check-out',
-                          recorded: worker.checkOutAt,
+                        <button type="button" class="button ecm-review" (click)="openVisit(r.v)">
+                          View detail
+                        </button>
+                        @if (canOpenEvidence()) {
+                          <a
+                            class="button"
+                            [routerLink]="['/manage/ecm/visit-evidence', r.v.id]"
+                            [queryParams]="{ date: date() }"
+                            >View evidence</a
+                          >
                         }
-                      "
-                    />
-                  </td>
-                  <td data-label="Care time" class="ecm-care-time">
-                    <strong>{{
-                      worker.actualMinutes === null ? '—' : worker.actualMinutes + ' min'
-                    }}</strong>
-                    @if (worker.checkInAt && !worker.checkOutAt && worker.actualMinutes !== null) {
-                      <small>Elapsed</small>
-                    }
-                  </td>
-                  @if (first) {
-                    <td
-                      data-label="Visit status"
-                      class="ecm-visit-status"
-                      [attr.rowspan]="r.monitoring.workers.length"
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            } @empty {
+              <tbody>
+                <tr class="ecm-empty-row">
+                  <td colspan="9"><ng-container *ngTemplateOutlet="emptyRegister" /></td>
+                </tr>
+              </tbody>
+            }
+          </table>
+        </div>
+      } @else if (view === 'double-up') {
+        <div
+          class="table-wrap ecm-register-table"
+          tabindex="0"
+          role="region"
+          aria-label="Scrollable double-up visits"
+        >
+          <table class="ecm-table ecm-double-table" aria-label="Double-up and high-risk visits">
+            <thead>
+              <tr>
+                <th scope="col">Service user / Call</th>
+                <th scope="col">Planned (UK)</th>
+                <th scope="col">Risk</th>
+                <th scope="col">Carer 1</th>
+                <th scope="col">Carer 2</th>
+                <th scope="col">Arrival difference</th>
+                <th scope="col">Visit status</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            @for (r of pageRows(); track r.v.id) {
+              <tbody [attr.data-status]="visitRowTone(r)">
+                <tr>
+                  <th class="ecm-visit-person" scope="row">
+                    <strong>{{ r.v.clientName }}</strong
+                    ><small>{{ style(r.v.callName).label }}</small>
+                  </th>
+                  <td data-label="Planned (UK)">
+                    <strong>{{ r.v.start }}–{{ r.v.end }}</strong>
+                    <small
+                      >{{ r.monitoring.plannedMinutes ?? '—' }} min ·
+                      {{ r.v.carers > 1 ? 'Double-up' : 'Single carer' }}</small
                     >
-                      <span class="ecm-status" [attr.data-status]="overall.tone">{{
-                        overall.label
-                      }}</span>
-                      @if (r.v.carers > 1) {
-                        <small>Double-up · {{ r.v.allocation }} cover</small>
-                      }
-                      @for (concern of r.monitoring.concerns; track $index) {
-                        <small class="ecm-concern">{{ concern }}</small>
-                      }
-                      <button
-                        class="button ecm-review"
-                        (click)="openVisit(r.v)"
-                        [attr.aria-label]="'View visit for ' + r.v.clientName"
-                      >
-                        View visit
-                        <span class="material-symbols-outlined" aria-hidden="true"
-                          >arrow_forward</span
+                  </td>
+                  <td data-label="Risk">
+                    @if (isHighRisk(r)) {
+                      <span class="ecm-priority">High risk</span>
+                    }
+                    @for (flag of flags(r.v); track flag) {
+                      <small>{{ flag }}</small>
+                    }
+                    @if (!isHighRisk(r) && !flags(r.v).length) {
+                      <small>No risk flag recorded</small>
+                    }
+                  </td>
+                  @for (slot of [0, 1]; track slot) {
+                    <td [attr.data-label]="'Carer ' + (slot + 1)">
+                      @if (r.monitoring.workers[slot]; as worker) {
+                        <strong>{{
+                          worker.name || (worker.personId ? name(worker.personId) : 'Unallocated')
+                        }}</strong>
+                        <span
+                          class="ecm-status"
+                          [attr.data-status]="monitoringStates[worker.state].tone"
+                          >{{ monitoringStates[worker.state].label }}</span
                         >
-                      </button>
+                        <small
+                          >In {{ worker.checkInAt ? time(worker.checkInAt) : '—' }} · Out
+                          {{ worker.checkOutAt ? time(worker.checkOutAt) : '—' }}</small
+                        >
+                        <ng-container
+                          *ngTemplateOutlet="
+                            workerLocations;
+                            context: { $implicit: worker, visit: r.v }
+                          "
+                        />
+                      } @else {
+                        <small>{{ r.v.carers > slot ? 'Unallocated' : 'Not required' }}</small>
+                      }
                     </td>
                   }
-                </tr>
-              }
-            </tbody>
-          } @empty {
-            <tbody>
-              <tr class="ecm-empty-row">
-                <td colspan="7">
-                  <div class="ecm-empty">
-                    <span class="material-symbols-outlined" aria-hidden="true"
-                      >event_available</span
+                  <td data-label="Arrival difference">{{ arrivalDifference(r) }}</td>
+                  <td data-label="Visit status">
+                    <span
+                      class="ecm-status"
+                      [attr.data-status]="monitoringStates[r.monitoring.state].tone"
+                      >{{ monitoringStates[r.monitoring.state].label }}</span
                     >
-                    <h3>
-                      {{
-                        all().length
-                          ? 'No visits match your filters'
-                          : 'No published visits for this date'
-                      }}
-                    </h3>
-                    <p>
-                      {{
-                        all().length
-                          ? 'Clear filters or choose another view.'
-                          : 'Publish allocated visits from the rota to monitor them here.'
-                      }}
-                    </p>
-                    <a class="button" routerLink="/manage/rota">Open rota</a>
-                  </div>
-                </td>
+                    @for (concern of r.monitoring.concerns; track $index) {
+                      <small class="ecm-concern">{{ concern }}</small>
+                    }
+                  </td>
+                  <td data-label="Actions">
+                    <div class="ecm-register-actions">
+                      @if (canFollowUp()) {
+                        <button
+                          type="button"
+                          class="button"
+                          (click)="openRowFollowUp(r.v, 'follow-up')"
+                        >
+                          Create follow-up
+                        </button>
+                      }
+                      <button type="button" class="button ecm-review" (click)="openVisit(r.v)">
+                        View detail
+                      </button>
+                      @if (canOpenEvidence()) {
+                        <a
+                          class="button"
+                          [routerLink]="['/manage/ecm/visit-evidence', r.v.id]"
+                          [queryParams]="{ date: date() }"
+                          >View evidence</a
+                        >
+                      }
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            } @empty {
+              <tbody>
+                <tr class="ecm-empty-row">
+                  <td colspan="8"><ng-container *ngTemplateOutlet="emptyRegister" /></td>
+                </tr>
+              </tbody>
+            }
+          </table>
+        </div>
+      } @else {
+        <div
+          class="table-wrap ecm-register-table"
+          tabindex="0"
+          role="region"
+          aria-label="Scrollable visit register"
+        >
+          <table class="ecm-table" aria-label="Live visit register">
+            <thead>
+              <tr>
+                <th scope="col">Service user / Call</th>
+                <th scope="col">Planned (UK)</th>
+                <th scope="col">Care worker</th>
+                <th scope="col">Check-in</th>
+                <th scope="col">Check-out</th>
+                <th scope="col">Care time</th>
+                <th scope="col">Visit status</th>
               </tr>
-            </tbody>
+            </thead>
+            @for (r of pageRows(); track r.v.id) {
+              @let overall = monitoringStates[r.monitoring.state];
+              <tbody [attr.data-status]="visitRowTone(r)">
+                @for (worker of r.monitoring.workers; track $index; let first = $first) {
+                  @let workerStatus = monitoringStates[worker.state];
+                  <tr>
+                    @if (first) {
+                      <th
+                        scope="rowgroup"
+                        class="ecm-visit-person"
+                        [attr.rowspan]="r.monitoring.workers.length"
+                      >
+                        <strong>{{ r.v.clientName }}</strong>
+                        <span
+                          class="ecm-call"
+                          [style.background]="style(r.v.callName).background"
+                          [style.color]="style(r.v.callName).color"
+                          >{{ style(r.v.callName).label }}</span
+                        >
+                        @if (r.v.priority === 'High') {
+                          <span class="ecm-priority">High priority</span>
+                        }
+                        @if (flags(r.v).length) {
+                          <small>{{ flags(r.v).join(' · ') }}</small>
+                        }
+                      </th>
+                      <td
+                        data-label="Planned (UK)"
+                        class="ecm-planned"
+                        [attr.rowspan]="r.monitoring.workers.length"
+                      >
+                        <strong>{{ r.v.start }}–{{ r.v.end }}</strong>
+                        <small>
+                          {{
+                            r.monitoring.plannedMinutes === null
+                              ? 'Duration unavailable'
+                              : r.monitoring.plannedMinutes + ' min'
+                          }}
+                          {{ r.v.end <= r.v.start ? ' · Overnight' : '' }}
+                        </small>
+                        @if (r.v.date !== date()) {
+                          <small>Started {{ dateLabel(r.v.date) }}</small>
+                        }
+                      </td>
+                    }
+                    <td data-label="Care worker" class="ecm-worker">
+                      <strong>{{
+                        worker.name ||
+                          (worker.personId ? 'Staff details unavailable' : 'Unallocated')
+                      }}</strong>
+                      @if (r.v.carers > 1) {
+                        <small>Carer {{ $index + 1 }} of {{ r.v.carers }}</small>
+                      }
+                      <span class="ecm-status" [attr.data-status]="workerStatus.tone">{{
+                        workerStatus.label
+                      }}</span>
+                    </td>
+                    <td data-label="Check-in" class="ecm-event">
+                      <strong>{{ worker.checkInAt ? time(worker.checkInAt) : '—' }}</strong>
+                      @if (worker.arrival; as arrival) {
+                        <span
+                          class="ecm-status"
+                          [attr.data-status]="monitoringStates[arrival].tone"
+                          >{{ arrivalLabel(worker.arrivalOffsetMinutes) }}</span
+                        >
+                      }
+                      <ng-container
+                        *ngTemplateOutlet="
+                          attendanceLocation;
+                          context: {
+                            $implicit: worker.checkInLocation,
+                            visit: r.v,
+                            worker: worker.name || 'Care worker',
+                            personId: worker.personId,
+                            kind: 'Check-in',
+                            recorded: worker.checkInAt,
+                          }
+                        "
+                      />
+                    </td>
+                    <td data-label="Check-out" class="ecm-event">
+                      <strong>{{ worker.checkOutAt ? time(worker.checkOutAt) : '—' }}</strong>
+                      @if (worker.state === 'missing-check-out') {
+                        <small>Missing check-out</small>
+                      } @else if (worker.checkInAt && !worker.checkOutAt) {
+                        <small>Open</small>
+                      }
+                      <ng-container
+                        *ngTemplateOutlet="
+                          attendanceLocation;
+                          context: {
+                            $implicit: worker.checkOutLocation,
+                            visit: r.v,
+                            worker: worker.name || 'Care worker',
+                            personId: worker.personId,
+                            kind: 'Check-out',
+                            recorded: worker.checkOutAt,
+                          }
+                        "
+                      />
+                    </td>
+                    <td data-label="Care time" class="ecm-care-time">
+                      <strong>{{
+                        worker.actualMinutes === null ? '—' : worker.actualMinutes + ' min'
+                      }}</strong>
+                      @if (
+                        worker.checkInAt && !worker.checkOutAt && worker.actualMinutes !== null
+                      ) {
+                        <small>Elapsed</small>
+                      }
+                    </td>
+                    @if (first) {
+                      <td
+                        data-label="Visit status"
+                        class="ecm-visit-status"
+                        [attr.rowspan]="r.monitoring.workers.length"
+                      >
+                        <div class="ecm-status-actions">
+                          <span class="ecm-status" [attr.data-status]="overall.tone">{{
+                            overall.label
+                          }}</span>
+                          <button
+                            class="button ecm-review"
+                            (click)="openVisit(r.v)"
+                            [attr.aria-label]="'View visit for ' + r.v.clientName"
+                          >
+                            View visit
+                            <span class="material-symbols-outlined" aria-hidden="true"
+                              >arrow_forward</span
+                            >
+                          </button>
+                        </div>
+                        @if (r.v.carers > 1) {
+                          <small>Double-up · {{ r.v.allocation }} cover</small>
+                        }
+                        @for (concern of r.monitoring.concerns; track $index) {
+                          <small class="ecm-concern">{{ concern }}</small>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            } @empty {
+              <tbody>
+                <tr class="ecm-empty-row">
+                  <td colspan="7">
+                    <div class="ecm-empty">
+                      <span class="material-symbols-outlined" aria-hidden="true"
+                        >event_available</span
+                      >
+                      <h3>
+                        {{
+                          all().length
+                            ? 'No visits match your filters'
+                            : 'No published visits for this date'
+                        }}
+                      </h3>
+                      <p>
+                        {{
+                          all().length
+                            ? 'Clear filters or choose another view.'
+                            : 'Publish allocated visits from the rota to monitor them here.'
+                        }}
+                      </p>
+                      <a class="button" routerLink="/manage/rota">Open rota</a>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            }
+          </table>
+        </div>
+      }
+      <ng-template #emptyRegister>
+        <div class="ecm-empty">
+          <span class="material-symbols-outlined" aria-hidden="true">event_available</span>
+          <h3>{{ api?.loading() ? 'Loading visits…' : 'No visits match this view' }}</h3>
+          @if (!api?.loading()) {
+            <p>Choose another date or clear the filters.</p>
           }
-        </table>
-      </div>
+        </div>
+      </ng-template>
+      <ng-template #workerLocations let-worker let-visit="visit">
+        @if (worker.checkInAt || worker.checkOutAt) {
+          <ng-container
+            *ngTemplateOutlet="
+              attendanceLocation;
+              context: {
+                $implicit: worker.checkInLocation,
+                visit,
+                worker: worker.name || 'Care worker',
+                personId: worker.personId,
+                kind: 'Check-in',
+                recorded: worker.checkInAt,
+              }
+            "
+          />
+          <ng-container
+            *ngTemplateOutlet="
+              attendanceLocation;
+              context: {
+                $implicit: worker.checkOutLocation,
+                visit,
+                worker: worker.name || 'Care worker',
+                personId: worker.personId,
+                kind: 'Check-out',
+                recorded: worker.checkOutAt,
+              }
+            "
+          />
+        } @else {
+          <small>Awaiting attendance</small>
+        }
+      </ng-template>
       <ng-template
         #attendanceLocation
         let-location
@@ -490,10 +831,37 @@
         }
       </ng-template>
       <div class="ecm-register-footer">
-        <small>Published visits · Includes overnight carryover · UK time (GMT/BST)</small
-        ><small
-          >A missing check-in flags attendance for review. “Confirmed missed” requires a recorded
-          investigation.</small
+        <ul class="ecm-legend" aria-label="Arrival and visit colours">
+          @for (state of legend; track state) {
+            <li class="ecm-status" [attr.data-status]="monitoringStates[state].tone">
+              {{ monitoringStates[state].label }}
+            </li>
+          }
+        </ul>
+        @if (view !== 'timeline') {
+          <nav class="ecm-pager" aria-label="Visit pages">
+            <button
+              type="button"
+              class="button"
+              [disabled]="currentPage() <= 1"
+              (click)="page.set(currentPage() - 1)"
+            >
+              Previous
+            </button>
+            <span role="status">Page {{ currentPage() }} of {{ pageCount() }}</span>
+            <button
+              type="button"
+              class="button"
+              [disabled]="currentPage() >= pageCount()"
+              (click)="page.set(currentPage() + 1)"
+            >
+              Next
+            </button>
+          </nav>
+        }
+        <small class="ecm-register-note"
+          >Published visits · Includes overnight carryover · UK time (GMT/BST). Confirmed missed
+          requires an investigation.</small
         >
       </div>
     </section>
@@ -519,7 +887,7 @@
       >
         <div class="panel-toolbar">
           <div>
-            <h2 id="ecm-dialog-title" tabindex="-1">{{ modal() }}</h2>
+            <h2 id="ecm-dialog-title" tabindex="-1">{{ followUpTitle() || modal() }}</h2>
             @if (visit(); as v) {
               @if (modal() !== 'Board settings') {
                 <p>{{ v.clientName }} · {{ v.callName }} · {{ dateLabel(v.date) }}</p>
@@ -622,6 +990,14 @@
               <a routerLink="/manage/ecm/workflows"
                 >Notification outbox, escalation cases & downstream records</a
               >
+              @if (canOpenEvidence()) {
+                <a
+                  class="button"
+                  [routerLink]="['/manage/ecm/visit-evidence', v.id]"
+                  [queryParams]="{ date: date() }"
+                  >View visit evidence</a
+                >
+              }
               <h3>Follow-up history</h3>
               @for (r of records(); track r.id) {
                 <article class="ecm-history">
@@ -700,6 +1076,18 @@
           <form (ngSubmit)="save()" novalidate>
             <div class="panel-body form-grid">
               @if (modal() === 'Record follow-up') {
+                @if (followUpTitle() === 'Call staff') {
+                  <div class="full-width row">
+                    @if (workPhone(); as phone) {
+                      <a class="button" [href]="phone"
+                        ><span class="material-symbols-outlined" aria-hidden="true">call</span>Call
+                        {{ action.contact }}</a
+                      >
+                    }
+                    <span>Record the outcome of the call in the follow-up.</span>
+                  </div>
+                }
+
                 <p class="full-width">
                   For a changed-time request, enter the revised arrival time and tick acceptance to
                   update an unstarted visit. Pending requests remain in follow-up history.
@@ -750,7 +1138,16 @@
                       }
                     </mat-select></label
                   ><label
-                    >Recipient<input name="recipient" [(ngModel)]="action.recipient" required
+                    >{{ followUpTitle() === 'Notify office' ? 'Office recipient' : 'Recipient' }}
+                    <input
+                      name="recipient"
+                      [(ngModel)]="action.recipient"
+                      required
+                      [placeholder]="
+                        followUpTitle() === 'Notify office' && action.channel === 'In-app'
+                          ? 'Company account email'
+                          : ''
+                      "
                   /></label>
                 }
                 @if (action.action === 'Escalate missed visit risk') {

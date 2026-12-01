@@ -502,9 +502,18 @@ export const routes: Routes = [
           import('./features/management/care/care.routes').then((m) => m.CARE_ROUTES),
       },
       {
+        path: 'ecm/visit-evidence/:id',
+        data: { module: 'Care delivery' },
+        title: 'Attendance evidence · CareVerity',
+        loadComponent: () =>
+          import('./features/management/ecm/ecm-visit-attendance-evidence').then(
+            (m) => m.EcmVisitAttendanceEvidence,
+          ),
+      },
+      {
         path: 'ecm/attendance-history',
         data: { module: 'Care delivery' },
-        title: 'Attendance history · CareVerity',
+        title: 'Attendance review & export · CareVerity',
         loadComponent: () =>
           import('./features/management/ecm/ecm-attendance-history').then((m) => m.EcmAttendanceHistory),
       },
@@ -519,6 +528,13 @@ export const routes: Routes = [
         data: { module: 'Care delivery' },
         title: 'On Duty · CareVerity',
         loadComponent: () => import('./features/management/ecm/on-duty').then((m) => m.OnDuty),
+      },
+      {
+        path: 'ecm/staff-shift',
+        data: { module: 'Care delivery' },
+        title: 'Staff Live Shift View · CareVerity',
+        loadComponent: () =>
+          import('./features/management/ecm/ecm-staff-shift').then((m) => m.EcmStaffShift),
       },
       {
         path: 'ecm/on-the-road',
@@ -547,6 +563,27 @@ export const routes: Routes = [
         title: 'Live ECM wallboard · CareVerity',
         loadComponent: () =>
           import('./features/management/ecm/ecm-wallboard').then((m) => m.EcmWallboard),
+      },
+      {
+        path: 'ecm/late-early-missed',
+        providers: ECM_PROVIDERS,
+        data: { module: 'Care delivery', ecmView: 'exceptions' },
+        title: 'Late, Early & Missed Visits · CareVerity',
+        loadComponent: () => import('./features/management/ecm/ecm').then((m) => m.Ecm),
+      },
+      {
+        path: 'ecm/double-up-high-risk',
+        providers: ECM_PROVIDERS,
+        data: { module: 'Care delivery', ecmView: 'double-up' },
+        title: 'Double-up & High-Risk Visits · CareVerity',
+        loadComponent: () => import('./features/management/ecm/ecm').then((m) => m.Ecm),
+      },
+      {
+        path: 'ecm/all-day-live-board',
+        providers: ECM_PROVIDERS,
+        data: { module: 'Care delivery', ecmView: 'timeline' },
+        title: 'All-Day Live Board · CareVerity',
+        loadComponent: () => import('./features/management/ecm/ecm').then((m) => m.Ecm),
       },
       {
         path: 'ecm',

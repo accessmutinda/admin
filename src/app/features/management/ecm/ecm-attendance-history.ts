@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatMenuModule } from '@angular/material/menu';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ApiError } from '../../../core/auth/auth-api';
@@ -29,30 +30,47 @@ import {
 import { EcmAttendanceMap } from './ecm-attendance-map';
 import { EcmNavigation } from './ecm-navigation';
 
-interface HistoryVisit {
-  id: string;
-  clientName: string;
-  callName: string;
-  startsAt: string;
-  endsAt: string;
-  monitoring: VisitMonitoring;
-  actions: {
-    id: string;
-    at: string;
-    actor: string;
-    action: string;
-    note: string;
-    outcome: string;
-  }[];
-}
+import {
+  AttendanceReport,
+  FollowUpStatus,
+  type HistoryVisit,
+  attendanceDifference,
+  followUpLabels,
+  saveAttendanceFile,
+} from './ecm-attendance-report';
 
-interface AttendanceReport {
-  company_id: string;
-  timezone: string;
-  start: string;
-  end: string;
-  asOf: string;
-  visits: HistoryVisit[];
+const summaryKinds = [
+  { state: 'completed', label: 'Completed', icon: 'task_alt' },
+  { state: 'early', label: 'Early arrivals', icon: 'schedule' },
+  { state: 'slightly-late', label: 'Slight delays', icon: 'more_time' },
+  { state: 'critically-late', label: 'Serious delays', icon: 'priority_high' },
+  { state: 'missing-check-out', label: 'Missing check-outs', icon: 'logout' },
+] as const;
+
+type AttendanceFilters = {
+  call: string;
+  worker: string;
+  client: string;
+  outcome: MonitoringState | '';
+  followUp: FollowUpStatus | '';
+};
+
+const blankFilters: AttendanceFilters = {
+  call: '',
+  worker: '',
+  client: '',
+  outcome: '',
+  followUp: '',
+};
+
+function includesOutcome(visit: HistoryVisit, outcome: MonitoringState): boolean {
+  return (
+    visit.monitoring.state === outcome ||
+    (outcome !== 'completed' &&
+      visit.monitoring.workers.some(
+        (worker) => worker.state === outcome || worker.arrival === outcome,
+      ))
+  );
 }
 
 @Component({
@@ -62,6 +80,7 @@ interface AttendanceReport {
     RouterLink,
     NgTemplateOutlet,
     MatDialogModule,
+    MatMenuModule,
     EcmAttendanceMap,
     ModuleDesign,
     EcmNavigation,
@@ -86,6 +105,50 @@ export class EcmAttendanceHistory {
   protected readonly error = signal('');
   protected readonly exportError = signal('');
   protected readonly page = signal(1);
+  protected readonly view = signal<'attendance' | 'follow-ups'>('attendance');
+  protected readonly filters = signal<AttendanceFilters>(blankFilters);
+  protected readonly outcomes = Object.entries(monitoringStates).filter(
+    ([state]) => state !== 'timing-unavailable',
+  );
+  protected readonly followUpLabels = followUpLabels;
+  protected readonly summary = computed(() =>
+    summaryKinds.map((kind) => ({
+      ...kind,
+      tone: monitoringStates[kind.state].tone,
+      count: (this.report()?.visits ?? []).filter((visit) => includesOutcome(visit, kind.state))
+        .length,
+    })),
+  );
+  protected readonly filterOptions = computed(() => {
+    const calls = new Set<string>();
+    const staff = new Map<string, string>();
+    const people = new Map<string, string>();
+    for (const visit of this.report()?.visits ?? []) {
+      calls.add(visit.callName);
+      people.set(visit.clientId, visit.clientName);
+      for (const worker of visit.monitoring.workers)
+        if (worker.personId && worker.name) staff.set(worker.personId, worker.name);
+    }
+    const byName = (a: [string, string], b: [string, string]) => a[1].localeCompare(b[1]);
+    return {
+      calls: [...calls].sort(),
+      staff: [...staff].sort(byName),
+      people: [...people].sort(byName),
+    };
+  });
+  private readonly matching = computed(() => {
+    const { call, worker, client, outcome, followUp } = this.filters();
+    return (this.report()?.visits ?? []).filter(
+      (visit) =>
+        (!call || visit.callName === call) &&
+        (!worker || visit.monitoring.workers.some((member) => member.personId === worker)) &&
+        (!client || visit.clientId === client) &&
+        (!outcome || includesOutcome(visit, outcome)) &&
+        (!followUp || visit.followUp === followUp) &&
+        (this.view() === 'attendance' || visit.followUp !== 'none'),
+    );
+  });
+  protected readonly total = computed(() => this.matching().length);
   protected start = '';
   protected end = '';
   protected readonly allowed = computed(
@@ -102,18 +165,30 @@ export class EcmAttendanceHistory {
       this.records.access.can('care', 'rostering', 'export') &&
       this.records.access.can('care', 'records', 'export'),
   );
-  protected readonly pages = computed(() =>
-    Math.max(1, Math.ceil((this.report()?.visits.length ?? 0) / 25)),
-  );
+  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / 25)));
   protected readonly visits = computed(() => {
     const start = (this.page() - 1) * 25;
-    return this.report()?.visits.slice(start, start + 25) ?? [];
+    return this.matching().slice(start, start + 25);
   });
   private readonly timeFormat = computed(
     () =>
       new Intl.DateTimeFormat('en-GB', {
         dateStyle: 'medium',
         timeStyle: 'short',
+        timeZone: this.report()?.timezone ?? 'Europe/London',
+      }),
+  );
+  private readonly clockFormat = computed(
+    () =>
+      new Intl.DateTimeFormat('en-GB', {
+        timeStyle: 'short',
+        timeZone: this.report()?.timezone ?? 'Europe/London',
+      }),
+  );
+  private readonly dayFormat = computed(
+    () =>
+      new Intl.DateTimeFormat('en-GB', {
+        dateStyle: 'medium',
         timeZone: this.report()?.timezone ?? 'Europe/London',
       }),
   );
@@ -133,6 +208,8 @@ export class EcmAttendanceHistory {
         this.exporting.set(false);
         this.error.set('');
         this.exportError.set('');
+        this.filters.set(blankFilters);
+        this.view.set('attendance');
         this.start = this.end = validVacancyDate(initialDate) ? initialDate : '';
         if (allowed) void this.load();
       });
@@ -183,6 +260,8 @@ export class EcmAttendanceHistory {
     const scope = this.records.scope();
     const generation = this.generation;
     const query = new URLSearchParams({ start: report.start, end: report.end, file });
+    for (const [key, value] of Object.entries(this.filters())) if (value) query.set(key, value);
+    if (this.view() === 'follow-ups' && !query.has('followUp')) query.set('followUp', 'any');
     this.exporting.set(true);
     this.exportError.set('');
     try {
@@ -194,12 +273,7 @@ export class EcmAttendanceHistory {
         'blob',
       );
       if (!this.current(scope, generation) || !this.canExport()) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `attendance-${report.start}-to-${report.end}.${file}`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      saveAttendanceFile(blob, `attendance-${report.start}-to-${report.end}.${file}`);
     } catch (error) {
       if (this.current(scope, generation))
         this.exportError.set(error instanceof Error ? error.message : 'The export is unavailable.');
@@ -216,9 +290,30 @@ export class EcmAttendanceHistory {
     return value ? this.timeFormat().format(new Date(value)) : '—';
   }
 
-  protected offset(minutes: number): string {
-    if (!minutes) return 'At planned time';
-    return `${Math.abs(minutes)} min ${minutes < 0 ? 'early' : 'late'}`;
+  protected clockTime(value: string | null): string {
+    return value ? this.clockFormat().format(new Date(value)) : '—';
+  }
+
+  protected day(value: string): string {
+    return this.dayFormat().format(new Date(value));
+  }
+
+  protected readonly offset = attendanceDifference;
+
+  protected filter<K extends keyof AttendanceFilters>(key: K, value: AttendanceFilters[K]): void {
+    this.filters.update((current) => ({ ...current, [key]: value }));
+    this.page.set(1);
+  }
+
+  protected clearFilters(): void {
+    this.filters.set(blankFilters);
+    this.page.set(1);
+  }
+
+  protected selectView(view: 'attendance' | 'follow-ups'): void {
+    this.view.set(view);
+    if (view === 'follow-ups' && this.filters().followUp === 'none') this.filter('followUp', '');
+    this.page.set(1);
   }
 
   protected label(state: MonitoringState) {

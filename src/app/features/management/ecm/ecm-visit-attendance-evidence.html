@@ -1,0 +1,336 @@
+<cv-module-design />
+<nav class="co-breadcrumb" aria-label="Breadcrumb">
+  <a routerLink="/manage/ecm">Live Visits / ECM</a>
+  <span aria-hidden="true">›</span>
+  <a routerLink="/manage/ecm/attendance-history" [queryParams]="{ date: report()?.start || null }"
+    >Attendance review</a
+  >
+  <span aria-hidden="true">›</span>
+  <span>Visit detail</span>
+</nav>
+<header class="page-heading">
+  <div>
+    <h1>Visit Detail / Attendance Evidence</h1>
+    <p>Compare the planned visit with actual attendance, locations and team actions.</p>
+  </div>
+  @if (visit(); as data) {
+    <div class="row evidence-controls">
+      @if (phone()) {
+        <a class="button" [href]="phone()"
+          ><span class="material-symbols-outlined" aria-hidden="true">call</span>Call staff</a
+        >
+      }
+      <a class="button" [routerLink]="['/manage/clients', data.clientId]">Open service user</a>
+      <a class="button" href="#visit-locations"
+        ><span class="material-symbols-outlined" aria-hidden="true">map</span>View locations</a
+      >
+      @if (canExport()) {
+        <button
+          class="button primary"
+          type="button"
+          [disabled]="exporting()"
+          (click)="exportEvidence()"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">download</span>Export evidence
+        </button>
+      }
+    </div>
+  }
+</header>
+@if (!allowed()) {
+  <p class="panel evidence-message">
+    Coordinator access is required to review attendance evidence.
+  </p>
+} @else {
+  @if (error()) {
+    <p class="panel evidence-message" role="alert">{{ error() }}</p>
+  }
+  @if (exportError()) {
+    <p class="panel evidence-message" role="alert">{{ exportError() }}</p>
+  }
+  @if (loading()) {
+    <p class="panel evidence-message" role="status">Loading attendance evidence…</p>
+  }
+  @if (visit(); as data) {
+    <section class="panel evidence-identity" aria-labelledby="evidence-person">
+      <span class="material-symbols-outlined identity-icon" aria-hidden="true">assignment_ind</span>
+      <div>
+        <h2 id="evidence-person">{{ data.clientName }}</h2>
+        <p>
+          {{ data.callName }} · {{ time(data.startsAt) }}
+          @if (worker(); as selected) {
+            <span>· {{ workerLabel(selected) }}</span>
+          }
+        </p>
+        @if (data.address) {
+          <p>{{ data.address }}</p>
+        }
+      </div>
+      <div class="identity-status">
+        <strong class="status-chip" [attr.data-tone]="states[data.monitoring.state].tone">{{
+          label(data.monitoring.state)
+        }}</strong>
+        @if (data.priority === 'High') {
+          <span class="status-chip" data-tone="amber">High priority</span>
+        }
+      </div>
+    </section>
+
+    <div class="evidence-layout">
+      <nav class="panel evidence-navigation" aria-label="Visit detail sections">
+        <a href="#visit-attendance"
+          ><span class="material-symbols-outlined" aria-hidden="true">how_to_reg</span>Attendance
+          evidence</a
+        >
+        <a href="#visit-locations"
+          ><span class="material-symbols-outlined" aria-hidden="true">location_on</span>Location
+          evidence</a
+        >
+        <a href="#visit-timeline"
+          ><span class="material-symbols-outlined" aria-hidden="true">timeline</span>Visit
+          timeline</a
+        >
+        <a href="#visit-care-notes"
+          ><span class="material-symbols-outlined" aria-hidden="true">description</span>Care
+          notes</a
+        >
+        <a href="#visit-evidence-summary"
+          ><span class="material-symbols-outlined" aria-hidden="true">fact_check</span>Evidence
+          summary</a
+        >
+      </nav>
+
+      <div class="evidence-main">
+        <section
+          id="visit-attendance"
+          class="panel evidence-section"
+          aria-labelledby="visit-attendance-title"
+        >
+          <header class="evidence-section-heading">
+            <div>
+              <h2 id="visit-attendance-title">Attendance Evidence</h2>
+              <p>
+                {{ data.monitoring.workers.length }} care
+                {{ data.monitoring.workers.length === 1 ? 'worker' : 'workers' }} required
+              </p>
+            </div>
+            <div class="row evidence-choices" aria-label="Care workers">
+              @for (choice of data.monitoring.workers; track $index) {
+                <button
+                  class="button"
+                  type="button"
+                  [attr.aria-pressed]="$index === selectedWorker()"
+                  (click)="chooseWorker($index)"
+                >
+                  {{ workerLabel(choice) }}
+                </button>
+              }
+            </div>
+          </header>
+          @if (worker(); as selected) {
+            <dl class="attendance-tiles">
+              <div>
+                <dt>Actual check-in</dt>
+                <dd>{{ time(selected.checkInAt) }}</dd>
+              </div>
+              <div>
+                <dt>Actual check-out</dt>
+                <dd>{{ time(selected.checkOutAt) }}</dd>
+              </div>
+              <div>
+                <dt>Planned start</dt>
+                <dd>{{ time(data.startsAt) }}</dd>
+              </div>
+              <div>
+                <dt>Planned finish</dt>
+                <dd>{{ time(data.endsAt) }}</dd>
+              </div>
+              <div>
+                <dt>Planned duration</dt>
+                <dd>
+                  {{
+                    data.monitoring.plannedMinutes == null
+                      ? '—'
+                      : data.monitoring.plannedMinutes + ' min'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>Care delivered</dt>
+                <dd>
+                  {{
+                    selected.checkOutAt && selected.actualMinutes !== null
+                      ? selected.actualMinutes + ' min'
+                      : '—'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>Arrival difference</dt>
+                <dd>
+                  {{
+                    selected.arrivalOffsetMinutes == null
+                      ? '—'
+                      : offset(selected.arrivalOffsetMinutes)
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>Attendance</dt>
+                <dd>
+                  <strong class="status-chip" [attr.data-tone]="states[selected.state].tone">{{
+                    label(selected.state)
+                  }}</strong>
+                </dd>
+              </div>
+            </dl>
+          } @else {
+            <p>No staff attendance was recorded.</p>
+          }
+        </section>
+
+        <section
+          id="visit-locations"
+          class="panel evidence-section"
+          aria-labelledby="visit-locations-title"
+        >
+          <header class="evidence-section-heading">
+            <h2 id="visit-locations-title">Location Evidence</h2>
+          </header>
+          @if (worker(); as selected) {
+            <div class="location-choices" aria-label="Select attendance location">
+              <button
+                type="button"
+                [attr.aria-pressed]="locationKind() === 'Check-in'"
+                (click)="locationKind.set('Check-in')"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">login</span>
+                <strong>Check-in</strong>
+                <small>{{
+                  selected.checkInAt ? locationName(selected.checkInLocation) : 'Check-in missing'
+                }}</small>
+              </button>
+              <button
+                type="button"
+                [attr.aria-pressed]="locationKind() === 'Check-out'"
+                (click)="locationKind.set('Check-out')"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+                <strong>Check-out</strong>
+                <small>{{
+                  selected.checkOutAt
+                    ? locationName(selected.checkOutLocation)
+                    : 'Check-out missing'
+                }}</small>
+              </button>
+            </div>
+            @if (location(); as gps) {
+              @if (hasCoordinates(gps)) {
+                <cv-ecm-attendance-map
+                  [location]="gps"
+                  [kind]="locationKind()"
+                  [worker]="workerLabel(selected)"
+                />
+              } @else {
+                <p>{{ locationName(gps) }}. No coordinates are available for this event.</p>
+              }
+            } @else {
+              <p>No {{ locationKind().toLowerCase() }} GPS evidence is recorded.</p>
+            }
+          } @else {
+            <p>No attendance location is recorded.</p>
+          }
+        </section>
+
+        <section
+          id="visit-care-notes"
+          class="panel evidence-section"
+          aria-labelledby="visit-care-notes-title"
+        >
+          <header class="evidence-section-heading">
+            <h2 id="visit-care-notes-title">Care Notes</h2>
+          </header>
+          @for (note of careNotes(); track note.id) {
+            <article class="evidence-note">
+              <strong>{{ note.actor }}</strong
+              ><small>{{ time(note.at) }}</small>
+              <p>{{ note.note }}</p>
+            </article>
+          } @empty {
+            <p>No care note is recorded for this visit.</p>
+          }
+        </section>
+      </div>
+
+      <aside class="evidence-side">
+        <section
+          id="visit-timeline"
+          class="panel evidence-section"
+          aria-labelledby="visit-timeline-title"
+        >
+          <header class="evidence-section-heading">
+            <h2 id="visit-timeline-title">Visit Timeline</h2>
+          </header>
+          <ol class="visit-timeline">
+            @for (event of timeline(); track event.id) {
+              <li>
+                <span class="material-symbols-outlined" aria-hidden="true">{{ event.icon }}</span>
+                <div>
+                  <strong>{{ event.action }}</strong
+                  ><small>{{ time(event.at) }} · {{ event.actor }}</small>
+                  @if (event.note) {
+                    <p>{{ event.note }}</p>
+                  }
+                  @if (event.outcome) {
+                    <p>{{ event.outcome }}</p>
+                  }
+                </div>
+              </li>
+            } @empty {
+              <li>No attendance or follow-up events are recorded.</li>
+            }
+          </ol>
+        </section>
+        <section
+          id="visit-evidence-summary"
+          class="panel evidence-section"
+          aria-labelledby="visit-evidence-summary-title"
+        >
+          <header class="evidence-section-heading">
+            <h2 id="visit-evidence-summary-title">Evidence Summary</h2>
+          </header>
+          <dl class="evidence-facts">
+            <div>
+              <dt>Visit status</dt>
+              <dd>{{ label(data.monitoring.state) }}</dd>
+            </div>
+            <div>
+              <dt>GPS positions</dt>
+              <dd>{{ locationCount() }}</dd>
+            </div>
+            <div>
+              <dt>Care notes</dt>
+              <dd>{{ careNotes().length }}</dd>
+            </div>
+            <div>
+              <dt>Recorded actions</dt>
+              <dd>{{ data.actions.length }}</dd>
+            </div>
+            <div>
+              <dt>Follow-up</dt>
+              <dd>{{ followUpLabels[data.followUp || 'none'] }}</dd>
+            </div>
+          </dl>
+          @if (data.monitoring.concerns.length) {
+            <h3>Concerns</h3>
+            <ul class="evidence-concerns">
+              @for (concern of data.monitoring.concerns; track concern) {
+                <li>{{ concern }}</li>
+              }
+            </ul>
+          }
+        </section>
+      </aside>
+    </div>
+  }
+}

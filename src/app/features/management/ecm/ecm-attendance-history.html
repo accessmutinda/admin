@@ -2,70 +2,166 @@
 <nav class="co-breadcrumb" aria-label="Breadcrumb">
   <a routerLink="/manage/ecm">Live Visits / ECM</a>
   <span aria-hidden="true">›</span>
-  <span>Attendance history</span>
+  <span>Attendance review</span>
 </nav>
 <header class="page-heading">
   <div>
-    <h1>Attendance history</h1>
-    <p>Review planned and actual visit times, location evidence and recorded actions.</p>
+    <h1>Attendance Review &amp; Export</h1>
+    <p>Review delivered care, timing differences, GPS evidence and follow-ups.</p>
   </div>
+  @if (allowed()) {
+    <div class="row review-header-actions">
+      @if (report(); as data) {
+        <small>Updated {{ time(data.asOf) }}</small>
+      }
+      <button type="button" class="button" [disabled]="loading() || exporting()" (click)="load()">
+        <span class="material-symbols-outlined" aria-hidden="true">refresh</span>Refresh
+      </button>
+    </div>
+  }
 </header>
 @if (!allowed()) {
   <p class="panel attendance-message">Coordinator access to Live Visits is required.</p>
 } @else {
   <cv-ecm-navigation />
+  <div class="attendance-summary" aria-label="Attendance outcomes">
+    @for (item of summary(); track item.state) {
+      <button
+        class="summary-card"
+        type="button"
+        [attr.data-tone]="item.tone"
+        [attr.aria-pressed]="filters().outcome === item.state"
+        (click)="filter('outcome', filters().outcome === item.state ? '' : item.state)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
+        <span
+          >{{ item.label }}<strong>{{ report() ? item.count : '—' }}</strong></span
+        >
+      </button>
+    }
+  </div>
   <section class="panel attendance-register" aria-labelledby="attendance-register-heading">
-    <div class="attendance-toolbar">
-      <div>
-        <h2 id="attendance-register-heading">Visit register</h2>
-        @if (report(); as data) {
-          <p>
-            {{ data.visits.length }} {{ data.visits.length === 1 ? 'visit' : 'visits' }} ·
-            {{ data.start }} to {{ data.end }} · {{ data.timezone }}
-          </p>
-        }
-      </div>
-      <form class="row attendance-period" (ngSubmit)="load()">
-        <label
-          >Start date<input
-            type="date"
-            name="start"
-            [(ngModel)]="start"
-            [disabled]="loading() || exporting()"
-        /></label>
-        <label
-          >End date<input
-            type="date"
-            name="end"
-            [(ngModel)]="end"
-            [disabled]="loading() || exporting()"
-        /></label>
-        <button type="submit" class="button primary" [disabled]="loading() || exporting()">
+    <form class="attendance-toolbar" (ngSubmit)="load()">
+      <label>
+        From
+        <input type="date" name="start" [(ngModel)]="start" [disabled]="loading() || exporting()" />
+      </label>
+      <label>
+        To
+        <input type="date" name="end" [(ngModel)]="end" [disabled]="loading() || exporting()" />
+      </label>
+      <label>
+        Call type
+        <select name="call" [ngModel]="filters().call" (ngModelChange)="filter('call', $event)">
+          <option value="">All call types</option>
+          @for (call of filterOptions().calls; track call) {
+            <option [value]="call">{{ call }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Outcome
+        <select
+          name="outcome"
+          [ngModel]="filters().outcome"
+          (ngModelChange)="filter('outcome', $event)"
+        >
+          <option value="">All outcomes</option>
+          @for (outcome of outcomes; track outcome[0]) {
+            <option [value]="outcome[0]">{{ outcome[1].label }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Care worker
+        <select
+          name="worker"
+          [ngModel]="filters().worker"
+          (ngModelChange)="filter('worker', $event)"
+        >
+          <option value="">All workers</option>
+          @for (worker of filterOptions().staff; track worker[0]) {
+            <option [value]="worker[0]">{{ worker[1] }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Service user
+        <select
+          name="client"
+          [ngModel]="filters().client"
+          (ngModelChange)="filter('client', $event)"
+        >
+          <option value="">All service users</option>
+          @for (person of filterOptions().people; track person[0]) {
+            <option [value]="person[0]">{{ person[1] }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Follow-up
+        <select
+          name="followUp"
+          [ngModel]="filters().followUp"
+          (ngModelChange)="filter('followUp', $event)"
+        >
+          <option value="">All follow-ups</option>
+          <option value="open">Open case</option>
+          <option value="recorded">Recorded</option>
+          @if (view() === 'attendance') {
+            <option value="none">None</option>
+          }
+        </select>
+      </label>
+      <div class="row attendance-exports">
+        <button type="submit" class="button" [disabled]="loading() || exporting()">
           Apply dates
         </button>
-      </form>
-      @if (canExport()) {
-        <div class="row attendance-exports">
+        <button type="button" class="button" (click)="clearFilters()">Clear filters</button>
+        @if (canExport()) {
           <button
             type="button"
-            class="button"
-            [disabled]="!report() || loading() || exporting()"
-            (click)="download('pdf')"
+            class="button primary"
+            [matMenuTriggerFor]="exportMenu"
+            [disabled]="!report() || !total() || loading() || exporting()"
           >
-            <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>PDF
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>Export
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
           </button>
-          <button
-            type="button"
-            class="button"
-            [disabled]="!report() || loading() || exporting()"
-            (click)="download('xlsx')"
-          >
-            <span class="material-symbols-outlined" aria-hidden="true">table_view</span>Excel
-          </button>
-        </div>
+          <mat-menu #exportMenu="matMenu">
+            <button type="button" mat-menu-item (click)="download('pdf')">Export PDF</button>
+            <button type="button" mat-menu-item (click)="download('xlsx')">Export Excel</button>
+          </mat-menu>
+        }
+      </div>
+    </form>
+    <header class="review-register-heading">
+      <h2 id="attendance-register-heading">Visit register</h2>
+      @if (report(); as data) {
+        <p>
+          {{ total() }} {{ total() === 1 ? 'visit' : 'visits' }} · {{ data.start }} to
+          {{ data.end }} · {{ data.timezone }}
+        </p>
       }
-    </div>
-
+      <nav class="review-tabs" aria-label="Attendance report views">
+        <button
+          type="button"
+          class="button"
+          [attr.aria-pressed]="view() === 'attendance'"
+          (click)="selectView('attendance')"
+        >
+          Attendance
+        </button>
+        <button
+          type="button"
+          class="button"
+          [attr.aria-pressed]="view() === 'follow-ups'"
+          (click)="selectView('follow-ups')"
+        >
+          Follow-ups
+        </button>
+      </nav>
+    </header>
     @if (error()) {
       <p role="alert" class="attendance-message">{{ error() }}</p>
     }
@@ -74,126 +170,174 @@
     }
     @if (loading()) {
       <p role="status" class="attendance-message">Loading attendance history…</p>
-    } @else if (report(); as data) {
-      @if (data.visits.length) {
-        <div
-          class="attendance-scroll"
-          role="region"
-          aria-label="Visit attendance table"
-          tabindex="0"
-        >
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Visit</th>
-                <th scope="col">Care worker</th>
-                <th scope="col">Planned</th>
-                <th scope="col">Actual check-in</th>
-                <th scope="col">Actual check-out</th>
-                <th scope="col">Time spent</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            @for (visit of visits(); track visit.id) {
-              <tbody>
-                @for (worker of visit.monitoring.workers; track $index; let first = $first) {
-                  <tr>
-                    @if (first) {
-                      <th scope="rowgroup" [attr.rowspan]="visit.monitoring.workers.length">
-                        <strong>{{ visit.clientName }}</strong
-                        ><small>{{ visit.callName }}</small>
-                      </th>
-                    }
-                    <td>
-                      {{ worker.name || (worker.personId ? 'Name unavailable' : 'Unallocated') }}
-                    </td>
-                    <td>
-                      <span>{{ time(visit.startsAt) }}</span>
-                      <span>{{ time(visit.endsAt) }}</span>
-                      @if (visit.monitoring.plannedMinutes != null) {
-                        <small>{{ visit.monitoring.plannedMinutes }} min planned</small>
+    } @else if (report()) {
+      @if (visits().length) {
+        @if (view() === 'attendance') {
+          <div
+            class="attendance-scroll"
+            role="region"
+            aria-label="Visit attendance table"
+            tabindex="0"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Service user</th>
+                  <th scope="col">Care worker</th>
+                  <th scope="col">Call type</th>
+                  <th scope="col">Planned</th>
+                  <th scope="col">Actual check-in</th>
+                  <th scope="col">Actual check-out</th>
+                  <th scope="col">Planned duration</th>
+                  <th scope="col">Variance</th>
+                  <th scope="col">Check-in GPS</th>
+                  <th scope="col">Check-out GPS</th>
+                  <th scope="col">Outcome</th>
+                  <th scope="col">Follow-up</th>
+                  <th scope="col"><span class="sr-only">Visit evidence</span></th>
+                </tr>
+              </thead>
+              @for (visit of visits(); track visit.id) {
+                <tbody>
+                  @for (worker of visit.monitoring.workers; track $index; let first = $first) {
+                    <tr [attr.data-tone]="states[worker.state].tone">
+                      @if (first) {
+                        <th scope="rowgroup" [attr.rowspan]="visit.monitoring.workers.length">
+                          <strong>{{ visit.clientName }}</strong
+                          ><small>{{ day(visit.startsAt) }}</small>
+                        </th>
                       }
-                    </td>
-                    <td>
-                      <ng-container
-                        *ngTemplateOutlet="
-                          clock;
-                          context: {
-                            kind: 'Check-in',
-                            worker: worker.name || 'Care worker',
-                            at: worker.checkInAt,
-                            evidence: worker.checkInLocation,
-                          }
-                        "
-                      />
-                    </td>
-                    <td>
-                      <ng-container
-                        *ngTemplateOutlet="
-                          clock;
-                          context: {
-                            kind: 'Check-out',
-                            worker: worker.name || 'Care worker',
-                            at: worker.checkOutAt,
-                            evidence: worker.checkOutLocation,
-                          }
-                        "
-                      />
-                    </td>
-                    <td>
-                      {{
-                        !worker.checkOutAt || worker.actualMinutes == null
-                          ? '—'
-                          : worker.actualMinutes + ' min'
-                      }}
-                    </td>
-                    <td>
-                      <strong
-                        class="attendance-status"
-                        [attr.data-tone]="states[worker.state].tone"
-                        >{{ label(worker.state) }}</strong
-                      >
-                      @if (worker.arrival && worker.arrival !== worker.state) {
-                        <small>Arrival · {{ label(worker.arrival) }}</small>
-                      }
-                      @if (worker.arrivalOffsetMinutes != null) {
-                        <small>{{ offset(worker.arrivalOffsetMinutes) }}</small>
-                      }
-                    </td>
-                  </tr>
-                }
-                @if (visit.actions.length || visit.monitoring.concerns.length) {
-                  <tr class="attendance-details">
-                    <td colspan="7">
-                      <strong>{{ label(visit.monitoring.state) }}</strong>
-                      @if (visit.monitoring.concerns.length) {
-                        <span>{{ visit.monitoring.concerns.join(' · ') }}</span>
-                      }
-                      @if (visit.actions.length) {
-                        <details>
-                          <summary>Recorded actions ({{ visit.actions.length }})</summary>
-                          <ul>
-                            @for (action of visit.actions; track action.id) {
-                              <li>
-                                <strong>{{ action.action }}</strong>
-                                <small>{{ time(action.at) }} · {{ action.actor }}</small>
-                                <span>{{ action.note }}</span>
-                                @if (action.outcome) {
-                                  <span>{{ action.outcome }}</span>
-                                }
-                              </li>
+                      <td>
+                        {{ worker.name || (worker.personId ? 'Name unavailable' : 'Unallocated') }}
+                      </td>
+                      <td>{{ visit.callName }}</td>
+                      <td [title]="time(visit.startsAt) + ' to ' + time(visit.endsAt)">
+                        {{ clockTime(visit.startsAt) }}–{{ clockTime(visit.endsAt) }}
+                      </td>
+                      <td [title]="time(worker.checkInAt)">{{ clockTime(worker.checkInAt) }}</td>
+                      <td [title]="time(worker.checkOutAt)">
+                        {{ clockTime(worker.checkOutAt) }}
+                        @if (worker.checkOutAt && worker.actualMinutes != null) {
+                          <small>{{ worker.actualMinutes }} min delivered</small>
+                        }
+                      </td>
+                      <td>
+                        {{
+                          visit.monitoring.plannedMinutes == null
+                            ? '—'
+                            : visit.monitoring.plannedMinutes + ' min'
+                        }}
+                      </td>
+                      <td>
+                        {{
+                          worker.arrivalOffsetMinutes == null
+                            ? '—'
+                            : offset(worker.arrivalOffsetMinutes)
+                        }}
+                      </td>
+                      <td>
+                        <ng-container
+                          *ngTemplateOutlet="
+                            location;
+                            context: {
+                              kind: 'Check-in',
+                              worker: worker.name || 'Care worker',
+                              at: worker.checkInAt,
+                              evidence: worker.checkInLocation,
                             }
-                          </ul>
-                        </details>
+                          "
+                        />
+                      </td>
+                      <td>
+                        <ng-container
+                          *ngTemplateOutlet="
+                            location;
+                            context: {
+                              kind: 'Check-out',
+                              worker: worker.name || 'Care worker',
+                              at: worker.checkOutAt,
+                              evidence: worker.checkOutLocation,
+                            }
+                          "
+                        />
+                      </td>
+                      <td>
+                        <strong
+                          class="attendance-status"
+                          [attr.data-tone]="states[worker.state].tone"
+                          >{{ label(worker.state) }}</strong
+                        >
+                        @if (worker.arrival && worker.arrival !== worker.state) {
+                          <small>Arrival · {{ label(worker.arrival) }}</small>
+                        }
+                      </td>
+                      @if (first) {
+                        <td [attr.rowspan]="visit.monitoring.workers.length">
+                          {{ followUpLabels[visit.followUp || 'none'] }}
+                        </td>
+                        <td [attr.rowspan]="visit.monitoring.workers.length">
+                          <a
+                            class="text-link"
+                            [routerLink]="['/manage/ecm/visit-evidence', visit.id]"
+                            [attr.aria-label]="'View evidence for ' + visit.clientName"
+                            >View</a
+                          >
+                        </td>
                       }
-                    </td>
-                  </tr>
+                    </tr>
+                  }
+                </tbody>
+              }
+            </table>
+          </div>
+        } @else {
+          <ul class="review-follow-ups">
+            @for (visit of visits(); track visit.id) {
+              <li>
+                <div class="review-follow-up-heading">
+                  <strong>{{ visit.clientName }} · {{ visit.callName }}</strong>
+                  <span>{{ followUpLabels[visit.followUp || 'none'] }}</span>
+                  <a class="text-link" [routerLink]="['/manage/ecm/visit-evidence', visit.id]"
+                    >View evidence</a
+                  >
+                </div>
+                @if (visit.monitoring.concerns.length) {
+                  <p>{{ visit.monitoring.concerns.join(' · ') }}</p>
                 }
-              </tbody>
+                <ul class="review-actions">
+                  @for (action of visit.actions; track action.id) {
+                    <li>
+                      <strong>{{ action.action }}</strong
+                      ><small>{{ time(action.at) }} · {{ action.actor }}</small>
+                      <span>{{ action.note }}</span>
+                      @if (action.outcome) {
+                        <span>{{ action.outcome }}</span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </li>
             }
-          </table>
-        </div>
-        @if (pages() > 1) {
+          </ul>
+        }
+      } @else {
+        <p class="attendance-message">
+          {{
+            report()?.visits?.length
+              ? 'No visits match these filters.'
+              : 'No published visits are recorded for this period.'
+          }}
+        </p>
+      }
+      <footer class="review-register-footer">
+        <ul class="review-legend" aria-label="Attendance status colours">
+          @for (item of summary(); track item.state) {
+            <li [attr.data-tone]="item.tone"><span></span>{{ item.label }}</li>
+          }
+          <li data-tone="green"><span></span>On time / in progress</li>
+          <li data-tone="blue"><span></span>Upcoming</li>
+        </ul>
+        @if (total()) {
           <nav class="row attendance-pagination" aria-label="Visit register pages">
             <button
               type="button"
@@ -214,35 +358,32 @@
             </button>
           </nav>
         }
-      } @else {
-        <p class="attendance-message">No published visits are recorded for this period.</p>
-      }
+      </footer>
     }
   </section>
 }
 
-<ng-template #clock let-kind="kind" let-worker="worker" let-at="at" let-evidence="evidence">
-  <span>{{ time(at) }}</span>
-  @if (at) {
-    @if (evidence && hasCoordinates(evidence)) {
-      <button
-        type="button"
-        class="text-link attendance-map-link"
-        [attr.aria-label]="kind + ' GPS on map for ' + worker"
-        (click)="openMap(gpsMap, kind, worker, evidence)"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
-        {{ locationLabel(evidence) }}
-      </button>
-    } @else {
-      <small>{{ locationLabel(evidence) }}</small>
-    }
+<ng-template #location let-kind="kind" let-worker="worker" let-at="at" let-evidence="evidence">
+  @if (!at) {
+    <span>—</span>
+  } @else if (evidence && hasCoordinates(evidence)) {
+    <button
+      type="button"
+      class="text-link attendance-map-link"
+      [attr.aria-label]="kind + ' GPS on map for ' + worker"
+      (click)="openMap(gpsMap, kind, worker, evidence)"
+    >
+      <span class="material-symbols-outlined" aria-hidden="true">location_on</span
+      >{{ locationLabel(evidence) }}
+    </button>
+  } @else {
+    <small>{{ locationLabel(evidence) }}</small>
   }
 </ng-template>
 
 <ng-template #gpsMap let-data>
   <h2 mat-dialog-title>Attendance location evidence</h2>
-  <mat-dialog-content class="attendance-map">
+  <mat-dialog-content>
     <cv-ecm-attendance-map [location]="data.evidence" [kind]="data.kind" [worker]="data.worker" />
   </mat-dialog-content>
   <mat-dialog-actions align="end"

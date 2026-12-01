@@ -11,9 +11,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 3px 8px;
   border: 1px solid var(--color-line);
-  border-radius: 9px;
+  border-radius: 7px;
   background: white;
   margin: 8px 0;
   font-size: 12px;
@@ -25,8 +25,9 @@
   flex-wrap: wrap;
 }
 .ecm-clock-face {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .ecm-clock-label {
   display: flex;
@@ -48,7 +49,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #0066ac;
+  background: #13703b;
 }
 .ecm-strip-date {
   color: var(--color-slate);
@@ -199,6 +200,7 @@
 
 .ecm-table .ecm-visit-person {
   text-align: left;
+  background: transparent;
   color: #123352;
   min-width: 135px;
 }
@@ -246,7 +248,27 @@
 }
 
 .ecm-table .ecm-visit-status {
-  min-width: 140px;
+  min-width: 160px;
+}
+.ecm-visit-status .ecm-review {
+  min-height: 25px;
+  margin-top: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.ecm-visit-status .ecm-review .material-symbols-outlined {
+  font-size: 14px;
+}
+.ecm-status-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+@media (pointer: coarse) {
+  .ecm-visit-status .ecm-review {
+    min-height: 44px;
+  }
 }
 
 .ecm-table .ecm-worker .ecm-status,

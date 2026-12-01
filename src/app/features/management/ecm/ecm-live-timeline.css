@@ -1,0 +1,140 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.timeline-controls {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: #536781;
+  font-size: 12px;
+}
+.timeline-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timeline-zoom button {
+  width: 34px;
+  min-height: 32px;
+  border: 1px solid #d5e2eb;
+  border-radius: 6px;
+  color: #00528c;
+  background: #f6fafd;
+  font-size: 18px;
+}
+.timeline-zoom button:disabled {
+  opacity: 0.5;
+}
+.timeline-scroll {
+  max-height: max(360px, 62vh);
+  overflow: auto;
+  width: 100%;
+  isolation: isolate;
+}
+.timeline-axis,
+.timeline-row {
+  display: grid;
+  width: max-content;
+  grid-template-columns: var(--person-width, 142px) var(--timeline-width);
+}
+.timeline-axis {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.timeline-person {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  padding: 8px;
+  background: #f9fcfe;
+  border-right: 1px solid #dfe6eb;
+  border-bottom: 1px solid #e8eef0;
+  color: #123352;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.timeline-person small {
+  display: block;
+  color: #536781;
+}
+.timeline-hours {
+  display: flex;
+  background: #edf5fa;
+  color: #53677f;
+  font-weight: 700;
+  font-size: 11px;
+}
+.timeline-hours span {
+  width: var(--hour);
+  border-right: 1px solid #dfe6eb;
+  padding: 8px 5px;
+}
+.timeline-track {
+  position: relative;
+  min-width: var(--timeline-width);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(var(--hour) - 1px),
+    #e8eef0 calc(var(--hour) - 1px),
+    #e8eef0 var(--hour)
+  );
+  border-bottom: 1px solid #e8eef0;
+}
+.timeline-clock {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  z-index: 1;
+  background: #008afa;
+  pointer-events: none;
+}
+.timeline-card {
+  z-index: 1;
+  position: absolute;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 5px 6px;
+  min-width: 0;
+  max-height: 112px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--attendance-accent, #00528c) 32%, white);
+  border-inline-start: 3px solid var(--attendance-accent, #00528c);
+  border-radius: 6px;
+  background: var(--attendance-surface, #eaf5fc);
+  color: var(--attendance-ink, #123352);
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.timeline-card span,
+.timeline-card strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.timeline-times {
+  font-variant-numeric: tabular-nums;
+}
+.timeline-empty {
+  padding: 20px;
+  text-align: center;
+}
+@media (pointer: coarse) {
+  .timeline-zoom button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 560px) {
+  .timeline-scroll {
+    --person-width: 104px;
+  }
+}

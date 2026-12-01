@@ -1,0 +1,88 @@
+<div class="timeline-controls">
+  <div class="timeline-zoom" aria-label="Timeline zoom">
+    <span>Zoom</span>
+    <button
+      type="button"
+      [disabled]="zoom() <= 96"
+      (click)="zoom.update(narrower)"
+      aria-label="Zoom out"
+    >
+      −
+    </button>
+    <button
+      type="button"
+      [disabled]="zoom() >= 192"
+      (click)="zoom.update(wider)"
+      aria-label="Zoom in"
+    >
+      +
+    </button>
+  </div>
+  <small>Scroll horizontally to review the day</small>
+</div>
+@if (groups().length) {
+  <div
+    #timeline
+    class="timeline-scroll"
+    tabindex="0"
+    role="region"
+    aria-label="Planned and actual visits timeline"
+    [style.--hour]="zoom() + 'px'"
+    [style.--timeline-width]="zoom() * hours().length + 'px'"
+  >
+    <div class="timeline-axis">
+      <strong class="timeline-person">Service user</strong>
+      <div class="timeline-hours">
+        @for (hour of hours(); track hour) {
+          <span>{{ hour }}</span>
+        }
+      </div>
+    </div>
+    @for (group of groups(); track group.id) {
+      <div class="timeline-row">
+        <div class="timeline-person">
+          <strong>{{ group.name }}</strong>
+          <small
+            >{{ group.visits.length }} {{ group.visits.length === 1 ? 'visit' : 'visits' }}</small
+          >
+        </div>
+        <div class="timeline-track" [style.min-height.px]="group.lanes * 116 + 8">
+          @if (clockPosition() !== null) {
+            <span class="timeline-clock" [style.left.%]="clockPosition()" aria-hidden="true"></span>
+          }
+          @for (card of group.visits; track card.row.v.id) {
+            @let label = cardLabel(card.row);
+            <button
+              type="button"
+              class="timeline-card"
+              [attr.data-status]="visitRowTone(card.row)"
+              [style.left.%]="card.left"
+              [style.width.%]="card.width"
+              [style.top.px]="4 + card.lane * 116"
+              [attr.aria-label]="label"
+              [title]="label"
+              (click)="open.emit(card.row.v)"
+            >
+              <strong
+                >{{ card.row.v.start }}–{{ card.row.v.end }} · {{ card.row.v.callName }}</strong
+              >
+              @for (worker of card.row.monitoring.workers; track $index) {
+                <span>{{ workerName(worker) }}</span>
+                <span class="timeline-times"
+                  >In {{ actual(worker.checkInAt) }} · Out {{ actual(worker.checkOutAt) }}</span
+                >
+              }
+              <span>{{ monitoringStates[card.row.monitoring.state].label }}</span>
+              <span>{{ gpsLabel(card.row) }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+} @else {
+  <div class="timeline-empty">
+    <strong>No visits in this timeframe</strong>
+    <p>Choose another timeframe or change the filters.</p>
+  </div>
+}

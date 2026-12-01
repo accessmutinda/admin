@@ -6,6 +6,7 @@ import { ApiError } from '../../../core/auth/auth-api';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ServiceUsersApi } from '../clients/service-users-api.service';
 import { EcmAttendanceHistory } from './ecm-attendance-history';
+import { EcmVisitAttendanceEvidence } from './ecm-visit-attendance-evidence';
 
 const worker = {
   personId: 'carer-a',
@@ -16,7 +17,14 @@ const worker = {
   actualMinutes: 30,
   arrival: 'on-time',
   state: 'missing-check-out',
-  checkInLocation: { latitude: 51.5, longitude: -0.12, state: 'verified', distanceMetres: 12 },
+  checkInLocation: {
+    latitude: 51.5,
+    longitude: -0.12,
+    state: 'verified',
+    distanceMetres: 12,
+    accuracyMetres: 6,
+    permittedMetres: 100,
+  },
   checkOutLocation: null,
 };
 
@@ -29,6 +37,9 @@ const report = {
     {
       id: 'visit-a',
       clientName: 'Recorded resident',
+      clientId: 'client-a',
+      followUp: 'recorded',
+      staffContacts: { 'carer-a': '+44 20 0000 0000' },
       callName: 'Morning care',
       startsAt: '2026-11-30T08:00:00Z',
       endsAt: '2026-11-30T08:30:00Z',
@@ -64,7 +75,7 @@ const report = {
   ],
 };
 
-async function settle(fixture: ComponentFixture<EcmAttendanceHistory>) {
+async function settle<T>(fixture: ComponentFixture<T>) {
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
@@ -72,6 +83,7 @@ async function settle(fixture: ComponentFixture<EcmAttendanceHistory>) {
 
 describe('ECM attendance history', () => {
   const query = convertToParamMap({ date: report.start });
+  const params = convertToParamMap({ id: 'visit-a' });
   let api: ReturnType<typeof vi.fn>;
   let permitted: ReturnType<typeof signal<boolean>>;
   let scope: ReturnType<typeof signal<string>>;
@@ -83,13 +95,17 @@ describe('ECM attendance history', () => {
     company = signal('north');
     scope = signal('north:actor');
     TestBed.configureTestingModule({
-      imports: [EcmAttendanceHistory],
+      imports: [EcmAttendanceHistory, EcmVisitAttendanceEvidence],
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { api } },
         {
           provide: ActivatedRoute,
-          useValue: { queryParamMap: of(query), snapshot: { queryParamMap: query } },
+          useValue: {
+            queryParamMap: of(query),
+            paramMap: of(params),
+            snapshot: { queryParamMap: query, paramMap: params },
+          },
         },
         {
           provide: ServiceUsersApi,
@@ -120,8 +136,12 @@ describe('ECM attendance history', () => {
     expect(element.textContent).toContain('Missing check-in');
     expect(element.textContent).toContain('Missing check-out');
     expect(element.textContent).toContain('Within permitted distance');
-    expect(element.textContent).toContain('Contact carer');
-    expect(element.textContent).not.toContain('Confirmed missed');
+    const followUps = [...element.querySelectorAll<HTMLButtonElement>('.review-tabs button')][1];
+    followUps.click();
+    await settle(fixture);
+    const timeline = element.querySelector('.review-follow-ups');
+    expect(timeline?.textContent).toContain('Contact carer');
+    expect(timeline?.textContent).not.toContain('Confirmed missed');
   });
 
   it('requests a fresh authorised export and hides the buttons when export access is revoked', async () => {
@@ -129,7 +149,12 @@ describe('ECM attendance history', () => {
     await settle(fixture);
     api.mockRejectedValueOnce(new ApiError('Export access was revoked.', 403, 'permission_denied'));
     const element = fixture.nativeElement as HTMLElement;
-    element.querySelector<HTMLButtonElement>('.attendance-exports button:last-child')!.click();
+    element.querySelector<HTMLButtonElement>('.attendance-exports .primary')!.click();
+    await settle(fixture);
+    const excel = [
+      ...document.querySelectorAll<HTMLButtonElement>('button.mat-mdc-menu-item'),
+    ].find((button) => button.textContent?.includes('Export Excel'))!;
+    excel.click();
     await settle(fixture);
     expect(api).toHaveBeenLastCalledWith(
       '/companies/north/ecm/attendance-history?start=2026-11-30&end=2026-11-30&file=xlsx',
@@ -143,7 +168,7 @@ describe('ECM attendance history', () => {
     );
     permitted.set(false);
     await settle(fixture);
-    expect(element.querySelector('.attendance-exports')).toBeNull();
+    expect(element.querySelector('.attendance-exports .primary')).toBeNull();
   });
 
   it('clears the previous company’s attendance after a workspace change', async () => {
@@ -156,5 +181,20 @@ describe('ECM attendance history', () => {
     await settle(fixture);
     expect(element.textContent).not.toContain('Recorded resident');
     expect(element.textContent).toContain('No published visits');
+  });
+  it('loads single-visit evidence and switches between recorded carer outcomes', async () => {
+    const fixture = TestBed.createComponent(EcmVisitAttendanceEvidence);
+    await settle(fixture);
+    expect(api).toHaveBeenCalledWith('/companies/north/ecm/attendance-history?visit=visit-a');
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('Visit Detail / Attendance Evidence');
+    expect(element.querySelector('a[href^="tel:"]')?.getAttribute('href')).toBe(
+      'tel:+442000000000',
+    );
+    expect(element.querySelector('.attendance-tiles')?.textContent).toContain('Missing check-out');
+    element.querySelector<HTMLButtonElement>('.evidence-choices button:last-child')!.click();
+    await settle(fixture);
+    expect(element.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(element.querySelector('.attendance-tiles')?.textContent).toContain('Missing check-in');
   });
 });
