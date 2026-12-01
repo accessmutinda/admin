@@ -272,6 +272,8 @@ export class EcmService {
         ...d,
         lateMinutes: late,
         riskMinutes: risk,
+        earlyMinutes: input.earlyMinutes,
+        permittedDistanceMetres: input.permittedDistanceMetres,
         missedMinutes: missed,
         styles: structuredClone(input.styles),
       }),

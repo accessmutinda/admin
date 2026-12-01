@@ -4,6 +4,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { ServiceUsersApi } from '../clients/service-users-api.service';
 import { RotaData, RotaVisit, londonDate, londonInstant } from '../rota/rota.models';
 import { EcmData, EcmEvidence, EcmRecord, EcmEscalation } from './ecm.models';
+import type { MonitoredVisit } from './ecm-attendance-monitoring';
 import type {
   EcmWorkspaceRead,
   EcmMutationRead,
@@ -58,7 +59,7 @@ export class EcmApi {
   readonly data = computed<EcmData>(() =>
     this.can('view') && this.raw() ? this.raw().data : unavailableData(),
   );
-  readonly visits = computed<RotaVisit[]>(() =>
+  readonly visits = computed<MonitoredVisit[]>(() =>
     this.can('view')
       ? (this.raw()?.results || []).map((v: any) => ({
           ...v,
@@ -513,6 +514,8 @@ export class EcmApi {
         lateMinutes: input.lateMinutes,
         riskMinutes: input.riskMinutes,
         missedMinutes: input.missedMinutes,
+        earlyMinutes: input.earlyMinutes,
+        permittedDistanceMetres: input.permittedDistanceMetres,
         styles: input.styles,
       },
       this.editVersions.get('settings') || this.raw()?.meta.settings_etag,

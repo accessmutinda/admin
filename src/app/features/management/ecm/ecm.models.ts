@@ -8,6 +8,8 @@ export const ECM_ACTIONS = [
   'Manager note',
   'Mark reviewed',
   'Escalate missed visit risk',
+  'Confirm missed visit',
+  'Reopen missed visit',
 ] as const;
 export type EcmAction = (typeof ECM_ACTIONS)[number];
 export interface EcmRecord {
@@ -63,6 +65,8 @@ export interface EcmData {
   lateMinutes: number;
   riskMinutes: number;
   missedMinutes: number;
+  earlyMinutes?: number;
+  permittedDistanceMetres?: number;
   styles: Record<string, CallStyle>;
   records: EcmRecord[];
   evidence: EcmEvidence[];
@@ -135,6 +139,8 @@ export const emptyEcm = (): EcmData => ({
   lateMinutes: 5,
   riskMinutes: 15,
   missedMinutes: 30,
+  earlyMinutes: 5,
+  permittedDistanceMetres: 100,
   styles: {
     'Morning call': {
       background: '#eff6ff',
