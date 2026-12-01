@@ -1,0 +1,1 @@
+import"./chunk-BbCU0DqZ.js";import"./chunk-Dg6ExzNE.js";import"./chunk-Ccpdhiw1.js";import"./chunk-uEGhN7CK.js";import"./chunk-CfbXorlx.js";import"./chunk-CltQOcB2.js";import"./chunk-psI7pYn3.js";import{t as $}from"./chunk-C0rXDoZt.js";export{$ as AcademyService};
