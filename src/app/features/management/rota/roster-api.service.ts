@@ -247,9 +247,7 @@ export class RosterApi {
   private callTypePath(): string {
     return `/companies/${this.records.companyId()}/ecm/call-types`;
   }
-  private rememberCallStyles(
-    styles: NonNullable<RosterWorkspace['ecm']>['styles'],
-  ): void {
+  private rememberCallStyles(styles: NonNullable<RosterWorkspace['ecm']>['styles']): void {
     const current = this.raw();
     if (!current?.ecm) return;
     this.raw.set({
@@ -313,13 +311,14 @@ export class RosterApi {
     overview?: Record<string, string>,
     publishing = false,
     postcodes = '',
+    keepCurrent = false,
   ): Promise<boolean> {
     if (!exporting) this.period = { start, end, client, overview, publishing, postcodes };
     const scope = this.scope(),
       generation = ++this.generation;
     this.loading.set(true);
     this.error.set('');
-    if (!exporting) {
+    if (!exporting && !keepCurrent) {
       this.raw.set(null);
       this.overview.set(null);
       this.publishing.set(null);
@@ -362,7 +361,7 @@ export class RosterApi {
       return true;
     } catch (e) {
       if (this.current(scope) && generation === this.generation) {
-        this.raw.set(null);
+        if (!keepCurrent) this.raw.set(null);
         this.overview.set(null);
         this.publishing.set(null);
         this.packageMeta.set(null);
@@ -434,7 +433,7 @@ export class RosterApi {
       if (generation === this.generation) this.loading.set(false);
     }
   }
-  async refresh(exporting = false): Promise<boolean> {
+  async refresh(exporting = false, keepCurrent = false): Promise<boolean> {
     const p = this.period;
     if (p.history) return this.loadHistory(p.history, exporting);
     if (p.packages !== undefined) {
@@ -444,7 +443,16 @@ export class RosterApi {
       }
       return this.loadPackages(p.packages);
     }
-    return this.load(p.start, p.end, p.client, exporting, p.overview, p.publishing, p.postcodes);
+    return this.load(
+      p.start,
+      p.end,
+      p.client,
+      exporting,
+      p.overview,
+      p.publishing,
+      p.postcodes,
+      keepCurrent,
+    );
   }
   async loadHistory(filters: Record<string, string>, exporting = false): Promise<boolean> {
     const scope = this.scope(),

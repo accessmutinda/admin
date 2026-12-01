@@ -1,0 +1,188 @@
+.allocation-package,
+.allocation-period,
+.allocation-register-head,
+.allocation-suggestion,
+.allocation-availability,
+.allocation-date {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.allocation-date {
+  flex-direction: column;
+  align-items: start;
+  gap: 3px;
+  font-weight: bold;
+}
+.allocation-date input {
+  min-height: 32px;
+  padding-inline: 6px;
+}
+.allocation-package {
+  flex-wrap: wrap;
+  padding: 10px;
+  margin-bottom: 10px;
+  justify-content: space-between;
+}
+.allocation-period {
+  padding: 8px 10px;
+  background: #eef5fc;
+  border-radius: 7px;
+}
+.allocation-period:nth-of-type(3) {
+  background: #f3f0fc;
+}
+.allocation-period > div,
+.allocation-register small,
+.allocation-suggestion small {
+  display: grid;
+  gap: 2px;
+}
+.allocation-period > div + div {
+  padding-left: 9px;
+  border-left: 1px solid #cbd9e6;
+}
+.count-ok {
+  color: #126c3b;
+}
+.count-cover {
+  color: #a92248;
+}
+.allocation-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  border: 1px solid #ccdae7;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 700;
+}
+.allocation-workspace {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+}
+.allocation-workspace > .calendar-panel {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.allocation-groups,
+.allocation-sidebar {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.allocation-register {
+  overflow: hidden;
+  --allocation-band: #e9f8f1;
+  --allocation-ink: #147049;
+}
+.allocation-register[data-allocation='red'] {
+  --allocation-band: #fff0f4;
+  --allocation-ink: #a92248;
+}
+.allocation-register-head {
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--allocation-band);
+}
+.allocation-register-head > .material-symbols-outlined {
+  color: var(--allocation-ink);
+}
+.allocation-register-head .actions {
+  margin-left: auto;
+}
+.allocation-register-head h2 span {
+  display: inline-flex;
+  margin-left: 5px;
+  color: var(--allocation-ink);
+  border: 1px solid currentColor;
+  border-radius: 20px;
+  font-size: 11px;
+  padding: 2px 7px;
+}
+.allocation-scroll {
+  overflow: auto;
+}
+.allocation-register table {
+  min-width: 800px;
+}
+.allocation-register :is(th, td) {
+  padding: 6px 7px;
+  text-align: left;
+}
+.allocation-register tbody :is(th, td) {
+  border-bottom: 1px solid #e0e9f3;
+  background: var(--allocation-row, #f6fbff);
+}
+.allocation-register tbody th {
+  border-left: 3px solid var(--allocation-colour, #2978b1);
+}
+.allocation-register tr[data-tone='red'] {
+  --allocation-row: #fff1f3;
+  --allocation-colour: #ac1e38;
+}
+.allocation-register tr[data-tone='pink'] {
+  --allocation-row: #fdf0f6;
+  --allocation-colour: #a52662;
+}
+.allocation-register tr[data-tone='amber'] {
+  --allocation-row: #fff6e6;
+  --allocation-colour: #8b500a;
+}
+.allocation-register tr[data-tone='green'] {
+  --allocation-row: #ebf8ee;
+  --allocation-colour: #13703b;
+}
+.allocation-register tr[data-tone='teal'] {
+  --allocation-row: #e9f8f7;
+  --allocation-colour: #0c6862;
+}
+.allocation-time {
+  white-space: nowrap;
+}
+.allocation-status {
+  font-weight: 700;
+  color: var(--allocation-colour, #2978b1);
+}
+.allocation-side-panel {
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+}
+.allocation-suggestion {
+  justify-content: space-between;
+  background: #eff9f4;
+  padding: 7px;
+  border-radius: 6px;
+}
+.allocation-availability {
+  justify-content: space-between;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #e0e9f3;
+}
+.allocation-availability strong[data-available='true'] {
+  color: #126c3b;
+}
+.allocation-availability strong[data-available='false'] {
+  color: #8b500a;
+}
+@media (max-width: 1050px) {
+  .workspace.allocation-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  .allocation-workspace button,
+  .allocation-date input,
+  .allocation-button {
+    min-height: 44px;
+  }
+}
+@media (min-width: 1051px) {
+  .workspace.allocation-workspace:not(.form-closed) {
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 330px);
+  }
+}

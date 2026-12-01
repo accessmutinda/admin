@@ -87,7 +87,20 @@ export interface VisitAttendance {
   start: string;
   end: string;
 }
+export interface RotaLiveAttendance {
+  state: import('../ecm/ecm-attendance-monitoring').MonitoringState;
+  workers: {
+    personId: string;
+    state: import('../ecm/ecm-attendance-monitoring').MonitoringState;
+    arrival: import('../ecm/ecm-attendance-monitoring').ArrivalState | null;
+    checkInAt: string | null;
+    checkOutAt: string | null;
+    checkInGeo: import('../ecm/ecm-attendance-monitoring').AttendanceLocation['state'] | null;
+    checkOutGeo: import('../ecm/ecm-attendance-monitoring').AttendanceLocation['state'] | null;
+  }[];
+}
 export interface RotaVisit extends VisitRequirements {
+  liveAttendance?: RotaLiveAttendance;
   etag?: string;
   requirementsRecorded?: boolean;
   riskFlags?: RiskFlag[];

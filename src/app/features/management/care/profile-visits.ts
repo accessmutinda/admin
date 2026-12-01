@@ -1,6 +1,7 @@
 import {
   Component,
   ChangeDetectorRef,
+  DestroyRef,
   computed,
   effect,
   HostListener,
@@ -17,6 +18,7 @@ import { RosterApi } from '../rota/roster-api.service';
 import { RotaClient, RotaVisit, addDays, londonDate, minutes } from '../rota/rota.models';
 import { age } from './care.models';
 import { CareHeader } from './care-header';
+import { locationStates, monitoringStates } from '../ecm/ecm-attendance-monitoring';
 import { ServiceUserState } from '../shared/service-user-state';
 
 @Component({
@@ -28,6 +30,7 @@ import { ServiceUserState } from '../shared/service-user-state';
     './profile-visits-header.css',
     './profile-visits-form.css',
     './profile-visits.css',
+    './profile-visits-allocation.css',
   ],
 })
 export class ProfileVisits {
@@ -38,8 +41,61 @@ export class ProfileVisits {
   protected readonly store = this.service.store;
   protected readonly today = londonDate();
   protected readonly anchor = signal(this.today);
-  protected readonly view = signal('Month');
-  protected readonly formOpen = signal(true);
+  protected readonly view = signal('Allocation');
+  protected readonly formOpen = signal(false);
+  protected readonly candidateId = signal('');
+  protected readonly selectedCandidate = computed(() =>
+    this.dayRows().find((v) => v.id === this.candidateId()),
+  );
+  protected readonly candidates = computed(() => {
+    const selected = this.selectedCandidate();
+    return selected
+      ? [...this.service.candidates(selected)].sort(
+          (a, b) =>
+            Number(!!b.available && !b.issues.length) - Number(!!a.available && !a.issues.length) ||
+            Number(b.preferred) - Number(a.preferred) ||
+            a.name.localeCompare(b.name),
+        )
+      : [];
+  });
+  protected readonly suggestions = computed(() =>
+    this.candidates()
+      .filter(
+        (candidate) =>
+          candidate.available === true && !candidate.issues.length && !candidate.assigned,
+      )
+      .slice(0, 4),
+  );
+  protected readonly monitoringStates = monitoringStates;
+  protected readonly locationStates = locationStates;
+  protected readonly weekStart = computed(() =>
+    addDays(this.anchor(), -((new Date(this.anchor() + 'T12:00:00Z').getUTCDay() + 6) % 7)),
+  );
+  protected readonly dayRows = computed(() => this.dayVisits(this.anchor()));
+  protected readonly allocationGroups = computed(() => [
+    {
+      name: 'Unallocated Calls',
+      tone: 'red',
+      rows: this.dayRows().filter((v) => !this.allocated(v)),
+    },
+    {
+      name: 'Allocated Calls',
+      tone: 'green',
+      rows: this.dayRows().filter((v) => this.allocated(v)),
+    },
+  ]);
+  protected readonly allocationSummary = computed(() => {
+    const from = this.weekStart();
+    const to = addDays(from, 6);
+    return [
+      { label: this.anchor() === this.today ? 'Today' : 'Selected day', rows: this.dayRows() },
+      { label: 'This week', rows: this.allVisits().filter((v) => v.date >= from && v.date <= to) },
+    ].map(({ label, rows }) => ({
+      label,
+      total: rows.length,
+      allocated: rows.filter((v) => this.allocated(v)).length,
+    }));
+  });
   protected readonly dirty = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
@@ -49,12 +105,12 @@ export class ProfileVisits {
       .calls.filter((c) => c.clientId === this.client().id && c.active && c.scheduleRecorded),
   );
   protected readonly start = computed(() =>
-    this.view() !== 'Week'
+    !['Week', 'Allocation'].includes(this.view())
       ? this.anchor().slice(0, 7) + '-01'
       : addDays(this.anchor(), -((new Date(this.anchor() + 'T12:00:00Z').getUTCDay() + 6) % 7)),
   );
   protected readonly end = computed(() => {
-    if (this.view() === 'Week') return addDays(this.start(), 6);
+    if (['Week', 'Allocation'].includes(this.view())) return addDays(this.start(), 6);
     const d = new Date(this.start() + 'T12:00:00Z');
     d.setUTCMonth(d.getUTCMonth() + 1);
     return addDays(d.toISOString().slice(0, 10), -1);
@@ -281,6 +337,31 @@ export class ProfileVisits {
       if (this.service.can('view')) untracked(() => void this.service.load(start, end, id));
     });
     effect(() => {
+      const unallocated = this.allocationGroups()[0].rows;
+      const current = this.candidateId();
+      if (
+        this.view() === 'Allocation' &&
+        !this.formOpen() &&
+        this.service.can('edit') &&
+        unallocated.length &&
+        !unallocated.some((visit) => visit.id === current)
+      ) {
+        untracked(() => this.findStaff(unallocated[0]));
+      }
+    });
+    const timer = setInterval(() => {
+      if (
+        this.view() === 'Allocation' &&
+        !this.dirty() &&
+        !this.service.loading() &&
+        !this.service.saving() &&
+        this.service.raw() &&
+        this.service.can('view')
+      )
+        void this.service.refresh(false, true);
+    }, 15000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    effect(() => {
       this.service.scope();
       const id = this.client().id;
       if (id !== this.sourceId) {
@@ -380,6 +461,77 @@ export class ProfileVisits {
       this.reset();
     }
   }
+  protected allocated(visit: RotaVisit): boolean {
+    return visit.requirementsRecorded === true && visit.staffIds.length >= visit.carers;
+  }
+  protected duration(visit: RotaVisit): number {
+    return (minutes(visit.end) - minutes(visit.start) + 1440) % 1440;
+  }
+  private readonly actualClock = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Europe/London',
+  });
+  protected actual(visit: RotaVisit, person: string, direction: 'in' | 'out'): string {
+    const record = visit.attendance.find((item) => item.personId === person);
+    const time = direction === 'in' ? record?.start : record?.end;
+    return time ? this.actualClock.format(new Date(time)) : '—';
+  }
+  protected preferred(visit: RotaVisit): string {
+    const regular = this.calls().find((call) => call.id === visit.callId)?.regularStaffIds ?? [];
+    if (!regular.length) return '—';
+    if (this.candidateId() !== visit.id || this.service.candidateLoading()) return 'On package';
+    const options = this.candidates().filter((candidate) => regular.includes(candidate.id));
+    if (options.some((candidate) => candidate.available === true && !candidate.issues.length))
+      return 'Available';
+    return options.length === regular.length &&
+      options.every((candidate) => candidate.available === false)
+      ? 'Unavailable'
+      : 'Unverified';
+  }
+  protected allocationStatus(visit: RotaVisit): string {
+    if (!this.allocated(visit))
+      return visit.staffIds.length ? 'Needs additional carer' : 'Unallocated';
+    return visit.liveAttendance ? monitoringStates[visit.liveAttendance.state].label : visit.state;
+  }
+  protected changeDate(date: string): void {
+    if (!date) return;
+    this.candidateId.set('');
+    this.anchor.set(date);
+  }
+  protected openAllocation(): void {
+    if (!this.formOpen()) {
+      this.reset();
+      this.form.from = this.anchor();
+      this.formOpen.set(true);
+    }
+  }
+  protected findStaff(visit: RotaVisit): void {
+    this.candidateId.set(visit.id);
+    void this.service.loadCandidates(visit);
+  }
+  protected async applySuggestion(id: string): Promise<void> {
+    const visit = this.selectedCandidate();
+    if (!visit || !this.service.can('edit') || !this.suggestions().some((c) => c.id === id)) return;
+    if (visit.carers !== 1 || visit.state !== 'Draft') {
+      this.visitSelected.emit(visit);
+      return;
+    }
+    const scope = this.service.scope();
+    const error = await this.service.allocate(
+      visit.id,
+      [id],
+      visit.allocation,
+      'Allocate from service-user schedule',
+    );
+    if (scope !== this.service.scope()) return;
+    this.notice.set(
+      error ? '' : 'Carer allocated. Publish the draft to make it visible to the carer.',
+    );
+    this.error.set(error ?? '');
+    if (!error) this.candidateId.set('');
+  }
   protected async print(): Promise<void> {
     const scope = this.service.scope(),
       id = this.client().id;
@@ -394,11 +546,11 @@ export class ProfileVisits {
     }
   }
   protected move(direction: number): void {
-    if (this.view() !== 'Week') {
+    if (!['Week', 'Allocation'].includes(this.view())) {
       const d = new Date(this.start() + 'T12:00:00Z');
       d.setUTCMonth(d.getUTCMonth() + direction);
       this.anchor.set(d.toISOString().slice(0, 10));
-    } else this.anchor.set(addDays(this.anchor(), direction * 7));
+    } else this.changeDate(addDays(this.anchor(), direction * 7));
   }
   protected dayVisits(date: string): RotaVisit[] {
     return this.allVisits()
