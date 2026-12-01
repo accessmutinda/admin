@@ -462,6 +462,22 @@ describe('CareVerity API authentication', () => {
     expect(auth.sessionError()).toContain('Your session has ended');
   });
 
+  it('expires the coordinator without redirecting an unattended wallboard or recording TV activity', async () => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/wallboard');
+    const navigate = vi.spyOn(router, 'navigateByUrl');
+    loginResponse = {
+      ...authenticated,
+      idle_expires_at: new Date(Date.now() + 10_000).toISOString(),
+    };
+    await firstValueFrom(auth.signIn('person@example.com', 'password'));
+    document.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => url === `${API_BASE}/auth/activity`)).toBe(false);
+    expect(navigate).not.toHaveBeenCalledWith('/auth/sign-in');
+  });
+
   it('warns two minutes before the server deadline and requires an explicit decision to extend it', async () => {
     loginResponse = {
       ...authenticated,

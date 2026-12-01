@@ -121,6 +121,13 @@ const legacyPersonGuard = async (
 };
 
 export const routes: Routes = [
+  {
+    path: 'wallboard',
+    data: { unattendedWallboard: true },
+    title: 'Live ECM wallboard · CareVerity',
+    loadComponent: () =>
+      import('./features/management/ecm/ecm-wallboard').then((m) => m.EcmWallboard),
+  },
   ...['family-portal', 'family-portal/:page', 'family/:clientId/:accessId/:page'].map((path) => ({
     path,
     canActivate: [workspaceGuard, portalAccessGuard],

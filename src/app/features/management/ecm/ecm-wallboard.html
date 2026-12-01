@@ -10,14 +10,28 @@
       </div>
     </div>
     <div class="tv-time">
-      <span class="tv-live-label"><i></i>{{ api?.error() ? 'Updates interrupted' : 'Live' }}</span>
+      <span class="tv-live-label"
+        ><i></i
+        >{{
+          !viewAllowed() && display ? 'Session ended' : error() ? 'Updates interrupted' : 'Live'
+        }}</span
+      >
       <strong>{{ time(now(), true) }}</strong>
       <span>{{ dateLabel() }}</span>
     </div>
     <div class="tv-controls">
-      <button (click)="refresh()" [disabled]="!!api?.loading()" aria-label="Refresh wallboard">
+      @if (api?.can('manage')) {
+        <button type="button" (click)="startUnattended()" [disabled]="startingDisplay()">
+          {{ startingDisplay() ? 'Starting…' : 'Start unattended display' }}
+        </button>
+      }
+      <button
+        (click)="refresh()"
+        [disabled]="loading() || !viewAllowed()"
+        aria-label="Refresh wallboard"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-        Refresh every {{ api ? '15 sec' : '3 min' }}
+        Refresh every {{ connected ? '15 sec' : '3 min' }}
       </button>
       @if (!fullscreenActive()) {
         <button (click)="fullscreen()" aria-label="Enter browser full screen">
@@ -29,7 +43,13 @@
       </button>
     </div>
   </header>
-  @if (!service.rota.can('view')) {
+  @if (display && !viewAllowed()) {
+    <section class="tv-surface tv-display-ended" role="status">
+      <h2>Unattended wallboard is unavailable</h2>
+      <p>Return to Live ECM and start a new unattended display session.</p>
+      <button type="button" (click)="exit()">Return to Live ECM</button>
+    </section>
+  } @else if (!viewAllowed()) {
     <cv-access-required
       feature="ECM TV wallboard"
       module="Care delivery"
@@ -37,8 +57,8 @@
       permissionsTitle="Visits & Rota access"
     />
   } @else {
-    @if (api?.error(); as error) {
-      <p class="tv-error" role="alert">{{ error }}</p>
+    @if (startError() || error()) {
+      <p class="tv-error" role="alert">{{ startError() || error() }}</p>
     }
     <div class="tv-metrics">
       @for (metric of totals(); track metric.label) {
@@ -52,7 +72,7 @@
           <span class="material-symbols-outlined" aria-hidden="true">{{ metric.icon }}</span>
           <span class="tv-metric-text"
             >{{ metric.label
-            }}<strong>{{ api && !api.loadedAt() ? '—' : metric.value }}</strong></span
+            }}<strong>{{ connected && !loadedAt() ? '—' : metric.value }}</strong></span
           >
         </button>
       }
@@ -305,7 +325,7 @@
                 <tr>
                   <td colspan="8" class="tv-table-empty">
                     {{
-                      api && !api.loadedAt()
+                      connected && !loadedAt()
                         ? 'Loading published visits…'
                         : all().length
                           ? 'No matching visits'
@@ -421,9 +441,14 @@
     </div>
     <footer class="tv-register-foot">
       {{
-        api && !api.loadedAt() ? 'Waiting for visit records' : 'Updated ' + time(refreshed(), true)
+        connected && !loadedAt()
+          ? 'Waiting for visit records'
+          : 'Updated ' + time(refreshed(), true)
       }}
-      · {{ store.company()?.name }} · Authorised office display
+      · {{ company()?.name }} · {{ display ? 'Unattended display' : 'Authorised office display' }}
+      @if (display?.authorised(); as credential) {
+        · Ends {{ attendanceTime(credential.expiresAt) }} UK
+      }
     </footer>
   }
   @if (fullscreenError()) {
@@ -494,20 +519,22 @@
           }
         </mat-select></label
       >
-      <label
-        >Client risk category<mat-select
-          cvSelect
-          panelClass="cv-select-panel tv-select-panel"
-          aria-label="Client risk category"
-          [ngModel]="risk()"
-          (ngModelChange)="risk.set($event); page.set(0)"
+      @if (!display) {
+        <label
+          >Client risk category<mat-select
+            cvSelect
+            panelClass="cv-select-panel tv-select-panel"
+            aria-label="Client risk category"
+            [ngModel]="risk()"
+            (ngModelChange)="risk.set($event); page.set(0)"
+          >
+            <mat-option value="">All risk categories</mat-option>
+            @for (flag of riskFlags; track flag) {
+              <mat-option [value]="flag">{{ flag }}</mat-option>
+            }
+          </mat-select></label
         >
-          <mat-option value="">All risk categories</mat-option>
-          @for (flag of riskFlags; track flag) {
-            <mat-option [value]="flag">{{ flag }}</mat-option>
-          }
-        </mat-select></label
-      >
+      }
       <label class="check"
         ><input
           type="checkbox"

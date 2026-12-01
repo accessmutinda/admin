@@ -449,3 +449,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.tv-display-ended {
+  align-self: start;
+  padding: 20px;
+}
+
+.tv-display-ended button {
+  border-color: var(--tv-border);
+  margin-top: 10px;
+}

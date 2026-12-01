@@ -13,7 +13,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { UNATTENDED_WALLBOARD_PATH } from '../../../core/auth/unattended-wallboard';
+import { WallboardCredential, WallboardDisplay } from './wallboard-display.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { LocationMap, type MapLocation } from '../locations/location-map';
 import { postcodeDistrict } from '../rota/postcode-districts';
@@ -38,15 +40,25 @@ type WallboardGeoSubject = {
   kind: string;
   savedPosition: { latitude: number; longitude: number } | null;
 };
-type WallboardRow = { v: MonitoredVisit; live: VisitMonitoring };
-import {
-  RISK_FLAGS,
-  RiskFlag,
-  RotaVisit,
-  addDays,
-  londonDate,
-  londonInstant,
-} from '../rota/rota.models';
+type WallboardVisit = Pick<
+  MonitoredVisit,
+  | 'id'
+  | 'clientId'
+  | 'clientName'
+  | 'callName'
+  | 'staffIds'
+  | 'date'
+  | 'start'
+  | 'end'
+  | 'startsAt'
+  | 'endsAt'
+  | 'carers'
+  | 'priority'
+  | 'location'
+  | 'riskFlags'
+> & { district?: string };
+type WallboardRow = { v: WallboardVisit; live: VisitMonitoring };
+import { RISK_FLAGS, RiskFlag, addDays, londonDate, londonInstant } from '../rota/rota.models';
 import { ManagementStore } from '../shared/management.store';
 import { AccessRequired } from '../shared/access-required';
 import { Logo } from '../../../shared/ui/logo';
@@ -59,9 +71,32 @@ import { Logo } from '../../../shared/ui/logo';
   styleUrls: ['./ecm-wallboard.css', './ecm-wallboard-layout.css', './ecm-wallboard-register.css'],
 })
 export class EcmWallboard {
-  protected readonly service = inject(EcmService);
-  protected readonly api = this.service.connected ? (this.service as unknown as EcmApi) : null;
-  protected readonly store = inject(ManagementStore);
+  private readonly service = inject(EcmService, { optional: true });
+  protected readonly api = this.service?.connected ? (this.service as unknown as EcmApi) : null;
+  private readonly store = inject(ManagementStore, { optional: true });
+  private readonly displayService = inject(WallboardDisplay);
+  protected readonly display = inject(ActivatedRoute, { optional: true })?.snapshot.data[
+    'unattendedWallboard'
+  ]
+    ? this.displayService
+    : null;
+  protected readonly viewAllowed = computed(() =>
+    this.display ? !!this.display.authorised() : !!this.service?.rota.can('view'),
+  );
+  protected readonly company = computed(() =>
+    this.display ? this.display.data()?.company : this.store?.company(),
+  );
+  protected readonly connected = !!(this.api || this.display);
+  protected readonly loadedAt = computed(() =>
+    this.display ? this.display.data()?.asOf : this.api?.loadedAt(),
+  );
+  protected readonly loading = computed(
+    () => this.display?.loading() ?? this.api?.loading() ?? false,
+  );
+  protected readonly error = computed(() => this.display?.error() ?? this.api?.error() ?? '');
+  protected readonly startingDisplay = signal(false);
+  protected readonly startError = signal('');
+  private transferringFullscreen = false;
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService, { optional: true });
   protected readonly layout = signal<'operations' | 'map'>('operations');
@@ -117,18 +152,21 @@ export class EcmWallboard {
     'critically-late': 'Arrived critically late',
   };
   protected readonly statuses = Object.entries(monitoringStates);
-  protected readonly all = computed<WallboardRow[]>(() =>
-    this.service.rota.can('view')
-      ? this.service.rota
-          .data()
-          .visits.filter((v) => v.state === 'Published' && onBoardDate(v, this.boardDay()))
-          .map((v) => ({
-            v,
-            live: visitMonitoring(v, this.now(), this.service.data(), (id) => this.personName(id)),
-          }))
-          .sort((a, b) => this.rank(a) - this.rank(b) || a.v.start.localeCompare(b.v.start))
-      : [],
-  );
+  protected readonly all = computed<WallboardRow[]>(() => {
+    const service = this.service;
+    const rows = this.display
+      ? (this.display.data()?.visits ?? []).map((v) => ({ v, live: v.monitoring }))
+      : service?.rota.can('view')
+        ? service.rota
+            .data()
+            .visits.filter((v) => v.state === 'Published' && onBoardDate(v, this.boardDay()))
+            .map((v) => ({
+              v,
+              live: visitMonitoring(v, this.now(), service.data(), (id) => this.personName(id)),
+            }))
+        : [];
+    return rows.sort((a, b) => this.rank(a) - this.rank(b) || a.v.start.localeCompare(b.v.start));
+  });
   protected readonly calls = computed(() =>
     [...new Set(this.all().map((r) => r.v.callName))].sort(),
   );
@@ -230,16 +268,19 @@ export class EcmWallboard {
     ].sort((a, b) => a[1].localeCompare(b[1])),
   );
   protected readonly mapAllowed = computed(() => {
+    if (this.display) return !!this.display.authorised();
     const access = this.api?.records.access;
     return !!access?.can('care', 'ecm', 'edit') && access.can('care', 'records', 'read');
   });
   protected readonly markers = computed<MapLocation[]>(() => {
-    if (!this.mapAllowed() || this.geo()?.scope !== this.api?.scope()) return [];
-    const byClient = new Map(
-      this.geo()
-        ?.subjects.filter((s) => s.kind === 'service-user')
-        .map((s) => [s.id, s.savedPosition]) ?? [],
-    );
+    if (!this.mapAllowed()) return [];
+    const byClient = this.display
+      ? new Map(
+          this.display.data()?.plannedLocations.map(({ clientId, ...point }) => [clientId, point]),
+        )
+      : this.geo()?.scope === this.api?.scope()
+        ? new Map(this.geo()?.subjects.map((s) => [s.id, s.savedPosition]))
+        : new Map();
     const distinct = new Map<string, WallboardRow>();
     for (const row of this.rows())
       if (!distinct.has(row.v.clientId)) distinct.set(row.v.clientId, row);
@@ -310,11 +351,13 @@ export class EcmWallboard {
   protected refresh(): void {
     if (this.api) void this.api.load();
     if (this.layout() === 'map') void this.loadMap();
-    if (!this.api) this.refreshed.set(this.now());
+    if (this.display) void this.display.load();
+    if (!this.connected) this.refreshed.set(this.now());
   }
 
   constructor() {
     this.api?.connect();
+    if (this.display) void this.display.load();
     effect(() => {
       this.api?.scope();
       if (this.layout() === 'map' && this.mapAllowed()) void this.loadMap();
@@ -326,16 +369,34 @@ export class EcmWallboard {
     });
     afterNextRender(() => document.getElementById('tv-wallboard-title')?.focus());
     effect(() => {
-      this.service.data();
-      this.service.rota.data();
-      this.refreshed.set(this.api ? Date.parse(this.api.loadedAt()) || 0 : Date.now());
+      this.service?.data();
+      this.service?.rota.data();
+      this.refreshed.set(this.connected ? Date.parse(this.loadedAt() ?? '') || 0 : Date.now());
+      if (!this.viewAllowed()) {
+        this.filtersOpen.set(false);
+        this.selectedPin.set(undefined);
+      }
     });
     let rotation = 0;
+    let displayRefresh = 0;
     const timer = setInterval(() => {
       this.now.set(Date.now());
-      if (this.layout() === 'map' && this.mapAllowed() && this.now() % 60000 < 1000)
+      if (this.display) {
+        this.display.expire(this.now());
+        if (++displayRefresh >= 15) {
+          displayRefresh = 0;
+          void this.display.load();
+        }
+      }
+      if (
+        !this.display &&
+        this.layout() === 'map' &&
+        this.mapAllowed() &&
+        this.now() % 60000 < 1000
+      )
         void this.loadMap();
-      if (!this.api && this.now() - this.refreshed() >= 180000) this.refreshed.set(this.now());
+      if (!this.connected && this.now() - this.refreshed() >= 180000)
+        this.refreshed.set(this.now());
       if (!this.paused() && !this.filtersOpen() && ++rotation >= 15) {
         this.next();
         this.nextUrgent();
@@ -348,7 +409,8 @@ export class EcmWallboard {
       clearInterval(timer);
       this.geoGeneration++;
       document.removeEventListener('fullscreenchange', onFullscreen);
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      if (document.fullscreenElement && !this.transferringFullscreen)
+        void document.exitFullscreen().catch(() => undefined);
     });
   }
   private rank(row: WallboardRow): number {
@@ -394,18 +456,18 @@ export class EcmWallboard {
         return true;
     }
   }
-  protected flags(v: RotaVisit): RiskFlag[] {
+  protected flags(v: WallboardVisit): RiskFlag[] {
     return (
-      this.service.rota.data().clients.find((c) => c.id === v.clientId)?.riskFlags ??
+      this.service?.rota.data().clients.find((c) => c.id === v.clientId)?.riskFlags ??
       v.riskFlags ??
       []
     );
   }
-  protected isHigh(v: RotaVisit): boolean {
+  protected isHigh(v: WallboardVisit): boolean {
     return v.priority === 'High' || this.flags(v).includes('Critical / welfare-sensitive');
   }
   private personName(id: string): string {
-    return this.store.data().people.find((p) => p.id === id)?.name ?? 'Staff details unavailable';
+    return this.store?.data().people.find((p) => p.id === id)?.name ?? 'Staff details unavailable';
   }
 
   protected names({ live }: WallboardRow): string {
@@ -487,12 +549,14 @@ export class EcmWallboard {
     this.urgentPage.set(0);
     this.api?.selectDate(day);
   }
-  protected district(visit: RotaVisit): string {
+  protected district(visit: WallboardVisit): string {
     return (
-      postcodeDistrict(
-        this.service.rota.data().clients.find((client) => client.id === visit.clientId)?.postcode ??
-          '',
-      ) || 'Area not recorded'
+      (visit.district ??
+        postcodeDistrict(
+          this.service?.rota.data().clients.find((client) => client.id === visit.clientId)
+            ?.postcode ?? '',
+        )) ||
+      'Area not recorded'
     );
   }
   private async loadMap(): Promise<void> {
@@ -552,7 +616,38 @@ export class EcmWallboard {
       this.fullscreenError.set('Browser full screen is unavailable. TV mode is still active.');
     }
   }
-  protected exit(): void {
-    void this.router.navigateByUrl('/manage/ecm');
+  protected async startUnattended(): Promise<void> {
+    const api = this.api;
+    if (!api || !this.auth || this.startingDisplay()) return;
+    const company = api.records.companyId();
+    const scope = api.scope();
+    this.startingDisplay.set(true);
+    this.startError.set('');
+    try {
+      const credential = await this.auth.api<WallboardCredential>(
+        `/companies/${company}/ecm/wallboard-session`,
+        {},
+      );
+      if (credential.company_id !== company || api.scope() !== scope) return;
+      this.displayService.start(credential);
+      this.transferringFullscreen = true;
+      if (!(await this.router.navigateByUrl(UNATTENDED_WALLBOARD_PATH))) {
+        this.transferringFullscreen = false;
+        this.displayService.end();
+      }
+    } catch {
+      this.transferringFullscreen = false;
+      this.startError.set('Could not start the unattended wallboard.');
+    } finally {
+      this.startingDisplay.set(false);
+    }
+  }
+
+  protected async exit(): Promise<void> {
+    if (this.display) {
+      this.display.end();
+      await this.auth?.initialize();
+    }
+    await this.router.navigateByUrl('/manage/ecm');
   }
 }

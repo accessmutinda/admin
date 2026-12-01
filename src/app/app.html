@@ -1,4 +1,6 @@
-<cv-session-timeout />
+@if (!unattended()) {
+  <cv-session-timeout />
+}
 <div
   class="app-route-content"
   [hidden]="loading()"

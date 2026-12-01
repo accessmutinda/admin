@@ -1,3 +1,4 @@
+import { isUnattendedWallboard } from './unattended-wallboard';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, defer, from, throwError } from 'rxjs';
@@ -565,6 +566,7 @@ export class AuthService {
   }
 
   private async recordActivity(): Promise<void> {
+    if (isUnattendedWallboard(this.router.url)) return;
     this.clock.set(Date.now());
     if (!this.isAuthenticated()) return;
     if (this.idleExpiresAt && Date.now() >= this.idleExpiresAt) {
@@ -649,7 +651,7 @@ export class AuthService {
   private expire(): void {
     this.clear();
     this.sessionError.set('Your session has ended. Please sign in again to continue.');
-    void this.router.navigateByUrl('/auth/sign-in');
+    if (!isUnattendedWallboard(this.router.url)) void this.router.navigateByUrl('/auth/sign-in');
   }
   private clear(): void {
     this.generation++;
