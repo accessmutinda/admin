@@ -1,6 +1,6 @@
 import { isConnectedStaffPortalRoute } from '../../../core/access/staff-portal-routes';
 import { PageNavigation } from '../../../core/navigation/page-navigation.service';
-import { PageTransition } from '../../../shared/layouts/page-transition';
+import { PageLoading } from '../../../shared/layouts/page-loading';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import { Component, Injector, computed, effect, inject, signal } from '@angular/core';
 import { StaffDashboardApi } from './staff-dashboard-api.service';
@@ -20,7 +20,7 @@ import { ModuleDesign } from '../shared/module-design';
   selector: 'cv-staff-portal',
   host: { '(document:keydown.escape)': 'menuOpen.set(false)' },
   imports: [
-    PageTransition,
+    PageLoading,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -199,8 +199,8 @@ import { ModuleDesign } from '../shared/module-design';
           </a>
         </header>
         <main id="staff-content" class="page-content" tabindex="-1">
-          @if (navigationState.localDestination('staff')) {
-            <cv-page-transition class="cv-page-transition-inline" />
+          @if (navigationState.localDestination('staff'); as destination) {
+            <cv-page-loading [url]="destination" />
           }
           <section
             class="module-page operations-page portal-content"

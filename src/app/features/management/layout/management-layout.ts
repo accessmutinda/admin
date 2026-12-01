@@ -1,5 +1,5 @@
 import { PageNavigation } from '../../../core/navigation/page-navigation.service';
-import { PageTransition } from '../../../shared/layouts/page-transition';
+import { PageLoading } from '../../../shared/layouts/page-loading';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { AcademyGovernanceService } from '../learning/academy/academy-governance.service';
@@ -41,7 +41,7 @@ import { FINANCE_AREAS } from '../payroll/finance/finance-navigation';
   providers: [{ provide: MAT_SELECT_CONFIG, useValue: { overlayPanelClass: 'cv-select-overlay' } }],
   imports: [
     CompanySetupBanner,
-    PageTransition,
+    PageLoading,
     NgTemplateOutlet,
     ManagementRole,
     A11yModule,
@@ -410,8 +410,8 @@ import { FINANCE_AREAS } from '../payroll/finance/finance-navigation';
         class="page-content"
         [attr.aria-busy]="navigationState.localDestination('management') ? 'true' : null"
       >
-        @if (navigationState.localDestination('management')) {
-          <cv-page-transition class="cv-page-transition-inline" />
+        @if (navigationState.localDestination('management'); as destination) {
+          <cv-page-loading [url]="destination" />
         }
         <div
           class="route-content"

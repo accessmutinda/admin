@@ -1,8 +1,8 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { NavigationEnd, NavigationStart, provideRouter, Router } from '@angular/router';
+import { of, Subject } from 'rxjs';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { AcademyDemoWorkflow } from '../learning/academy/academy-demo-workflow';
@@ -101,6 +101,26 @@ describe('Signed-in user profile menu', () => {
   it('keeps setup prompts out of staff views', () => {
     vi.spyOn(TestBed.inject(ManagementStore), 'company').mockReturnValue(incompleteCompany);
     expect(render().nativeElement.querySelector('cv-company-setup-banner')).toBeNull();
+  });
+
+  it('shows the destination skeleton inside the workspace while a tab is loading', () => {
+    const router = TestBed.inject(Router);
+    const events = new Subject<NavigationStart | NavigationEnd>();
+    vi.spyOn(router, 'events', 'get').mockReturnValue(events);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/manage/companies');
+    const fixture = render();
+    const root = fixture.nativeElement as HTMLElement;
+    const content = root.querySelector<HTMLElement>('.route-content')!;
+
+    events.next(new NavigationStart(1, '/manage/locations'));
+    fixture.detectChanges();
+    expect(root.querySelector('cv-page-loading cv-company-loading')).toBeTruthy();
+    expect(content.hidden).toBe(true);
+
+    events.next(new NavigationEnd(1, '/manage/locations', '/manage/locations'));
+    fixture.detectChanges();
+    expect(root.querySelector('cv-page-loading')).toBeNull();
+    expect(content.hidden).toBe(false);
   });
 
   it('uses the company being viewed instead of the current workspace', () => {

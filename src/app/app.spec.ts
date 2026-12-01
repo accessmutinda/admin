@@ -40,7 +40,7 @@ describe('Application loading screen', () => {
     const navigate = vi.spyOn(router, 'initialNavigation').mockImplementation(() => {});
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    const loader = fixture.nativeElement.querySelector('cv-page-transition');
+    const loader = fixture.nativeElement.querySelector('cv-brand-loader');
     const content = fixture.nativeElement.querySelector('.app-route-content');
     expect(loader.querySelector('img').getAttribute('src')).toBe('brand/logo-icon.png');
     expect(loader.querySelector('cv-skeleton, form')).toBeNull();
@@ -51,15 +51,15 @@ describe('Application loading screen', () => {
     await Promise.resolve();
     expect(navigate).toHaveBeenCalledOnce();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('cv-page-transition')).toBe(loader);
+    expect(fixture.nativeElement.querySelector('cv-brand-loader')).toBe(loader);
     expect(content.hidden).toBe(true);
     events.next(new NavigationEnd(1, '/auth/sign-in', '/auth/sign-in'));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('cv-page-transition')).toBeNull();
+    expect(fixture.nativeElement.querySelector('cv-brand-loader')).toBeNull();
     expect(content.hidden).toBe(false);
     expect(content.hasAttribute('inert')).toBe(false);
   });
-  it('shows the logo for portal and authentication transitions and restores content on cancellation', () => {
+  it('shows skeletons when switching portals and the logo when opening sign-in', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -80,11 +80,13 @@ describe('Application loading screen', () => {
     const events = new Subject<Event>();
     vi.spyOn(router, 'events', 'get').mockReturnValue(events);
     const fixture = TestBed.createComponent(App);
-    events.next(new NavigationEnd(1, '/auth/sign-in', '/auth/sign-in'));
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/manage/companies');
+    events.next(new NavigationEnd(1, '/manage/companies', '/manage/companies'));
     fixture.detectChanges();
     events.next(new NavigationStart(2, '/staff-portal/tasks'));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('cv-page-transition img')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('cv-page-transition cv-page-loading')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('cv-brand-loader')).toBeNull();
     expect(fixture.nativeElement.querySelector('.app-route-content').hidden).toBe(true);
     events.next(
       new NavigationCancel(
@@ -97,8 +99,9 @@ describe('Application loading screen', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('cv-page-transition')).toBeNull();
     expect(fixture.nativeElement.querySelector('.app-route-content').hidden).toBe(false);
-    events.next(new NavigationStart(3, '/auth/forgot-password'));
+    events.next(new NavigationStart(3, '/auth/sign-in?redirectTo=%2Fmanage%2Fcompanies'));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('cv-page-transition img')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('cv-brand-loader img')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('cv-page-transition')).toBeNull();
   });
 });

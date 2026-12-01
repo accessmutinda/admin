@@ -6,11 +6,6 @@
   background: radial-gradient(ellipse at center, #e6f7f5, #f8fafc 65%);
 }
 
-.cv-page-transition-inline .cv-page-loader {
-  min-height: clamp(14rem, 52svh, 32rem);
-  border-radius: 1rem;
-}
-
 .cv-page-loader-mark {
   position: relative;
   display: grid;

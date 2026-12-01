@@ -1,13 +1,64 @@
-import { Component } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
+import { PageLoading } from './page-loading';
+import { Logo } from '../ui/logo';
+import { Skeleton } from '../ui/skeleton';
+import { shellFor } from '../../core/navigation/page-navigation.service';
 
 @Component({
   selector: 'cv-page-transition',
+  imports: [PageLoading, Logo, Skeleton],
   template: `
-    <div class="cv-page-loader" role="status" aria-label="Loading CareVerity">
-      <div class="cv-page-loader-mark" aria-hidden="true">
-        <img src="brand/logo-icon.png" alt="" width="70" height="70" />
-      </div>
+    <div class="page-transition" [class.with-navigation]="shell()">
+      @if (shell()) {
+        <aside aria-hidden="true">
+          <cv-logo tone="light" />
+          @for (row of [0, 1, 2, 3, 4, 5, 6]; track row) {
+            <cv-skeleton sizeClass="mt-6 h-4 w-full" />
+          }
+        </aside>
+      }
+      <main>
+        <header><cv-logo /></header>
+        <cv-page-loading [url]="url()" />
+      </main>
     </div>
   `,
+  styles: `
+    .page-transition {
+      min-height: 100svh;
+      background: #eff7fb;
+    }
+    .with-navigation {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+    }
+    aside {
+      padding: 24px;
+      background: #0b3050;
+    }
+    main {
+      padding: 16px;
+      min-width: 0;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 1023px) {
+      .with-navigation {
+        display: block;
+      }
+      aside {
+        display: none;
+      }
+      main {
+        padding: 12px;
+      }
+    }
+  `,
 })
-export class PageTransition {}
+export class PageTransition {
+  readonly url = input.required<string>();
+  protected readonly shell = computed(() => shellFor(this.url()));
+}

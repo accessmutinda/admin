@@ -6,8 +6,10 @@
 >
   <router-outlet />
 </div>
-@if (loading()) {
-  <cv-page-transition />
+@if (showBrandLoader()) {
+  <cv-brand-loader />
+} @else if (destination(); as url) {
+  <cv-page-transition [url]="url" />
 }
 @if (!loading() && failed()) {
   <div role="alert" class="p-6">
