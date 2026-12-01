@@ -7,7 +7,7 @@ import { PortalWork } from './portal-work';
 import { StaffDashboardApi } from './staff-dashboard-api.service';
 
 describe('My visits and activity', () => {
-  it('checks into its own visit and shares a position only after a staff action', async () => {
+  it('captures a fresh GPS fix for each attendance action without sharing location in the background', async () => {
     const now = '2026-11-27T08:00:00Z';
     const work = {
       company_id: 'north',
@@ -32,7 +32,7 @@ describe('My visits and activity', () => {
           startsAt: now,
           endsAt: '2026-11-27T08:30:00Z',
           checkedInAt: null as string | null,
-          checkedOutAt: null,
+          checkedOutAt: null as string | null,
           canClock: true,
           tasks: ['Agree the support before starting.'],
         },
@@ -41,13 +41,14 @@ describe('My visits and activity', () => {
     const scope = signal('north:carer');
     const api = vi.fn(async (url: string, body?: unknown) => {
       if (url.endsWith('/attendance')) {
-        work.visits[0].checkedInAt = now;
+        if ((body as { kind: string }).kind === 'Check in') work.visits[0].checkedInAt = now;
+        else work.visits[0].checkedOutAt = '2026-11-27T08:30:00Z';
         return { company_id: 'north' };
       }
       return body ? { company_id: 'north' } : structuredClone(work);
     });
     const getPosition = vi.fn((success: PositionCallback) => {
-      success({ coords: { latitude: 51.5, longitude: 0 } } as GeolocationPosition);
+      success({ coords: { latitude: 51.5, longitude: 0, accuracy: 8 } } as GeolocationPosition);
     });
     vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: getPosition } });
     try {
@@ -84,14 +85,37 @@ describe('My visits and activity', () => {
       await update();
       expect(api).toHaveBeenCalledWith(
         '/companies/north/staff-portal/work/visits/visit/attendance',
-        { kind: 'Check in', note: 'Recorded by the assigned care worker.' },
+        {
+          kind: 'Check in',
+          note: 'Recorded by the assigned care worker.',
+          position: { latitude: 51.5, longitude: 0, accuracyMetres: 8 },
+        },
         'POST',
         { 'If-Match': '"v2"', 'Idempotency-Key': expect.any(String) },
       );
-      expect(button('Check out')).toBeDefined();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(button('Check out')?.disabled).toBe(false);
+      });
+      button('Check out')!.click();
+      await update();
+      expect(api).toHaveBeenCalledWith(
+        '/companies/north/staff-portal/work/visits/visit/attendance',
+        expect.objectContaining({
+          kind: 'Check out',
+          position: { latitude: 51.5, longitude: 0, accuracyMetres: 8 },
+        }),
+        'POST',
+        { 'If-Match': '"v2"', 'Idempotency-Key': expect.any(String) },
+      );
+      expect(getPosition).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(button('Share current position')?.disabled).toBe(false);
+      });
       button('Share current position')!.click();
       await update();
-      expect(getPosition).toHaveBeenCalledTimes(1);
+      expect(getPosition).toHaveBeenCalledTimes(3);
       expect(api).toHaveBeenCalledWith(
         '/companies/north/staff-portal/work/report',
         { version: 3, position: { latitude: 51.5, longitude: 0 } },

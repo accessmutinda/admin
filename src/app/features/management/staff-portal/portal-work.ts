@@ -34,6 +34,7 @@ type Work = {
   status: string;
   travelMode: string;
 };
+type VisitPosition = { latitude: number; longitude: number; accuracyMetres?: number };
 
 @Component({
   selector: 'cv-portal-work',
@@ -48,7 +49,7 @@ export class PortalWork {
   private readonly account = inject(StaffDashboardApi);
   private readonly clock = locationClock();
   private readonly raw = signal<{ scope: string; data: Work } | null>(null);
-  private readonly retries = new Map<string, string>();
+  private readonly retries = new Map<string, { key: string; position: VisitPosition | null }>();
   private generation = 0;
   protected readonly data = computed(() =>
     this.raw()?.scope === this.account.scope() ? this.raw()!.data : null,
@@ -140,16 +141,27 @@ export class PortalWork {
 
   protected async attendance(visit: Visit): Promise<void> {
     if (!visit.canClock || this.busy() || this.loading()) return;
+    const scope = this.account.scope();
+    const generation = this.generation;
     const kind = visit.checkedInAt ? 'Check out' : 'Check in';
     const intent = visit.id + ':' + kind;
-    const key = this.retries.get(intent) ?? crypto.randomUUID();
-    this.retries.set(intent, key);
+    let attempt = this.retries.get(intent);
+    if (!attempt) {
+      this.busy.set(true);
+      this.error.set('');
+      this.notice.set('');
+      const position = await this.position().catch(() => null);
+      if (!this.current(scope, generation)) return;
+      this.busy.set(false);
+      attempt = { key: crypto.randomUUID(), position };
+      this.retries.set(intent, attempt);
+    }
     await this.write(
       `/visits/${visit.id}/attendance`,
-      { kind, note: 'Recorded by the assigned care worker.' },
+      { kind, note: 'Recorded by the assigned care worker.', position: attempt.position },
       'POST',
-      { 'If-Match': visit.etag, 'Idempotency-Key': key },
-      kind + ' recorded.',
+      { 'If-Match': visit.etag, 'Idempotency-Key': attempt.key },
+      kind + (attempt.position ? ' recorded with location.' : ' recorded. Location unavailable.'),
     );
   }
 
@@ -164,7 +176,8 @@ export class PortalWork {
       this.error.set('');
       this.notice.set('');
       try {
-        position = await this.position();
+        const { latitude, longitude } = await this.position();
+        position = { latitude, longitude };
       } catch (error) {
         if (this.current(scope, generation))
           this.error.set(error instanceof Error ? error.message : 'Location is unavailable.');
@@ -198,7 +211,7 @@ export class PortalWork {
     return this.format().format(new Date(value));
   }
 
-  private position(): Promise<{ latitude: number; longitude: number }> {
+  private position(): Promise<VisitPosition> {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
         reject(Error('This device cannot share a location.'));
@@ -209,6 +222,9 @@ export class PortalWork {
           resolve({
             latitude: Number(coords.latitude.toFixed(6)),
             longitude: Number(coords.longitude.toFixed(6)),
+            ...(Number.isFinite(coords.accuracy) && coords.accuracy >= 0
+              ? { accuracyMetres: Math.min(10000, Math.round(coords.accuracy)) }
+              : {}),
           }),
         () => reject(Error('Location unavailable. Check your device permissions.')),
         { maximumAge: 0, timeout: 15000, enableHighAccuracy: true },
