@@ -58,7 +58,7 @@
             api && !api.loadedAt() ? '—' : metric.value.toString().padStart(2, '0')
           }}</strong
           ><small>{{
-            metric.view === 'Missed visits' && metric.value
+            metric.view === 'Manager action' && metric.value
               ? 'Immediate attention required'
               : metric.view === 'All visits'
                 ? 'Published visits · today'
@@ -110,30 +110,30 @@
           @for (r of visibleAttention(); track r.v.id) {
             <article
               class="tv-priority-card"
-              [attr.data-tone]="r.live.tone === 'red' ? 'red' : 'amber'"
+              [attr.data-tone]="monitoringStates[r.live.state].tone === 'red' ? 'red' : 'amber'"
             >
               <div class="tv-card-top">
                 <span class="tv-status-label"
                   ><span class="material-symbols-outlined" aria-hidden="true">{{
-                    r.live.tone === 'red' ? 'warning' : 'schedule'
+                    monitoringStates[r.live.state].tone === 'red' ? 'warning' : 'schedule'
                   }}</span
                   >{{ displayStatus(r) }}</span
-                ><strong
-                  >{{ r.live.overrun || r.live.delay
-                  }}<small>MIN {{ r.live.overrun ? 'OVER' : 'LATE' }}</small></strong
                 >
               </div>
               <h3>{{ r.v.clientName }}</h3>
               <p class="tv-visit-time">
                 {{ r.v.start }}–{{ r.v.end }} <span>· {{ r.v.callName }}</span>
               </p>
-              <p class="tv-carers">{{ names(r.v) }}</p>
+              <p class="tv-carers">{{ names(r) }}</p>
+              @if (attentionMessage(r); as concern) {
+                <p class="tv-concern">{{ concern }}</p>
+              }
               <div class="tv-card-tags">
                 @if (isHigh(r.v)) {
                   <span>High risk</span>
                 }
                 @if (r.v.carers === 2) {
-                  <span>Double-up · {{ r.live.arrived }}/2 arrived</span>
+                  <span>Double-up · {{ arrivals(r) }}/2 arrived</span>
                 }
                 @for (flag of flags(r.v); track flag) {
                   <span>{{ flag }}</span>
@@ -169,10 +169,15 @@
         </div>
         <div class="tv-visit-cards">
           @for (r of visible(); track r.v.id) {
-            <article class="tv-visit-card" [attr.data-tone]="r.live.tone">
+            <article class="tv-visit-card" [attr.data-tone]="monitoringStates[r.live.state].tone">
               <div class="tv-visit-card-top">
-                <strong>{{ r.v.start }}–{{ r.v.end }}</strong
-                ><span
+                <strong>
+                  {{ r.v.start }}–{{ r.v.end }}
+                  @if (r.live.plannedMinutes !== null) {
+                    <small>· {{ r.live.plannedMinutes }} min planned</small>
+                  }
+                </strong>
+                <span
                   class="tv-call-badge"
                   [style.background]="service.data().styles[r.v.callName]?.background"
                   [style.color]="service.data().styles[r.v.callName]?.color"
@@ -180,29 +185,53 @@
                 >
               </div>
               <h3>{{ r.v.clientName }}</h3>
-              <p class="tv-carers">{{ names(r.v) }}</p>
               <div class="tv-visit-status">
-                <span><i></i>{{ displayStatus(r) }}</span
-                ><strong>{{
-                  r.live.status === 'Completed'
-                    ? 'Closed'
-                    : r.live.duration !== null
-                      ? r.live.duration + 'm in care'
-                      : r.live.delay > 0
-                        ? '+' + r.live.delay + 'm'
-                        : 'Due ' + r.v.start
-                }}</strong>
+                <span><i></i>{{ displayStatus(r) }}</span>
+                @if (r.v.carers > 1) {
+                  <strong>{{ arrivals(r) }}/{{ r.v.carers }} arrived</strong>
+                }
               </div>
+              <ul class="tv-workers" aria-label="Care worker attendance">
+                @for (worker of r.live.workers; track $index) {
+                  <li>
+                    <div class="tv-worker-heading">
+                      <strong>{{ worker.name || 'Unallocated' }}</strong>
+                      <span [attr.data-tone]="monitoringStates[worker.arrival || worker.state].tone">
+                        {{ monitoringStates[worker.arrival || worker.state].label }}
+                        @if (worker.arrivalOffsetMinutes; as offset) {
+                          · {{ offset < 0 ? -offset + 'm early' : offset + 'm late' }}
+                        }
+                      </span>
+                    </div>
+                    <div class="tv-worker-times">
+                      <span>In <strong>{{ attendanceTime(worker.checkInAt) }}</strong></span>
+                      <span>Out <strong>{{ attendanceTime(worker.checkOutAt) }}</strong></span>
+                      @if (worker.actualMinutes !== null) { <span>{{ worker.actualMinutes }} min in care</span> }
+                      @if (worker.state === 'missing-check-out') { <span class="tv-gps-warning">Missing check-out</span> }
+                    </div>
+                    @if (worker.checkInAt || worker.checkOutAt) {
+                      <div class="tv-worker-gps">
+                        @if (worker.checkInAt) {
+                          <span [class.tv-gps-warning]="worker.checkInLocation?.state !== 'verified'">
+                            In: {{ gps(worker.checkInLocation) }}
+                          </span>
+                        }
+                        @if (worker.checkOutAt) {
+                          <span [class.tv-gps-warning]="worker.checkOutLocation?.state !== 'verified'">
+                            Out: {{ gps(worker.checkOutLocation) }}
+                          </span>
+                        }
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
               <div class="tv-card-tags">
                 @if (isHigh(r.v)) {
                   <span class="tv-risk-tag">High risk</span>
                 }
-                @if (r.v.carers === 2) {
-                  <span>Double-up · {{ r.live.arrived }}/2 arrived</span>
-                }
-                @for (flag of flags(r.v); track flag) {
-                  <span>{{ flag }}</span>
-                }
+                @if (r.v.carers === 2) { <span>Double-up</span> }
+                @if (attentionMessage(r); as concern) { <span class="tv-concern">{{ concern }}</span> }
               </div>
             </article>
           } @empty {
@@ -317,8 +346,8 @@
           (ngModelChange)="status.set($event); page.set(0)"
         >
           <mat-option value="">All statuses</mat-option>
-          @for (s of statuses; track s) {
-            <mat-option [value]="s">{{ s }}</mat-option>
+          @for (s of statuses; track s[0]) {
+            <mat-option [value]="s[0]">{{ s[1].label }}</mat-option>
           }
         </mat-select></label
       >

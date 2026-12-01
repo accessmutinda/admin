@@ -17,8 +17,21 @@ import { Router } from '@angular/router';
 import { A11yModule } from '@angular/cdk/a11y';
 import { EcmApi } from './ecm-api.service';
 import { EcmService } from './ecm.service';
-import { liveVisit, onBoardDate } from './ecm.models';
-import { RISK_FLAGS, RiskFlag, RotaVisit, londonDate } from '../rota/rota.models';
+import { onBoardDate } from './ecm.models';
+import {
+  AttendanceLocation,
+  MonitoredVisit,
+  VisitMonitoring,
+  locationStates,
+  monitoringHasOpenAttendance,
+  monitoringInProgress,
+  monitoringNeedsAttention,
+  monitoringStates,
+  visitMonitoring,
+} from './ecm-attendance-monitoring';
+
+type WallboardRow = { v: MonitoredVisit; live: VisitMonitoring };
+import { RISK_FLAGS, RiskFlag, RotaVisit, addDays, londonDate, londonInstant } from '../rota/rota.models';
 import { ManagementStore } from '../shared/management.store';
 import { AccessRequired } from '../shared/access-required';
 import { Logo } from '../../../shared/ui/logo';
@@ -51,32 +64,26 @@ export class EcmWallboard {
   protected readonly riskFlags = RISK_FLAGS;
   protected readonly views = [
     'All visits',
+    'Early arrivals',
     'Late visits',
-    'Missed visits',
+    'Confirmed missed',
     'Not checked in',
     'Still on duty',
+    'In progress',
     'Completed',
     'Manager action',
   ];
-  protected readonly statuses = [
-    'Scheduled',
-    'Early',
-    'In progress',
-    'Running late',
-    'Missed visit risk',
-    'Missed visit',
-    'Completed',
-    'Timing unavailable',
-  ];
-  protected readonly all = computed(() =>
+  protected readonly monitoringStates = monitoringStates;
+  protected readonly statuses = Object.entries(monitoringStates);
+  protected readonly all = computed<WallboardRow[]>(() =>
     this.service.rota.can('view')
-      ? this.service.rota
-          .data()
-          .visits.filter(
-            (v) => v.state === 'Published' && onBoardDate(v, londonDate(new Date(this.now()))),
-          )
-          .map((v) => ({ v, live: liveVisit(v, this.now(), this.service.data()) }))
-          .sort((a, b) => a.live.rank - b.live.rank || a.v.start.localeCompare(b.v.start))
+      ? this.service.rota.data().visits
+          .filter((v) => v.state === 'Published' && onBoardDate(v, londonDate(new Date(this.now()))))
+          .map((v) => ({
+            v,
+            live: visitMonitoring(v, this.now(), this.service.data(), (id) => this.personName(id)),
+          }))
+          .sort((a, b) => this.rank(a) - this.rank(b) || a.v.start.localeCompare(b.v.start))
       : [],
   );
   protected readonly calls = computed(() =>
@@ -86,7 +93,7 @@ export class EcmWallboard {
     this.all().filter(
       ({ v, live }) =>
         (!this.call() || v.callName === this.call()) &&
-        (!this.status() || live.status === this.status()) &&
+        (!this.status() || live.state === this.status()) &&
         (!this.risk() || this.flags(v).includes(this.risk() as RiskFlag)) &&
         (!this.double() || v.carers === 2) &&
         (!this.highOnly() || this.isHigh(v)),
@@ -109,46 +116,45 @@ export class EcmWallboard {
         view: 'All visits',
       },
       {
-        label: 'Running late',
-        value: rows.filter((r) => r.live.status === 'Running late').length,
+        label: 'Early arrivals',
+        value: rows.filter((r) => this.matches(r, 'Early arrivals')).length,
+        tone: 'pink',
+        icon: 'timer',
+        view: 'Early arrivals',
+      },
+      {
+        label: 'Slightly late',
+        value: rows.filter((r) => this.matches(r, 'Late visits')).length,
         tone: 'amber',
         icon: 'schedule',
         view: 'Late visits',
       },
       {
-        label: 'Missed / at risk',
-        value: rows.filter((r) => ['Missed visit', 'Missed visit risk'].includes(r.live.status))
-          .length,
+        label: 'Needs attention',
+        value: rows.filter((r) => this.matches(r, 'Manager action')).length,
         tone: 'red',
         icon: 'warning',
-        view: 'Missed visits',
+        view: 'Manager action',
       },
       {
-        label: 'Not checked in',
-        value: rows.filter((r) => this.matches(r, 'Not checked in')).length,
-        tone: 'slate',
-        icon: 'person_off',
-        view: 'Not checked in',
-      },
-      {
-        label: 'Still on duty',
-        value: rows.filter((r) => this.matches(r, 'Still on duty')).length,
-        tone: 'teal',
+        label: 'In progress',
+        value: rows.filter((r) => this.matches(r, 'In progress')).length,
+        tone: 'green',
         icon: 'monitor_heart',
-        view: 'Still on duty',
+        view: 'In progress',
       },
       {
         label: 'Completed',
-        value: rows.filter((r) => r.live.status === 'Completed').length,
-        tone: 'green',
+        value: rows.filter((r) => this.matches(r, 'Completed')).length,
+        tone: 'teal',
         icon: 'task_alt',
         view: 'Completed',
       },
     ];
   });
   protected readonly compact = toSignal(inject(BreakpointObserver).observe('(max-height: 850px)'));
-  protected readonly pageSize = computed(() => (this.compact()?.matches ? 4 : 6));
-  protected readonly attentionSize = computed(() => (this.compact()?.matches ? 2 : 3));
+  protected readonly pageSize = computed(() => (this.compact()?.matches ? 2 : 4));
+  protected readonly attentionSize = computed(() => (this.compact()?.matches ? 1 : 2));
   protected readonly pages = computed(() =>
     Math.max(
       1,
@@ -157,12 +163,11 @@ export class EcmWallboard {
     ),
   );
   protected readonly currentPage = computed(() => this.page() % this.pages());
-  protected readonly visible = computed(() =>
-    this.rows().slice(
-      this.currentPage() * this.pageSize(),
-      (this.currentPage() + 1) * this.pageSize(),
-    ),
-  );
+  protected readonly visible = computed(() => {
+    const rows = this.rows();
+    const page = this.currentPage() % Math.max(1, Math.ceil(rows.length / this.pageSize()));
+    return rows.slice(page * this.pageSize(), (page + 1) * this.pageSize());
+  });
   protected readonly visibleAttention = computed(() => {
     const rows = this.attention();
     const start =
@@ -207,27 +212,31 @@ export class EcmWallboard {
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     });
   }
-  protected matches(
-    r: { v: RotaVisit; live: ReturnType<typeof liveVisit> },
-    view: string,
-  ): boolean {
+  private rank(row: WallboardRow): number {
+    return monitoringNeedsAttention(row.live) || this.overdue(row)
+      ? Math.min(2, monitoringStates[row.live.state].rank)
+      : monitoringStates[row.live.state].rank;
+  }
+
+  protected matches(row: WallboardRow, view: string): boolean {
+    const { live } = row;
     switch (view) {
+      case 'Early arrivals':
+        return live.workers.some((worker) => worker.arrival === 'early');
       case 'Late visits':
-        return r.live.status === 'Running late';
-      case 'Missed visits':
-        return ['Missed visit', 'Missed visit risk'].includes(r.live.status);
+        return live.state === 'slightly-late' || live.workers.some((worker) => worker.arrival === 'slightly-late');
+      case 'Confirmed missed':
+        return live.state === 'confirmed-missed';
       case 'Not checked in':
-        return r.live.arrived < r.v.carers && r.live.status !== 'Completed';
+        return live.workers.some((worker) => !!worker.personId && !worker.checkInAt);
       case 'Still on duty':
-        return r.v.attendance.some((a) => r.v.staffIds.includes(a.personId) && a.start && !a.end);
+        return monitoringHasOpenAttendance(live);
+      case 'In progress':
+        return monitoringInProgress(live);
       case 'Completed':
-        return r.live.status === 'Completed';
+        return live.state === 'completed';
       case 'Manager action':
-        return (
-          ['red', 'amber'].includes(r.live.tone) ||
-          r.live.overrun > 0 ||
-          (r.live.arrived > 0 && r.live.arrived < r.v.carers)
-        );
+        return monitoringNeedsAttention(live) || this.overdue(row);
       default:
         return true;
     }
@@ -242,19 +251,40 @@ export class EcmWallboard {
   protected isHigh(v: RotaVisit): boolean {
     return v.priority === 'High' || this.flags(v).includes('Critical / welfare-sensitive');
   }
-  protected names(v: RotaVisit): string {
-    const names = v.staffIds.map(
-      (id) =>
-        this.store.data().people.find((p) => p.id === id)?.name ??
-        (this.api ? 'Staff details unavailable' : 'Former staff member'),
-    );
-    while (names.length < v.carers) names.push('Unallocated');
-    return names.join(' + ');
+  private personName(id: string): string {
+    return this.store.data().people.find((p) => p.id === id)?.name ?? 'Staff details unavailable';
   }
-  protected displayStatus(r: { v: RotaVisit; live: ReturnType<typeof liveVisit> }): string {
-    if (r.live.overrun > 0) return 'Overstayed';
-    if (r.live.arrived > 0 && r.live.arrived < r.v.carers) return 'Awaiting second carer';
-    return r.live.status;
+
+  protected names({ live }: WallboardRow): string {
+    return live.workers.map((worker) => worker.name ?? 'Unallocated').join(' + ');
+  }
+
+  protected displayStatus({ live }: WallboardRow): string {
+    return monitoringStates[live.state].label;
+  }
+
+  protected arrivals({ live }: WallboardRow): number {
+    return live.workers.filter((worker) => worker.checkInAt).length;
+  }
+
+  protected attentionMessage(row: WallboardRow): string | undefined {
+    return row.live.concerns[0] ?? (this.overdue(row) ? 'Check-out overdue' : undefined);
+  }
+
+  private overdue({ v, live }: WallboardRow): boolean {
+    const finish = v.endsAt || londonInstant(v.end <= v.start ? addDays(v.date, 1) : v.date, v.end);
+    return !!finish && Date.parse(finish) < this.now() && monitoringHasOpenAttendance(live);
+  }
+
+  protected gps(location: AttendanceLocation | null): string {
+    if (!location) return 'GPS missing';
+    const distance = location.distanceMetres;
+    return locationStates[location.state] + (distance === null ? '' : ' · ' + distance + ' m');
+  }
+
+  protected attendanceTime(value: string | null): string {
+    const instant = value ? Date.parse(value) : NaN;
+    return Number.isFinite(instant) ? this.time(instant) : '—';
   }
   protected time(value: number, seconds = false): string {
     return new Intl.DateTimeFormat('en-GB', {

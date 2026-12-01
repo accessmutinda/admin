@@ -7,7 +7,14 @@ import { signal } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
 import { WorkspaceService } from '../../../core/auth/workspace.service';
 import { DEMO_USER } from '../../../demo/business-fixtures';
+import { rosterVisit } from '../rota/roster.spec-fixtures';
 import { Ecm } from './ecm';
+import {
+  MonitoredVisit,
+  monitoringInProgress,
+  monitoringNeedsAttention,
+  visitMonitoring,
+} from './ecm-attendance-monitoring';
 
 describe('ECM date rollover', () => {
   beforeEach(() => {
@@ -71,5 +78,123 @@ describe('ECM date rollover', () => {
     vi.advanceTimersByTime(1000);
     expect(board.date()).toBe('2026-10-06');
     fixture.destroy();
+  });
+
+  it('shows completed calls by default and keeps double-up GPS and absent attendance separate', () => {
+    const draft: MonitoredVisit = {
+      ...rosterVisit(),
+      date: '2026-10-07',
+      state: 'Published',
+      clientName: 'Double-up service user',
+      staffIds: ['carer-a', 'carer-b'],
+      carers: 2,
+      attendance: [{ personId: 'carer-a', start: '2026-10-07T07:01:00Z', end: '' }],
+    };
+    const fallback = visitMonitoring(
+      draft,
+      Date.parse('2026-10-07T07:18:00Z'),
+      { lateMinutes: 5, riskMinutes: 15, missedMinutes: 30 },
+      (id) => (id === 'carer-a' ? 'First worker' : 'Second worker'),
+    );
+    draft.monitoring = {
+      ...fallback,
+      workers: [
+        {
+          ...fallback.workers[0],
+          checkInLocation: {
+            latitude: 51.5,
+            longitude: -0.1,
+            accuracyMetres: 8,
+            distanceMetres: 212,
+            permittedMetres: 100,
+            state: 'outside-permitted-distance',
+          },
+        },
+        fallback.workers[1],
+      ],
+    };
+    const completed: MonitoredVisit = {
+      ...draft,
+      id: 'completed',
+      clientName: 'Completed service user',
+      carers: 1,
+      staffIds: ['carer-a'],
+      monitoring: {
+        state: 'completed',
+        plannedMinutes: 30,
+        concerns: [],
+        workers: [
+          {
+            ...fallback.workers[0],
+            state: 'completed',
+            checkOutAt: '2026-10-07T07:31:00Z',
+            actualMinutes: 30,
+          },
+        ],
+      },
+    };
+    const rota = TestBed.inject(RotaService);
+    vi.spyOn(rota, 'data').mockReturnValue({ ...rota.data(), visits: [draft, completed] });
+    vi.mocked(rota.can).mockReturnValue(true);
+    const fixture = TestBed.createComponent(Ecm);
+    fixture.detectChanges();
+    const register = fixture.nativeElement.querySelector(
+      'table[aria-label="Live visit register"]',
+    ) as HTMLElement;
+    expect(register.querySelectorAll('tbody')).toHaveLength(2);
+    expect(register.textContent).toContain('Completed service user');
+    expect(register.textContent).toContain('First worker');
+    expect(register.textContent).toContain('Second worker');
+    expect(register.textContent).toContain('Waiting for another required carer');
+    const map = register.querySelector<HTMLButtonElement>('.ecm-location-link');
+    expect(map?.textContent).toContain('Outside permitted distance');
+    map?.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]').textContent).toContain('212 m');
+    fixture.destroy();
+  });
+});
+
+describe('ECM attendance presentation', () => {
+  const rules = { earlyMinutes: 5, lateMinutes: 5, riskMinutes: 15, missedMinutes: 30 };
+  const visit: MonitoredVisit = {
+    ...rosterVisit(),
+    date: '2026-10-07',
+    state: 'Published',
+    start: '08:00',
+    end: '08:30',
+    staffIds: ['carer-a', 'carer-b'],
+    carers: 2,
+  };
+  const name = (id: string) => id;
+
+  it('keeps an investigated missed visit separate from a missing check-in', () => {
+    const missing = visitMonitoring(visit, Date.parse('2026-10-07T07:35:00Z'), rules, name);
+    expect(missing.state).toBe('missing-check-in');
+    const confirmation = { ...missing, state: 'confirmed-missed' } as const;
+    expect(visitMonitoring({ ...visit, monitoring: confirmation }, 0, rules, name)).toBe(
+      confirmation,
+    );
+  });
+
+  it('retains an independently actionable missing check-out', () => {
+    const monitoring = visitMonitoring(
+      {
+        ...visit,
+        attendance: [
+          { personId: 'carer-a', start: '2026-10-07T06:49:00Z', end: '' },
+          { personId: 'carer-b', start: '2026-10-07T07:06:00Z', end: '2026-10-07T07:29:00Z' },
+        ],
+      },
+      Date.parse('2026-10-07T08:05:00Z'),
+      rules,
+      name,
+    );
+    expect(monitoring.state).toBe('missing-check-out');
+    expect(monitoring.workers[0].arrival).toBe('early');
+    expect(monitoring.workers[1].arrival).toBe('slightly-late');
+    expect(monitoring.workers[1].actualMinutes).toBe(23);
+    expect(monitoringNeedsAttention(monitoring)).toBe(true);
+    expect(monitoringInProgress(monitoring)).toBe(false);
   });
 });

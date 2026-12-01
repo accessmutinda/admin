@@ -166,8 +166,12 @@ i,
   border-color: #20b3a2;
 }
 .tv .tv-metric[data-tone='green'] {
-  background: linear-gradient(120deg, #146253, #21866c);
-  border-color: #42a48b;
+  background: linear-gradient(120deg, #19583b, #24754a);
+  border-color: #61aa80;
+}
+.tv .tv-metric[data-tone='pink'] {
+  background: linear-gradient(120deg, #753552, #a64f75);
+  border-color: #d787a8;
 }
 .tv-metric[data-tone='red'] > small,
 .tv-metric[data-tone='amber'] > small {
@@ -259,7 +263,7 @@ i,
 }
 .tv-priority-cards {
   display: grid;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 8px;
   flex: 1;
   min-height: 0;
@@ -362,7 +366,7 @@ i,
 .tv-visit-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 8px;
   flex: 1;
   min-height: 0;

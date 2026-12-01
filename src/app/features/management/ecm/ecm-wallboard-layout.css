@@ -21,7 +21,12 @@
 }
 .tv-visit-card[data-tone='green'] {
   border-left-color: #64c893;
-  opacity: 0.85;
+}
+.tv-visit-card[data-tone='pink'] {
+  border-left-color: #f38bb9;
+}
+.tv-visit-card[data-tone='blue'] {
+  border-left-color: #78bfff;
 }
 .tv-visit-card-top {
   display: flex;
@@ -33,6 +38,10 @@
   font-size: 15px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+.tv-visit-card-top > strong small {
+  color: #bad2e1;
+  font-size: 0.8em;
 }
 .tv-call-badge {
   font-size: 9px;
@@ -62,6 +71,15 @@
   width: 5px;
   height: 5px;
 }
+[data-tone='pink'] .tv-visit-status i {
+  background: #f38bb9;
+}
+[data-tone='green'] .tv-visit-status i {
+  background: #72d99e;
+}
+[data-tone='blue'] .tv-visit-status i {
+  background: #78bfff;
+}
 [data-tone='red'] .tv-visit-status i {
   background: #ff728b;
 }
@@ -79,6 +97,56 @@
   background: #f75b751a;
   color: #ffb5c3;
   border-color: #fa728b40;
+}
+.tv-workers {
+  display: grid;
+  gap: 7px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-workers li {
+  padding: 5px 7px;
+  border: 1px solid #ffffff1a;
+  border-radius: 6px;
+  background: #10233440;
+  overflow-wrap: anywhere;
+}
+.tv-worker-heading,
+.tv-worker-times,
+.tv-worker-gps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 9px;
+  color: #c4d9e6;
+  font-size: clamp(12px, 0.9vw, 18px);
+  line-height: 1.35;
+}
+.tv-worker-heading {
+  justify-content: space-between;
+}
+.tv-worker-heading strong,
+.tv-worker-times strong {
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.tv-worker-heading [data-tone='pink'] { color: #ffb4d4; }
+.tv-worker-heading [data-tone='green'] { color: #9ae9b4; }
+.tv-worker-heading [data-tone='amber'] { color: #ffcf7e; }
+.tv-worker-heading [data-tone='red'] { color: #ffacba; }
+.tv-worker-heading [data-tone='blue'] { color: #a9d6ff; }
+.tv-worker-heading [data-tone='teal'] { color: #8de3d4; }
+.tv-worker-gps {
+  font-size: 0.85em;
+}
+.tv-gps-warning,
+.tv-concern {
+  color: #ffcf9d;
+}
+.tv-priority-card .tv-concern {
+  margin-top: 6px;
+  font-size: 13px;
 }
 .tv-empty {
   grid-column: 1/-1;
@@ -281,10 +349,10 @@
     font-size: 18px;
   }
   .tv-priority-cards {
-    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
   }
   .tv-visit-cards {
-    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
   }
   .tv-brand cv-logo {
     max-width: 140px;

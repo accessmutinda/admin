@@ -6,6 +6,7 @@ import { EcmService } from './ecm.service';
 import { emptyEcm } from './ecm.models';
 import { RotaVisit, londonInstant } from '../rota/rota.models';
 import { ManagementStore } from '../shared/management.store';
+import type { MonitoredVisit, WorkerMonitoring } from './ecm-attendance-monitoring';
 
 const visit = (id: string, changes: Partial<RotaVisit> = {}): RotaVisit => ({
   id,
@@ -126,10 +127,12 @@ describe('ECM TV wallboard', () => {
     });
     const { fixture, board } = setup();
     expect(board.attention().length).toBe(2);
-    expect(board.displayStatus(board.all().find((r: any) => r.v.id === 'double'))).toBe(
-      'Awaiting second carer',
+    expect(board.attentionMessage(board.all().find((r: any) => r.v.id === 'double'))).toBe(
+      'Waiting for another required carer to check in.',
     );
-    expect(board.displayStatus(board.all().find((r: any) => r.v.id === 'over'))).toBe('Overstayed');
+    expect(board.attentionMessage(board.all().find((r: any) => r.v.id === 'over'))).toBe(
+      'Check-out overdue',
+    );
     board.selectView('Still on duty');
     expect(board.rows().length).toBe(2);
     expect(fixture.nativeElement.textContent).not.toContain('Private address');
@@ -150,6 +153,72 @@ describe('ECM TV wallboard', () => {
     expect(board.all().map((r: any) => r.v.id)).toEqual(['day', 'overnight']);
     vi.advanceTimersByTime(1000);
     expect(board.all().map((r: any) => r.v.id)).toEqual(['overnight', 'tomorrow']);
+    fixture.destroy();
+  });
+  it('shows both workers, actual times, and GPS verification without displaying exact coordinates', () => {
+    const first: WorkerMonitoring = {
+      personId: 'carer',
+      name: 'First worker',
+      checkInAt: '2026-10-07T06:52:00Z',
+      checkOutAt: '2026-10-07T07:18:00Z',
+      arrivalOffsetMinutes: -8,
+      actualMinutes: 26,
+      arrival: 'early',
+      state: 'completed',
+      checkInLocation: {
+        latitude: 51.51111,
+        longitude: -0.11111,
+        accuracyMetres: 6,
+        state: 'verified',
+        distanceMetres: 12,
+        permittedMetres: 100,
+      },
+      checkOutLocation: {
+        latitude: null,
+        longitude: null,
+        accuracyMetres: null,
+        state: 'missing',
+        distanceMetres: null,
+        permittedMetres: null,
+      },
+    };
+    const monitored: MonitoredVisit = {
+      ...visit('pair', { carers: 2, staffIds: ['carer', 'second'] }),
+      monitoring: {
+        state: 'critically-late',
+        plannedMinutes: 45,
+        concerns: ['Waiting for another required carer to check in.'],
+        workers: [
+          first,
+          {
+            ...first,
+            personId: 'second',
+            name: 'Second worker',
+            checkInAt: null,
+            checkOutAt: null,
+            arrivalOffsetMinutes: null,
+            actualMinutes: null,
+            arrival: null,
+            state: 'critically-late',
+            checkInLocation: null,
+            checkOutLocation: null,
+          },
+        ],
+      },
+    };
+    data.set({ visits: [monitored], clients: [] });
+    const { fixture, board } = setup();
+    const card = fixture.nativeElement.querySelector('.tv-visit-card') as HTMLElement;
+    expect(card.dataset['tone']).toBe('red');
+    expect(card.textContent).toContain('1/2 arrived');
+    expect(card.textContent).toContain('07:52');
+    expect(card.textContent).toContain('08:18');
+    expect(card.textContent).toContain('Within permitted distance · 12 m');
+    expect(card.textContent).toContain('GPS missing');
+    expect(card.textContent).toContain('Second worker');
+    expect(card.textContent).not.toContain('51.51111');
+    board.selectView('Confirmed missed');
+    expect(board.rows()).toEqual([]);
     fixture.destroy();
   });
   it('does not expose visits when rota access is denied', () => {

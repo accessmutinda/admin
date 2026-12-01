@@ -2,9 +2,10 @@ import { ApprovedCareInstructions } from '../care/approved-care-instructions';
 import { ModuleDesign } from '../shared/module-design';
 import { EcmNavigation } from './ecm-navigation';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatSelectModule } from '@angular/material/select';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { A11yModule } from '@angular/cdk/a11y';
 import { CvSelect } from '../../../shared/ui/select';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -14,18 +15,25 @@ import { VisitEvidence } from './visit-evidence';
 import { RISK_FLAGS, RiskFlag } from '../rota/rota.models';
 import { COURSES } from '../shared/management.store';
 import { ManagementStore } from '../shared/management.store';
+import { EcmAttendanceMap } from './ecm-attendance-map';
 import { AccessRequired } from '../shared/access-required';
 import { RotaVisit, londonDate, londonInstant, visitAttendance } from '../rota/rota.models';
 import { EcmApi } from './ecm-api.service';
 import { EcmService } from './ecm.service';
+import { ECM_ACTIONS, EcmAction, EcmEvidence, emptyEcm, onBoardDate } from './ecm.models';
 import {
-  ECM_ACTIONS,
-  EcmAction,
-  EcmEvidence,
-  emptyEcm,
-  liveVisit,
-  onBoardDate,
-} from './ecm.models';
+  AttendanceLocation,
+  MonitoredVisit,
+  MonitoringState,
+  hasAttendanceCoordinates,
+  locationStates,
+  monitoringInProgress,
+  monitoringNeedsAttention,
+  monitoringStates,
+  visitMonitoring,
+} from './ecm-attendance-monitoring';
+
+type AttendanceEvent = 'Check-in' | 'Check-out';
 
 @Component({
   selector: 'cv-ecm',
@@ -40,6 +48,8 @@ import {
     CvSelect,
     AccessRequired,
     VisitEvidence,
+    EcmAttendanceMap,
+    NgTemplateOutlet,
   ],
   host: { class: 'module-page operations-page ecm-page' },
   templateUrl: './ecm.html',
@@ -60,7 +70,6 @@ export class Ecm {
   protected readonly api = this.service.connected ? (this.service as unknown as EcmApi) : null;
   protected readonly store = inject(ManagementStore);
   private readonly toast = inject(ToastService);
-  protected readonly wallboard = inject(ActivatedRoute).snapshot.data['wallboard'] === true;
   protected readonly now = signal(Date.now());
   protected readonly refreshed = signal(Date.now());
   protected readonly date = signal(londonDate());
@@ -69,7 +78,7 @@ export class Ecm {
   protected readonly staff = signal('');
   protected readonly call = signal('');
   protected readonly status = signal('');
-  protected readonly quick = signal('Live visits');
+  protected readonly quick = signal('All visits');
   protected readonly high = signal(false);
   protected readonly advanced = signal(false);
   protected readonly double = signal(false);
@@ -78,23 +87,22 @@ export class Ecm {
   protected readonly error = signal('');
   protected readonly photo = signal('');
   protected readonly actions = ECM_ACTIONS;
-  protected readonly views = [
-    'Live visits',
-    'Needs attention',
-    'Care in progress',
-    'Completed',
-    'All visits',
-  ];
-  protected readonly statuses = [
-    'Scheduled',
-    'Early',
-    'In progress',
-    'Running late',
-    'Missed visit risk',
-    'Missed visit',
-    'Completed',
-    'Timing unavailable',
-  ];
+  protected readonly monitoringStates = monitoringStates;
+  protected readonly locationStates = locationStates;
+  protected readonly hasAttendanceCoordinates = hasAttendanceCoordinates;
+  private readonly selectedLocation = signal<{ kind: AttendanceEvent; personId: string } | null>(
+    null,
+  );
+  protected readonly views = ['All visits', 'Needs attention', 'Care in progress', 'Completed'];
+  protected readonly statuses = Object.keys(monitoringStates) as MonitoringState[];
+  protected readonly legend = [
+    'early',
+    'on-time',
+    'slightly-late',
+    'critically-late',
+    'upcoming',
+    'completed',
+  ] as const satisfies readonly MonitoringState[];
   protected action = this.blankAction();
   protected attendance = {
     personId: '',
@@ -139,7 +147,7 @@ export class Ecm {
           .visits.filter(
             (v) => this.date() && onBoardDate(v, this.date()) && v.state === 'Published',
           )
-          .map((v) => ({ v, live: liveVisit(v, this.now(), this.service.data()) }))
+          .map((v) => ({ v, monitoring: this.live(v) }))
       : [],
   );
   protected readonly calls = computed(() =>
@@ -152,11 +160,11 @@ export class Ecm {
   );
   protected readonly totals = computed(() => ({
     total: this.all().length,
-    red: this.all().filter((r) => r.live.tone === 'red').length,
-    amber: this.all().filter((r) => r.live.tone === 'amber').length,
-    urgent: this.all().filter((r) => ['red', 'amber'].includes(r.live.tone)).length,
-    progress: this.all().filter((r) => ['In progress', 'Early'].includes(r.live.status)).length,
-    completed: this.all().filter((r) => r.live.status === 'Completed').length,
+    red: this.all().filter((r) => monitoringStates[r.monitoring.state].tone === 'red').length,
+    amber: this.all().filter((r) => monitoringStates[r.monitoring.state].tone === 'amber').length,
+    urgent: this.all().filter((r) => monitoringNeedsAttention(r.monitoring)).length,
+    progress: this.all().filter((r) => monitoringInProgress(r.monitoring)).length,
+    completed: this.all().filter((r) => r.monitoring.state === 'completed').length,
     high: this.all().filter(
       (r) => r.v.priority === 'High' || this.flags(r.v).includes('Critical / welfare-sensitive'),
     ).length,
@@ -164,27 +172,32 @@ export class Ecm {
   protected readonly rows = computed(() =>
     this.all()
       .filter(
-        ({ v, live }) =>
+        ({ v, monitoring }) =>
           (!this.client() || v.clientId === this.client()) &&
           (!this.staff() || v.staffIds.includes(this.staff())) &&
           (!this.call() || v.callName === this.call()) &&
-          (!this.status() || live.status === this.status()) &&
+          (!this.status() ||
+            monitoring.state === this.status() ||
+            monitoring.workers.some(
+              (worker) => worker.state === this.status() || worker.arrival === this.status(),
+            )) &&
           (!this.high() ||
             v.priority === 'High' ||
             this.flags(v).includes('Critical / welfare-sensitive')) &&
           (!this.risk() || this.flags(v).includes(this.risk() as RiskFlag)) &&
           (!this.double() || v.carers === 2) &&
-          (this.quick() !== 'Live visits' || live.status !== 'Completed') &&
-          (this.quick() !== 'Care in progress' || ['In progress', 'Early'].includes(live.status)) &&
-          (this.quick() !== 'Completed' || live.status === 'Completed') &&
-          (this.quick() !== 'Needs attention' || ['red', 'amber'].includes(live.tone)) &&
+          (this.quick() !== 'Care in progress' || monitoringInProgress(monitoring)) &&
+          (this.quick() !== 'Completed' || monitoring.state === 'completed') &&
+          (this.quick() !== 'Needs attention' || monitoringNeedsAttention(monitoring)) &&
           `${v.clientName} ${v.callName} ${v.address} ${v.staffIds.map((id) => this.name(id)).join(' ')}`
             .toLowerCase()
             .includes(this.search().toLowerCase()),
       )
       .sort(
         (a, b) =>
-          a.live.rank - b.live.rank ||
+          Number(monitoringNeedsAttention(b.monitoring)) -
+            Number(monitoringNeedsAttention(a.monitoring)) ||
+          monitoringStates[a.monitoring.state].rank - monitoringStates[b.monitoring.state].rank ||
           a.v.start.localeCompare(b.v.start) ||
           a.v.clientName.localeCompare(b.v.clientName),
       ),
@@ -196,6 +209,17 @@ export class Ecm {
           .visits.find((v) => v.id === this.selected() && v.state === 'Published')
       : undefined,
   );
+  protected readonly locationEvidence = computed(() => {
+    const selection = this.selectedLocation();
+    const visit = this.visit();
+    if (!selection || !visit) return null;
+    const worker = this.live(visit).workers.find(({ personId }) => personId === selection.personId);
+    const location =
+      (selection.kind === 'Check-in' ? worker?.checkInLocation : worker?.checkOutLocation) ?? null;
+    return this.hasAttendanceCoordinates(location)
+      ? { location, kind: selection.kind, worker: worker?.name || this.name(selection.personId) }
+      : null;
+  });
   protected readonly records = computed(() =>
     this.service
       .data()
@@ -253,13 +277,6 @@ export class Ecm {
     this.now.set(Date.now());
     this.refreshed.set(Date.now());
   }
-  protected async fullscreen(): Promise<void> {
-    try {
-      await document.getElementById('ecm-surface')?.requestFullscreen();
-    } catch {
-      this.toast.error('Full screen is unavailable in this browser.');
-    }
-  }
   protected dateLabel(value: string): string {
     return value
       ? new Intl.DateTimeFormat('en-GB', {
@@ -281,8 +298,40 @@ export class Ecm {
       (this.api ? 'Staff details unavailable' : 'Former staff member')
     );
   }
-  protected live(v: RotaVisit) {
-    return liveVisit(v, this.now(), this.service.data());
+  protected live(v: MonitoredVisit) {
+    return v.monitoring?.workers.length
+      ? v.monitoring
+      : visitMonitoring(v, this.now(), this.service.data(), (id) => this.name(id));
+  }
+  protected arrivalLabel(offset: number | null): string {
+    if (offset === null) return '';
+    if (offset === 0) return 'On schedule';
+    return `${Math.abs(offset)} min ${offset < 0 ? 'early' : 'late'}`;
+  }
+  protected locationLabel(location: AttendanceLocation | null): string {
+    return location ? this.locationStates[location.state] : 'GPS unavailable';
+  }
+  protected showLocation(v: RotaVisit, personId: string | null, kind: AttendanceEvent): void {
+    if (!personId) return;
+    this.selected.set(v.id);
+    this.selectedLocation.set({ kind, personId });
+    this.open('Attendance location');
+  }
+  protected followUpActions(v: MonitoredVisit | undefined) {
+    const actions = this.actions.filter(
+      (action) => !['Confirm missed visit', 'Reopen missed visit'].includes(action),
+    );
+    if (!this.api?.can('attendance') || !this.api.can('manage') || !v?.monitoring) return actions;
+    if (v.monitoring.state === 'confirmed-missed') {
+      return this.actions.filter(
+        (action) => actions.includes(action) || action === 'Reopen missed visit',
+      );
+    }
+    return Date.parse(v.endsAt ?? '') <= this.now() && !v.attendance.length
+      ? this.actions.filter(
+          (action) => actions.includes(action) || action === 'Confirm missed visit',
+        )
+      : actions;
   }
   protected readonly visitAttendance = visitAttendance;
   protected time(value: string, seconds = false): string {
@@ -317,7 +366,7 @@ export class Ecm {
     this.high.set(false);
     this.risk.set('');
     this.double.set(false);
-    this.quick.set('Live visits');
+    this.quick.set('All visits');
   }
   private blankAction() {
     return {
@@ -373,6 +422,8 @@ export class Ecm {
       };
     if (kind === 'Board settings') {
       this.settings = structuredClone(this.service.data());
+      this.settings.earlyMinutes ??= 5;
+      this.settings.permittedDistanceMetres ??= 100;
       this.settings.styles = { ...emptyEcm().styles, ...this.settings.styles };
       for (const s of Object.values(this.settings.styles)) {
         s.duration ??= 45;
@@ -392,6 +443,7 @@ export class Ecm {
     this.audio.set('');
     this.photo.set('');
     this.error.set('');
+    this.selectedLocation.set(null);
   }
   protected resetColours(): void {
     const s = this.settings.styles[this.styleCall];
@@ -504,23 +556,7 @@ export class Ecm {
     this.finish(result, () => this.photo.set(e.photo));
   }
   protected exportReport(): void {
-    if (!this.service.rota.can('export')) return;
-    if (this.api) {
-      void this.api
-        .exportReport({
-          date: this.date(),
-          search: this.search(),
-          client: this.client(),
-          staff: this.staff(),
-          call: this.call(),
-          status: this.status(),
-          risk: this.risk(),
-          double: String(this.double()),
-          high: String(this.high()),
-        })
-        .catch((error) => this.error.set(error.message));
-      return;
-    }
+    if (this.api || !this.service.rota.can('export')) return;
     const escape = (s: string) =>
       '"' + (/^[=+\-@\t\r]/.test(s) ? "'" : '') + s.replaceAll('"', '""') + '"';
     const rows = [
@@ -536,14 +572,16 @@ export class Ecm {
         'Latest follow-up',
       ],
       ...this.rows()
-        .filter((r) => ['red', 'amber'].includes(r.live.tone))
-        .map(({ v, live }) => [
+        .filter((r) => monitoringNeedsAttention(r.monitoring))
+        .map(({ v, monitoring }) => [
           v.date,
           v.clientName,
           v.callName,
           v.start,
-          live.status,
-          String(live.delay),
+          monitoringStates[monitoring.state].label,
+          String(
+            Math.max(0, ...monitoring.workers.map((worker) => worker.arrivalOffsetMinutes ?? 0)),
+          ),
           v.staffIds.map((id) => this.name(id)).join('; '),
           v.priority,
           this.service
