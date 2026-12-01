@@ -1328,7 +1328,6 @@ export type RosterVisitRead = {
   end: string;
   carers: number | null;
   requirementsRecorded: boolean;
-  liveAttendance?: import('./rota.models').RotaLiveAttendance;
   backupStaffId: string | null;
   skills: string[];
   tasks: string;

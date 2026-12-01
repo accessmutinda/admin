@@ -5,7 +5,7 @@
   [printBusy]="service.loading()"
   (printRequested)="print()"
 />
-@if (!service.raw() && (service.loading() || !service.error())) {
+@if (service.loading() || (!service.raw() && !service.error())) {
   <cv-service-user-state [loading]="true" [identity]="false" />
 } @else if (!service.raw()) {
   <cv-service-user-state
@@ -20,351 +20,175 @@
   }
   <header class="visits-heading">
     <div>
-      <h1>Visits &amp; Allocation</h1>
-      <p>Manage call packages, see allocated and unallocated visits, and allocate staff.</p>
+      <h2>Visits &amp; Allocation</h2>
+      <p>Weekly schedule, staff allocation and visit management for this service user.</p>
     </div>
     <div class="actions">
-      <label class="allocation-date"
-        ><span>Visit date</span
-        ><input type="date" [ngModel]="anchor()" (ngModelChange)="changeDate($event)"
-      /></label>
       <button type="button" (click)="move(-1)" aria-label="Previous period">‹</button
       ><span class="period"
         ><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span
         >{{ start() | date: 'EEE d MMM' }} – {{ end() | date: 'EEE d MMM yyyy' }}</span
       ><button type="button" (click)="move(1)" aria-label="Next period">›</button
-      ><button type="button" (click)="changeDate(today)">Today</button
+      ><button type="button" (click)="anchor.set(today)">Today</button
       ><label class="view-picker"
         ><span class="sr-only">Schedule view</span
         ><select [ngModel]="view()" (ngModelChange)="view.set($event)">
-          @for (v of ['Allocation', 'Month', 'Week', 'List']; track v) {
+          @for (v of ['Month', 'Week', 'List']; track v) {
             <option>{{ v }}</option>
           }
         </select></label
       >
       @if (service.can('create')) {
-        <button type="button" class="primary" (click)="openAllocation()">
+        <button type="button" class="primary" (click)="formOpen.set(true)">
           <span aria-hidden="true">＋</span> Allocate Carer
         </button>
       }
     </div>
   </header>
 
-  @if (error() && !formOpen()) {
-    <p class="care-error" role="alert">{{ error() }}</p>
-  }
   @if (notice()) {
     <p class="notice" role="status">{{ notice() }}</p>
   }
-  @if (view() === 'Allocation') {
-    <section class="visits-panel allocation-package" aria-label="Call Packages summary">
-      <div class="section-title">
-        <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
-        <div>
-          <h2>Call Packages</h2>
-          <p>Scheduled visits for {{ client().name }}</p>
+  <div class="workspace" [class.form-closed]="!formOpen() || !service.can('create')">
+    <section class="visits-panel calendar-panel" aria-label="Visits calendar">
+      <div class="calendar-heading">
+        <div class="section-title">
+          <span class="material-symbols-outlined title-icon" aria-hidden="true"
+            >calendar_month</span
+          >
+          <div>
+            <h2>
+              {{ view() === 'Month' ? 'Monthly' : view() === 'Week' ? 'Weekly' : 'Scheduled' }}
+              Visits &amp; Allocation
+            </h2>
+            <p>All scheduled visits and allocated carers for {{ client().name }}.</p>
+          </div>
+        </div>
+        <div class="actions calendar-controls">
+          <button type="button" (click)="move(-1)" aria-label="Previous calendar period">‹</button
+          ><strong>{{ anchor() | date: 'MMMM yyyy' }}</strong
+          ><button type="button" (click)="move(1)" aria-label="Next calendar period">›</button
+          ><button type="button" (click)="anchor.set(today)">Today</button>
+          <div class="segmented" aria-label="Calendar view">
+            @for (v of ['Month', 'Week', 'List']; track v) {
+              <button
+                type="button"
+                [class.selected]="view() === v"
+                [attr.aria-pressed]="view() === v"
+                (click)="view.set(v)"
+              >
+                {{ v }}
+              </button>
+            }
+          </div>
         </div>
       </div>
-      @for (item of allocationSummary(); track item.label) {
-        <div class="allocation-period">
-          <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
-          <div>
-            <strong>{{ item.label }}</strong
-            ><span>{{ item.total }} scheduled</span>
-          </div>
-          <div>
-            <span class="count-ok">{{ item.allocated }} allocated</span
-            ><span class="count-cover">{{ item.total - item.allocated }} unallocated</span>
-          </div>
-        </div>
-      }
-      <a
-        class="allocation-button"
-        routerLink="/manage/rota/call-packages"
-        [queryParams]="{ client: client().id }"
-        >View call packages</a
-      >
-    </section>
-  }
-  <div
-    class="workspace"
-    [class.allocation-workspace]="view() === 'Allocation'"
-    [class.form-closed]="!formOpen() || !service.can('create')"
-  >
-    <section class="visits-panel calendar-panel" aria-label="Visits calendar">
-      @if (view() === 'Allocation') {
-        <div class="allocation-groups">
-          @for (group of allocationGroups(); track group.name) {
-            <section class="visits-panel allocation-register" [attr.data-allocation]="group.tone">
-              <div class="allocation-register-head">
-                <span class="material-symbols-outlined" aria-hidden="true">{{
-                  group.tone === 'red' ? 'warning' : 'check_circle'
-                }}</span>
-                <div>
-                  <h2>
-                    {{ group.name }} <span>{{ group.rows.length }} calls</span>
-                  </h2>
-                  <p>
-                    {{
-                      group.tone === 'red'
-                        ? 'Scheduled calls with staffing gaps.'
-                        : 'Scheduled calls with all required carers assigned.'
-                    }}
-                  </p>
-                </div>
-                <div class="actions">
-                  @if (group.tone === 'red' && group.rows.length) {
-                    <button type="button" (click)="findStaff(group.rows[0])">Find staff</button>
-                  }
-                  <a
-                    class="allocation-button"
-                    routerLink="/manage/rota/planner"
-                    [queryParams]="{ from: anchor(), to: anchor() }"
-                    >Open full roster</a
-                  >
-                </div>
-              </div>
-              <div
-                class="allocation-scroll"
-                tabindex="0"
-                role="region"
-                [attr.aria-label]="group.name"
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Service user / call</th>
-                      <th>Planned time</th>
-                      <th>Duration</th>
-                      <th>Assigned staff</th>
-                      <th>Actual in</th>
-                      <th>Actual out</th>
-                      <th>Call status</th>
-                      <th>Check-in geo</th>
-                      <th>Check-out geo</th>
-                      <th>Regular carer</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (visit of group.rows; track visit.id) {
-                      <tr
-                        [attr.data-tone]="
-                          visit.liveAttendance
-                            ? monitoringStates[visit.liveAttendance.state].tone
-                            : group.tone
-                        "
-                      >
-                        <th scope="row">
-                          <strong>{{ visit.clientName }}</strong
-                          ><small>{{ visit.callName }}</small>
-                        </th>
-                        <td class="allocation-time">{{ visit.start }}–{{ visit.end }}</td>
-                        <td>{{ duration(visit) }}m</td>
-                        <td>
-                          @for (person of visit.staffIds; track person) {
-                            <small>{{ name(person) }}</small>
-                          } @empty {
-                            —
-                          }
-                        </td>
-                        <td>
-                          @for (person of visit.staffIds; track person) {
-                            <small>{{ actual(visit, person, 'in') }}</small>
-                          } @empty {
-                            —
-                          }
-                        </td>
-                        <td>
-                          @for (person of visit.staffIds; track person) {
-                            <small>{{ actual(visit, person, 'out') }}</small>
-                          } @empty {
-                            —
-                          }
-                        </td>
-                        <td>
-                          <span class="allocation-status">{{ allocationStatus(visit) }}</span>
-                        </td>
-                        <td>
-                          @for (worker of visit.liveAttendance?.workers; track worker.personId) {
-                            <small>{{
-                              worker.checkInGeo ? locationStates[worker.checkInGeo] : '—'
-                            }}</small>
-                          } @empty {
-                            —
-                          }
-                        </td>
-                        <td>
-                          @for (worker of visit.liveAttendance?.workers; track worker.personId) {
-                            <small>{{
-                              worker.checkOutGeo ? locationStates[worker.checkOutGeo] : '—'
-                            }}</small>
-                          } @empty {
-                            —
-                          }
-                        </td>
-                        <td>{{ preferred(visit) }}</td>
-                        <td>
-                          @if (!allocated(visit)) {
-                            <button type="button" (click)="findStaff(visit)">Find staff</button>
-                          } @else {
-                            <button type="button" (click)="visitSelected.emit(visit)">View</button>
-                          }
-                        </td>
-                      </tr>
-                    } @empty {
-                      <tr>
-                        <td colspan="11">
-                          No {{ group.name.toLowerCase() }} for the selected day.
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          }
-        </div>
-      } @else {
-        <div class="calendar-heading">
-          <div class="section-title">
-            <span class="material-symbols-outlined title-icon" aria-hidden="true"
-              >calendar_month</span
-            >
-            <div>
-              <h2>
-                {{ view() === 'Month' ? 'Monthly' : view() === 'Week' ? 'Weekly' : 'Scheduled' }}
-                Visits &amp; Allocation
-              </h2>
-              <p>All scheduled visits and allocated carers for {{ client().name }}.</p>
-            </div>
-          </div>
-          <div class="actions calendar-controls">
-            <button type="button" (click)="move(-1)" aria-label="Previous calendar period">‹</button
-            ><strong>{{ anchor() | date: 'MMMM yyyy' }}</strong
-            ><button type="button" (click)="move(1)" aria-label="Next calendar period">›</button
-            ><button type="button" (click)="changeDate(today)">Today</button>
-            <div class="segmented" aria-label="Calendar view">
-              @for (v of ['Allocation', 'Month', 'Week', 'List']; track v) {
-                <button
-                  type="button"
-                  [class.selected]="view() === v"
-                  [attr.aria-pressed]="view() === v"
-                  (click)="view.set(v)"
-                >
-                  {{ v }}
-                </button>
-              }
-            </div>
-          </div>
-        </div>
-        <div class="legend">
-          @for (
-            item of [
-              { label: 'Morning Call', tone: 'morning' },
-              { label: 'Lunch Call', tone: 'lunch' },
-              { label: 'Tea Call', tone: 'tea' },
-              { label: 'Bed Call', tone: 'bed' },
-              { label: 'Double-up', tone: 'double' },
-              { label: 'Temporary', tone: 'temporary' },
-              { label: 'Needs Cover', tone: 'cover' },
-            ];
-            track item.label
-          ) {
-            <span><i [class]="item.tone"></i>{{ item.label }}</span>
-          }
-        </div>
-        <div class="calendar-scroll" tabindex="0" role="region" aria-label="Visit schedule">
-          @if (view() === 'List') {
-            <table>
-              <thead>
+      <div class="legend">
+        @for (
+          item of [
+            { label: 'Morning Call', tone: 'morning' },
+            { label: 'Lunch Call', tone: 'lunch' },
+            { label: 'Tea Call', tone: 'tea' },
+            { label: 'Bed Call', tone: 'bed' },
+            { label: 'Double-up', tone: 'double' },
+            { label: 'Temporary', tone: 'temporary' },
+            { label: 'Needs Cover', tone: 'cover' },
+          ];
+          track item.label
+        ) {
+          <span><i [class]="item.tone"></i>{{ item.label }}</span>
+        }
+      </div>
+      <div class="calendar-scroll" tabindex="0" role="region" aria-label="Visit schedule">
+        @if (view() === 'List') {
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Call</th>
+                <th>Carer(s)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (v of visits(); track v.id) {
                 <tr>
-                  <th>Date</th>
-                  <th>Call</th>
-                  <th>Carer(s)</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (v of visits(); track v.id) {
-                  <tr>
-                    <td>{{ v.date | date: 'dd MMM' }}<br />{{ v.start }}</td>
-                    <td>
-                      <button type="button" class="text-button" (click)="visitSelected.emit(v)">
-                        {{ v.callName }}
-                      </button>
-                    </td>
-                    <td>
-                      @for (id of v.staffIds; track id) {
-                        <span class="list-carer">{{ name(id) }}</span>
-                      } @empty {
-                        Needs cover
-                      }
-                    </td>
-                    <td>{{ v.allocation }} · {{ v.state }}</td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="4" class="empty">No visits scheduled for this period.</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          } @else {
-            <div class="calendar-grid" [class.week-view]="view() === 'Week'">
-              @for (day of weekdays; track day.value) {
-                <div class="weekday">{{ day.label }}</div>
-              }
-              @for (day of days(); track day) {
-                <div
-                  class="day"
-                  [class.outside]="day < start() || day > end()"
-                  [class.today]="day === today"
-                >
-                  <time [attr.datetime]="day">{{ day | date: 'd MMM' }}</time>
-                  @for (v of dayVisits(day); track v.id) {
-                    <button
-                      type="button"
-                      class="visit"
-                      [class]="'visit ' + tone(v)"
-                      [class.cover]="v.staffIds.length < v.carers"
-                      [class.temporary-visit]="v.allocation === 'Temporary'"
-                      [attr.aria-label]="
-                        v.date +
-                        ' ' +
-                        v.start +
-                        ' ' +
-                        v.callName +
-                        ', ' +
-                        (v.staffIds.length ? name(v.staffIds[0]) : 'needs cover')
-                      "
-                      [title]="v.callName + ' · ' + v.start + '–' + v.end + ' · ' + v.state"
-                      (click)="visitSelected.emit(v)"
-                    >
-                      <span class="visit-time">{{ v.start }}</span
-                      ><span class="carer-avatar">{{
-                        v.staffIds.length ? initials(name(v.staffIds[0])) : '!'
-                      }}</span
-                      ><span class="carer-name">{{
-                        v.staffIds.length ? name(v.staffIds[0]) : 'Needs cover'
-                      }}</span>
-                      @if (v.carers === 2) {
-                        <span class="double-mark" title="Two carers required">+1</span>
-                      }
+                  <td>{{ v.date | date: 'dd MMM' }}<br />{{ v.start }}</td>
+                  <td>
+                    <button type="button" class="text-button" (click)="visitSelected.emit(v)">
+                      {{ v.callName }}
                     </button>
-                  }
-                </div>
+                  </td>
+                  <td>
+                    @for (id of v.staffIds; track id) {
+                      <span class="list-carer">{{ name(id) }}</span>
+                    } @empty {
+                      Needs cover
+                    }
+                  </td>
+                  <td>{{ v.allocation }} · {{ v.state }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4" class="empty">No visits scheduled for this period.</td>
+                </tr>
               }
-            </div>
-          }
-        </div>
-        @if (!visits().length && view() !== 'List') {
-          <div class="empty">
-            <span class="material-symbols-outlined" aria-hidden="true">event_available</span
-            ><strong>No visits scheduled for this period</strong
-            ><span>Choose call types and dates to create an allocation.</span>
+            </tbody>
+          </table>
+        } @else {
+          <div class="calendar-grid" [class.week-view]="view() === 'Week'">
+            @for (day of weekdays; track day.value) {
+              <div class="weekday">{{ day.label }}</div>
+            }
+            @for (day of days(); track day) {
+              <div
+                class="day"
+                [class.outside]="day < start() || day > end()"
+                [class.today]="day === today"
+              >
+                <time [attr.datetime]="day">{{ day | date: 'd MMM' }}</time>
+                @for (v of dayVisits(day); track v.id) {
+                  <button
+                    type="button"
+                    class="visit"
+                    [class]="'visit ' + tone(v)"
+                    [class.cover]="v.staffIds.length < v.carers"
+                    [class.temporary-visit]="v.allocation === 'Temporary'"
+                    [attr.aria-label]="
+                      v.date +
+                      ' ' +
+                      v.start +
+                      ' ' +
+                      v.callName +
+                      ', ' +
+                      (v.staffIds.length ? name(v.staffIds[0]) : 'needs cover')
+                    "
+                    [title]="v.callName + ' · ' + v.start + '–' + v.end + ' · ' + v.state"
+                    (click)="visitSelected.emit(v)"
+                  >
+                    <span class="visit-time">{{ v.start }}</span
+                    ><span class="carer-avatar">{{
+                      v.staffIds.length ? initials(name(v.staffIds[0])) : '!'
+                    }}</span
+                    ><span class="carer-name">{{
+                      v.staffIds.length ? name(v.staffIds[0]) : 'Needs cover'
+                    }}</span>
+                    @if (v.carers === 2) {
+                      <span class="double-mark" title="Two carers required">+1</span>
+                    }
+                  </button>
+                }
+              </div>
+            }
           </div>
         }
+      </div>
+      @if (!visits().length && view() !== 'List') {
+        <div class="empty">
+          <span class="material-symbols-outlined" aria-hidden="true">event_available</span
+          ><strong>No visits scheduled for this period</strong
+          ><span>Choose call types and dates to create an allocation.</span>
+        </div>
       }
       <footer class="calendar-footer">
         <span>{{ visits().length }} scheduled visits · UK time</span>
@@ -377,83 +201,6 @@
         }
       </footer>
     </section>
-    @if (view() === 'Allocation' && !formOpen()) {
-      <div class="allocation-sidebar">
-        <section class="visits-panel allocation-side-panel">
-          <div class="section-title">
-            <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
-            <div>
-              <h2>Allocation Suggestions</h2>
-              <p>Matches for the selected call.</p>
-            </div>
-          </div>
-          @if (selectedCandidate(); as visit) {
-            <p>
-              <strong>{{ visit.callName }}</strong> · {{ visit.start }}–{{ visit.end }}
-            </p>
-            @if (service.candidateLoading()) {
-              <p role="status">Checking availability and suitability…</p>
-            } @else {
-              @for (candidate of suggestions(); track candidate.id) {
-                <article class="allocation-suggestion">
-                  <div>
-                    <strong>{{ candidate.name }}</strong
-                    ><small>{{
-                      candidate.preferred ? 'Preferred carer · Available' : 'Available and suitable'
-                    }}</small>
-                  </div>
-                  @if (service.can('edit')) {
-                    <button
-                      type="button"
-                      (click)="applySuggestion(candidate.id)"
-                      [disabled]="service.saving()"
-                    >
-                      {{ visit.carers === 1 && visit.state === 'Draft' ? 'Allocate' : 'Review' }}
-                    </button>
-                  }
-                </article>
-              } @empty {
-                <p>No verified suitable carers for this call.</p>
-              }
-            }
-            <button type="button" (click)="visitSelected.emit(visit)">Open visit allocation</button>
-          } @else {
-            <p>Choose Find staff beside a call to check availability, skills and continuity.</p>
-          }
-        </section>
-        <section class="visits-panel allocation-side-panel">
-          <div class="section-title">
-            <span class="material-symbols-outlined" aria-hidden="true">groups</span>
-            <div>
-              <h2>Staff Availability</h2>
-              <p>Checked against the selected call time.</p>
-            </div>
-          </div>
-          @for (person of candidates().slice(0, 8); track person.id) {
-            <div class="allocation-availability">
-              <span>{{ person.name }}</span
-              ><strong [attr.data-available]="person.available">{{
-                person.busy
-                  ? 'Busy'
-                  : person.available === true
-                    ? 'Available'
-                    : person.available === false
-                      ? 'Unavailable'
-                      : 'Unverified'
-              }}</strong>
-            </div>
-          } @empty {
-            <p>
-              {{
-                selectedCandidate()
-                  ? 'No availability records to display.'
-                  : 'Select a call to see staff availability.'
-              }}
-            </p>
-          }
-        </section>
-      </div>
-    }
     @if (formOpen() && service.can('create')) {
       <section class="visits-panel allocation-panel" aria-labelledby="allocation-title">
         <div class="form-heading">
@@ -630,69 +377,67 @@
         </form>
       </section>
     }
-    @if (view() !== 'Allocation') {
-      <aside class="sidebar">
-        <section class="visits-panel rules-panel">
-          <div class="section-title">
-            <span class="material-symbols-outlined" aria-hidden="true">settings</span>
-            <h2>Allocation Rules &amp; Preferences</h2>
-            @if (service.can('create')) {
-              <a
-                class="edit"
-                routerLink="/manage/rota/call-packages"
-                [queryParams]="{ client: client().id }"
-                ><span class="material-symbols-outlined" aria-hidden="true">edit</span>Edit</a
-              >
-            }
-          </div>
-          @for (rule of rules(); track rule.label) {
-            <div class="rule">
-              <span
-                class="material-symbols-outlined"
-                [attr.data-tone]="rule.tone"
-                aria-hidden="true"
-                >{{ rule.icon }}</span
-              >
-              <div>
-                <h3>{{ rule.label }}</h3>
-                @if (rule.value) {
-                  <strong>{{ rule.value }}</strong>
-                }
-                <p>{{ rule.note }}</p>
-              </div>
-            </div>
+    <aside class="sidebar">
+      <section class="visits-panel rules-panel">
+        <div class="section-title">
+          <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+          <h2>Allocation Rules &amp; Preferences</h2>
+          @if (service.can('create')) {
+            <a
+              class="edit"
+              routerLink="/manage/rota/call-packages"
+              [queryParams]="{ client: client().id }"
+              ><span class="material-symbols-outlined" aria-hidden="true">edit</span>Edit</a
+            >
           }
-        </section>
-        <section class="visits-panel summary-panel">
-          <div class="section-title">
-            <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+        </div>
+        @for (rule of rules(); track rule.label) {
+          <div class="rule">
+            <span
+              class="material-symbols-outlined"
+              [attr.data-tone]="rule.tone"
+              aria-hidden="true"
+              >{{ rule.icon }}</span
+            >
             <div>
-              <h2>Current {{ view() === 'Month' ? 'Month' : 'Period' }} Summary</h2>
-              <p>{{ start() | date: 'MMMM yyyy' }}</p>
+              <h3>{{ rule.label }}</h3>
+              @if (rule.value) {
+                <strong>{{ rule.value }}</strong>
+              }
+              <p>{{ rule.note }}</p>
             </div>
           </div>
-          @for (stat of summary(); track stat.label) {
-            <div class="summary-row">
-              <span
-                class="material-symbols-outlined"
-                [attr.data-tone]="stat.tone"
-                aria-hidden="true"
-                >{{ stat.icon }}</span
-              ><span>{{ stat.label }}</span
-              ><strong
-                >{{ stat.count }}
-                @if (stat.label !== 'Total Scheduled Visits') {
-                  <span
-                    >({{
-                      visits().length ? ((stat.count / visits().length) * 100).toFixed(0) : 0
-                    }}%)</span
-                  >
-                }
-              </strong>
-            </div>
-          }
-        </section>
-      </aside>
-    }
+        }
+      </section>
+      <section class="visits-panel summary-panel">
+        <div class="section-title">
+          <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+          <div>
+            <h2>Current {{ view() === 'Month' ? 'Month' : 'Period' }} Summary</h2>
+            <p>{{ start() | date: 'MMMM yyyy' }}</p>
+          </div>
+        </div>
+        @for (stat of summary(); track stat.label) {
+          <div class="summary-row">
+            <span
+              class="material-symbols-outlined"
+              [attr.data-tone]="stat.tone"
+              aria-hidden="true"
+              >{{ stat.icon }}</span
+            ><span>{{ stat.label }}</span
+            ><strong
+              >{{ stat.count }}
+              @if (stat.label !== 'Total Scheduled Visits') {
+                <span
+                  >({{
+                    visits().length ? ((stat.count / visits().length) * 100).toFixed(0) : 0
+                  }}%)</span
+                >
+              }
+            </strong>
+          </div>
+        }
+      </section>
+    </aside>
   </div>
 }

@@ -205,40 +205,38 @@ describe('Service user visits and allocation', () => {
   it.each([
     { endDate: '', expectedEnd: null },
     { endDate: '2026-11-18', expectedEnd: '2026-11-18' },
-  ])(
-    'saves an allocation with end date "$endDate" and disables confirmation while saving',
-    async ({ endDate, expectedEnd }) => {
-      const fixture = TestBed.createComponent(VisitPlanner);
-      await settle(fixture);
-      const profile = fixture.debugElement.query(By.directive(ProfileVisits))
-        .componentInstance as any;
-      fixture.nativeElement.querySelector('.visits-heading button.primary').click();
-      await settle(fixture);
-      profile.toggleCall('call');
-      const endInput = fixture.nativeElement.querySelector('input[name="to"]') as HTMLInputElement;
-      expect(endInput.value).toBe('');
-      expect(endInput.required).toBe(false);
-      Object.assign(profile.form, { primary: 'carer-1', from: '2026-11-11', to: endDate });
-      let resolve!: (value: any) => void;
-      request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
-      const pending = profile.save();
-      fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('button.confirm').disabled).toBe(true);
-      const submitted = request.mock.calls.find((c) => c[0].endsWith('/generate'))!;
-      expect(submitted[1]).toMatchObject({
-        clientId: 'client',
-        callIds: ['call'],
-        staffIds: ['carer-1'],
-        start: '2026-11-11',
-        end: expectedEnd,
-        allocation: 'Regular',
-        options: { start: '08:00', durationMinutes: 30, carers: 1 },
-      });
-      resolve({ company_id: 'north', ids: ['visit'] });
-      await pending;
-      fixture.detectChanges();
-      expect(profile.notice()).toContain('saved as drafts');
-      expect(profile.dirty()).toBe(false);
-    },
-  );
+  ])('saves an allocation with end date "$endDate" and disables confirmation while saving', async ({
+    endDate,
+    expectedEnd,
+  }) => {
+    const fixture = TestBed.createComponent(VisitPlanner);
+    await settle(fixture);
+    const profile = fixture.debugElement.query(By.directive(ProfileVisits))
+      .componentInstance as any;
+    profile.toggleCall('call');
+    const endInput = fixture.nativeElement.querySelector('input[name="to"]') as HTMLInputElement;
+    expect(endInput.value).toBe('');
+    expect(endInput.required).toBe(false);
+    Object.assign(profile.form, { primary: 'carer-1', from: '2026-11-11', to: endDate });
+    let resolve!: (value: any) => void;
+    request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const pending = profile.save();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('button.confirm').disabled).toBe(true);
+    const submitted = request.mock.calls.find((c) => c[0].endsWith('/generate'))!;
+    expect(submitted[1]).toMatchObject({
+      clientId: 'client',
+      callIds: ['call'],
+      staffIds: ['carer-1'],
+      start: '2026-11-11',
+      end: expectedEnd,
+      allocation: 'Regular',
+      options: { start: '08:00', durationMinutes: 30, carers: 1 },
+    });
+    resolve({ company_id: 'north', ids: ['visit'] });
+    await pending;
+    fixture.detectChanges();
+    expect(profile.notice()).toContain('saved as drafts');
+    expect(profile.dirty()).toBe(false);
+  });
 });
