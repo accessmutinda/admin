@@ -73,5 +73,6 @@ export class EcmNavigation {
     { path: '/manage/ecm/operations', label: 'Operational Monitoring', icon: 'monitor_heart' },
     { path: '/manage/ecm/on-duty', label: 'On Duty', icon: 'work' },
     { path: '/manage/ecm/on-the-road', label: 'On the Road', icon: 'directions_car' },
+    { path: '/manage/ecm/attendance-history', label: 'Attendance history', icon: 'history' },
   ];
 }

@@ -1,0 +1,251 @@
+<cv-module-design />
+<nav class="co-breadcrumb" aria-label="Breadcrumb">
+  <a routerLink="/manage/ecm">Live Visits / ECM</a>
+  <span aria-hidden="true">›</span>
+  <span>Attendance history</span>
+</nav>
+<header class="page-heading">
+  <div>
+    <h1>Attendance history</h1>
+    <p>Review planned and actual visit times, location evidence and recorded actions.</p>
+  </div>
+</header>
+@if (!allowed()) {
+  <p class="panel attendance-message">Coordinator access to Live Visits is required.</p>
+} @else {
+  <cv-ecm-navigation />
+  <section class="panel attendance-register" aria-labelledby="attendance-register-heading">
+    <div class="attendance-toolbar">
+      <div>
+        <h2 id="attendance-register-heading">Visit register</h2>
+        @if (report(); as data) {
+          <p>
+            {{ data.visits.length }} {{ data.visits.length === 1 ? 'visit' : 'visits' }} ·
+            {{ data.start }} to {{ data.end }} · {{ data.timezone }}
+          </p>
+        }
+      </div>
+      <form class="row attendance-period" (ngSubmit)="load()">
+        <label
+          >Start date<input
+            type="date"
+            name="start"
+            [(ngModel)]="start"
+            [disabled]="loading() || exporting()"
+        /></label>
+        <label
+          >End date<input
+            type="date"
+            name="end"
+            [(ngModel)]="end"
+            [disabled]="loading() || exporting()"
+        /></label>
+        <button type="submit" class="button primary" [disabled]="loading() || exporting()">
+          Apply dates
+        </button>
+      </form>
+      @if (canExport()) {
+        <div class="row attendance-exports">
+          <button
+            type="button"
+            class="button"
+            [disabled]="!report() || loading() || exporting()"
+            (click)="download('pdf')"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>PDF
+          </button>
+          <button
+            type="button"
+            class="button"
+            [disabled]="!report() || loading() || exporting()"
+            (click)="download('xlsx')"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">table_view</span>Excel
+          </button>
+        </div>
+      }
+    </div>
+
+    @if (error()) {
+      <p role="alert" class="attendance-message">{{ error() }}</p>
+    }
+    @if (exportError()) {
+      <p role="alert" class="attendance-message">{{ exportError() }}</p>
+    }
+    @if (loading()) {
+      <p role="status" class="attendance-message">Loading attendance history…</p>
+    } @else if (report(); as data) {
+      @if (data.visits.length) {
+        <div
+          class="attendance-scroll"
+          role="region"
+          aria-label="Visit attendance table"
+          tabindex="0"
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Visit</th>
+                <th scope="col">Care worker</th>
+                <th scope="col">Planned</th>
+                <th scope="col">Actual check-in</th>
+                <th scope="col">Actual check-out</th>
+                <th scope="col">Time spent</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            @for (visit of visits(); track visit.id) {
+              <tbody>
+                @for (worker of visit.monitoring.workers; track $index; let first = $first) {
+                  <tr>
+                    @if (first) {
+                      <th scope="rowgroup" [attr.rowspan]="visit.monitoring.workers.length">
+                        <strong>{{ visit.clientName }}</strong
+                        ><small>{{ visit.callName }}</small>
+                      </th>
+                    }
+                    <td>
+                      {{ worker.name || (worker.personId ? 'Name unavailable' : 'Unallocated') }}
+                    </td>
+                    <td>
+                      <span>{{ time(visit.startsAt) }}</span>
+                      <span>{{ time(visit.endsAt) }}</span>
+                      @if (visit.monitoring.plannedMinutes != null) {
+                        <small>{{ visit.monitoring.plannedMinutes }} min planned</small>
+                      }
+                    </td>
+                    <td>
+                      <ng-container
+                        *ngTemplateOutlet="
+                          clock;
+                          context: {
+                            kind: 'Check-in',
+                            worker: worker.name || 'Care worker',
+                            at: worker.checkInAt,
+                            evidence: worker.checkInLocation,
+                          }
+                        "
+                      />
+                    </td>
+                    <td>
+                      <ng-container
+                        *ngTemplateOutlet="
+                          clock;
+                          context: {
+                            kind: 'Check-out',
+                            worker: worker.name || 'Care worker',
+                            at: worker.checkOutAt,
+                            evidence: worker.checkOutLocation,
+                          }
+                        "
+                      />
+                    </td>
+                    <td>
+                      {{
+                        !worker.checkOutAt || worker.actualMinutes == null
+                          ? '—'
+                          : worker.actualMinutes + ' min'
+                      }}
+                    </td>
+                    <td>
+                      <strong
+                        class="attendance-status"
+                        [attr.data-tone]="states[worker.state].tone"
+                        >{{ label(worker.state) }}</strong
+                      >
+                      @if (worker.arrival && worker.arrival !== worker.state) {
+                        <small>Arrival · {{ label(worker.arrival) }}</small>
+                      }
+                      @if (worker.arrivalOffsetMinutes != null) {
+                        <small>{{ offset(worker.arrivalOffsetMinutes) }}</small>
+                      }
+                    </td>
+                  </tr>
+                }
+                @if (visit.actions.length || visit.monitoring.concerns.length) {
+                  <tr class="attendance-details">
+                    <td colspan="7">
+                      <strong>{{ label(visit.monitoring.state) }}</strong>
+                      @if (visit.monitoring.concerns.length) {
+                        <span>{{ visit.monitoring.concerns.join(' · ') }}</span>
+                      }
+                      @if (visit.actions.length) {
+                        <details>
+                          <summary>Recorded actions ({{ visit.actions.length }})</summary>
+                          <ul>
+                            @for (action of visit.actions; track action.id) {
+                              <li>
+                                <strong>{{ action.action }}</strong>
+                                <small>{{ time(action.at) }} · {{ action.actor }}</small>
+                                <span>{{ action.note }}</span>
+                                @if (action.outcome) {
+                                  <span>{{ action.outcome }}</span>
+                                }
+                              </li>
+                            }
+                          </ul>
+                        </details>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+        </div>
+        @if (pages() > 1) {
+          <nav class="row attendance-pagination" aria-label="Visit register pages">
+            <button
+              type="button"
+              class="button"
+              [disabled]="page() <= 1"
+              (click)="page.set(page() - 1)"
+            >
+              Previous
+            </button>
+            <span>Page {{ page() }} of {{ pages() }}</span>
+            <button
+              type="button"
+              class="button"
+              [disabled]="page() >= pages()"
+              (click)="page.set(page() + 1)"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      } @else {
+        <p class="attendance-message">No published visits are recorded for this period.</p>
+      }
+    }
+  </section>
+}
+
+<ng-template #clock let-kind="kind" let-worker="worker" let-at="at" let-evidence="evidence">
+  <span>{{ time(at) }}</span>
+  @if (at) {
+    @if (evidence && hasCoordinates(evidence)) {
+      <button
+        type="button"
+        class="text-link attendance-map-link"
+        [attr.aria-label]="kind + ' GPS on map for ' + worker"
+        (click)="openMap(gpsMap, kind, worker, evidence)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+        {{ locationLabel(evidence) }}
+      </button>
+    } @else {
+      <small>{{ locationLabel(evidence) }}</small>
+    }
+  }
+</ng-template>
+
+<ng-template #gpsMap let-data>
+  <h2 mat-dialog-title>Attendance location evidence</h2>
+  <mat-dialog-content class="attendance-map">
+    <cv-ecm-attendance-map [location]="data.evidence" [kind]="data.kind" [worker]="data.worker" />
+  </mat-dialog-content>
+  <mat-dialog-actions align="end"
+    ><button class="button" type="button" mat-dialog-close>Close</button></mat-dialog-actions
+  >
+</ng-template>

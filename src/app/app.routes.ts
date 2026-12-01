@@ -502,6 +502,13 @@ export const routes: Routes = [
           import('./features/management/care/care.routes').then((m) => m.CARE_ROUTES),
       },
       {
+        path: 'ecm/attendance-history',
+        data: { module: 'Care delivery' },
+        title: 'Attendance history · CareVerity',
+        loadComponent: () =>
+          import('./features/management/ecm/ecm-attendance-history').then((m) => m.EcmAttendanceHistory),
+      },
+      {
         path: 'ecm/operations',
         data: { module: 'Care delivery' },
         title: 'Operational Monitoring · CareVerity',
