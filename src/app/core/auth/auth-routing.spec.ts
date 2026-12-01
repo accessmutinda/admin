@@ -22,6 +22,7 @@ describe('API session routing', () => {
   const state = { url: '/manage/rota/overview' } as RouterStateSnapshot;
   let auth: {
     isAuthenticated: ReturnType<typeof vi.fn>;
+    sessionUnavailable: ReturnType<typeof vi.fn>;
     state: ReturnType<typeof vi.fn>;
     profile: ReturnType<typeof vi.fn>;
     nextRoute: ReturnType<typeof vi.fn>;
@@ -34,6 +35,7 @@ describe('API session routing', () => {
   beforeEach(() => {
     auth = {
       isAuthenticated: vi.fn(() => true),
+      sessionUnavailable: vi.fn(() => false),
       isSuperAdmin: vi.fn(() => false),
       canSwitchWorkspace: vi.fn(() => false),
       canAccessCompany: vi.fn((id) => id === 'company-1'),
@@ -77,6 +79,10 @@ describe('API session routing', () => {
   it('denies entry for a suspended company', () => {
     auth.profile.mockReturnValue({ company_entry_state: 'suspended', can_select_workspace: false });
     expect(check(workspaceGuard)).toBe('/access-denied');
+  });
+  it('keeps protected routes gated while the session cannot be verified', () => {
+    auth.sessionUnavailable.mockReturnValue(true);
+    expect(check(workspaceGuard)).toBe('/service-unavailable?redirectTo=%2Fmanage%2Frota%2Foverview');
   });
   it('allows Super Admin to open the platform console and select a workspace', () => {
     auth.isSuperAdmin.mockReturnValue(true);

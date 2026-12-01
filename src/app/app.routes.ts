@@ -285,6 +285,12 @@ export const routes: Routes = [
     ],
   },
   {
+    path: 'service-unavailable',
+    title: 'Service temporarily unavailable · CareVerity',
+    loadComponent: () =>
+      import('./features/auth/service-unavailable/service-unavailable').then((m) => m.ServiceUnavailable),
+  },
+  {
     path: 'access-denied',
     title: 'Access restricted · CareVerity',
     loadComponent: () =>

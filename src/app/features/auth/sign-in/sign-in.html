@@ -95,7 +95,7 @@
         >
       } @else {
         <span class="flex w-full items-center justify-center gap-2"
-          >Sign in
+          >{{ temporaryFailure() ? 'Try again' : 'Sign in' }}
           <span aria-hidden="true" class="material-symbols-outlined text-[18px]"
             >arrow_forward</span
           ></span

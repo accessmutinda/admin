@@ -15,7 +15,7 @@ export const inspectorEntryGuard: CanActivateFn = () => {
 export const inspectorWorkspaceGuard: CanActivateFn = (route, state) => {
   const auth = inject(AuthService),
     router = inject(Router);
-  if (auth.isAuthenticated() && auth.isSuperAdmin() && !auth.session()?.workspaceId)
+  if (!auth.sessionUnavailable() && auth.isAuthenticated() && auth.isSuperAdmin() && !auth.session()?.workspaceId)
     return router.parseUrl(auth.canSwitchWorkspace() ? '/select-workspace' : '/access-denied');
   return workspaceGuard(route, state);
 };

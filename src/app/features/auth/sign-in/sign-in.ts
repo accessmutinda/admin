@@ -8,6 +8,7 @@ import { Skeleton } from '../../../shared/ui/skeleton';
 import { AuthSplitLayout } from '../../../shared/layouts/auth-split-layout';
 import { Alert } from '../../../shared/ui/alert';
 import { AuthService } from '../../../core/auth/auth.service';
+import { internalDestination, isTemporaryFailure, TEMPORARY_SERVICE_MESSAGE } from '../../../core/auth/access-navigation';
 
 @Component({
   selector: 'cv-sign-in',
@@ -39,6 +40,7 @@ export class SignIn {
   protected readonly hidePassword = signal(true);
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal('');
+  protected readonly temporaryFailure = signal(false);
 
   protected readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -51,19 +53,26 @@ export class SignIn {
       return;
     }
     this.errorMessage.set('');
+    this.temporaryFailure.set(false);
     this.loading.set(true);
     const { email, password } = this.form.getRawValue();
 
     this.auth.signIn(email, password).subscribe({
       next: () => {
         this.loading.set(false);
+        const destination = this.auth.isAuthenticated() ? internalDestination(this.returnTo) : null;
+        if (destination) {
+          void this.router.navigateByUrl(destination);
+          return;
+        }
         this.router.navigate([this.auth.nextRoute(this.returnTo)], {
           queryParams: this.auth.isAuthenticated() ? {} : { redirectTo: this.returnTo },
         });
       },
       error: (err: Error) => {
         this.loading.set(false);
-        this.errorMessage.set(err.message);
+        this.temporaryFailure.set(isTemporaryFailure(err));
+        this.errorMessage.set(this.temporaryFailure() ? TEMPORARY_SERVICE_MESSAGE : err.message);
       },
     });
   }

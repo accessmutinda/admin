@@ -337,6 +337,41 @@ describe('CareVerity API authentication', () => {
     expect(JSON.parse(refresh.body as string)).toEqual({ continue_session: false });
   });
 
+  it('retries initial session restoration after a temporary database outage', async () => {
+    const normal = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, options) =>
+      url.endsWith('/auth/refresh')
+        ? Response.json({ code: 'service_unavailable' }, { status: 503 })
+        : normal(url, options),
+    );
+    await auth.initialize();
+    expect(auth.sessionUnavailable()).toBe(true);
+    expect(auth.isAuthenticated()).toBe(false);
+    fetchMock.mockImplementation(normal);
+    await auth.retrySession();
+    expect(auth.sessionUnavailable()).toBe(false);
+    expect(auth.isAuthenticated()).toBe(true);
+  });
+
+  it('preserves the authenticated session when a refresh is temporarily unavailable', async () => {
+    await firstValueFrom(auth.signIn('person@example.com', 'password'));
+    const session = auth.session();
+    const normal = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, options) =>
+      url.endsWith('/auth/refresh')
+        ? Response.json({ code: 'service_unavailable' }, { status: 503 })
+        : normal(url, options),
+    );
+    vi.setSystemTime(Date.now() + 295000);
+    await expect(auth.api('/me')).rejects.toMatchObject({ status: 503 });
+    expect(auth.session()).toBe(session);
+    expect(auth.sessionUnavailable()).toBe(true);
+    fetchMock.mockImplementation(normal);
+    await auth.retrySession();
+    expect(auth.session()).toBe(session);
+    expect(auth.sessionUnavailable()).toBe(false);
+  });
+
   it('does not accept a previously stored local session', () => {
     expect(localStorage.getItem('cv_session')).toBeNull();
     expect(auth.isAuthenticated()).toBe(false);

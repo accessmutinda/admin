@@ -107,6 +107,8 @@ describe('Inspector portal routes and availability', () => {
           useValue: {
             currentUser: () => ({ roleCode: 'IN', name: 'Inspector', initials: 'I' }),
             isAuthenticated: () => authenticated(),
+            state: () => authenticated() ? 'authenticated' : 'signed_out',
+            sessionUnavailable: () => false,
             isSuperAdmin: () => admin(),
             canSwitchWorkspace: () => switching(),
             nextRoute: () => '/auth/sign-in',
@@ -197,7 +199,7 @@ describe('Inspector portal routes and availability', () => {
       guard({} as ActivatedRouteSnapshot, { url: '/inspector/staffing' } as RouterStateSnapshot),
     );
     expect(TestBed.inject(Router).serializeUrl(result as import('@angular/router').UrlTree)).toBe(
-      '/auth/sign-in',
+      '/auth/sign-in?redirectTo=%2Finspector%2Fstaffing',
     );
   });
   it('does not grant module access from an Inspector role label', async () => {

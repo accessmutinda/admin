@@ -5,6 +5,7 @@ import { Observable, defer, from, throwError } from 'rxjs';
 import { AppUser } from './models/user';
 import { AuthSession } from './models/session';
 import { RoleCode, ROLES } from './models/role';
+import { accessFailure, accessFailureRoute, isTemporaryFailure } from './access-navigation';
 import {
   API_BASE,
   API_BASE_PATH,
@@ -29,6 +30,7 @@ export class AuthService {
   readonly passwordReason = signal('');
   readonly minPasswordLength = signal(8);
   readonly sessionError = signal('');
+  readonly sessionUnavailable = signal(false);
   readonly sessionContinuationError = signal('');
   readonly continuingSession = signal(false);
   private readonly sessionDeadline = signal(0);
@@ -49,15 +51,19 @@ export class AuthService {
   private idleExpiresAt = 0;
   private refreshInFlight?: Promise<void>;
   private initialization?: Promise<void>;
+  private sessionRetry?: Promise<void>;
   private logoutInFlight?: Promise<void>;
   private logoutPending = false;
   private readonly logoutKey = 'cv_signout_pending';
   private lastActivity = 0;
   private generation = 0;
+  private pendingLoginEmail?: string;
   private serverOffset = 0;
   readonly session = this._session.asReadonly();
   readonly currentUser = computed(() => this._session()?.user ?? null);
-  readonly isAuthenticated = computed(() => this.state() === 'authenticated' && !!this.access);
+  readonly isAuthenticated = computed(
+    () => this.state() === 'authenticated' && !!this.access && !!this._session(),
+  );
   readonly isSuperAdmin = computed(() => this.isAuthenticated() && this.hasRole('PO'));
   readonly canSwitchWorkspace = computed(
     () => this.isSuperAdmin() && !!this.profile()?.can_select_workspace,
@@ -81,8 +87,8 @@ export class AuthService {
       if (!this.isAuthenticated()) return;
       if (this.idleExpiresAt && Date.now() >= this.idleExpiresAt) {
         this.expire();
-      } else if (!this.sessionWarning() && Date.now() >= this.accessExpiresAt - 30000) {
-        void this.refresh().catch(() => this.expire());
+      } else if (!this.sessionUnavailable() && !this.sessionWarning() && Date.now() >= this.accessExpiresAt - 30000) {
+        void this.refresh().catch((error) => this.handleRefreshFailure(error, true));
       }
     };
     const timer = setInterval(checkSession, 1000);
@@ -100,6 +106,13 @@ export class AuthService {
     return (this.initialization ??= this.restore());
   }
 
+  retrySession(): Promise<void> {
+    if (!this.sessionUnavailable()) return Promise.resolve();
+    return (this.sessionRetry ??= this.restore().finally(() => {
+      this.sessionRetry = undefined;
+    }));
+  }
+
   private async restore(): Promise<void> {
     if (this.pendingSignOut()) {
       this.clear();
@@ -111,13 +124,23 @@ export class AuthService {
       return;
     }
     try {
-      const response = await this.request<AuthResponse>('/auth/state');
-      if (response.state !== 'signed_out') await this.apply(response);
-      else {
+      if (this.access) {
         await this.refresh();
-        await this.loadProfile();
+        if (!this._session()) await this.loadProfile();
+      } else {
+        const response = await this.request<AuthResponse>('/auth/state');
+        if (response.state !== 'signed_out') await this.apply(response);
+        else {
+          await this.refresh();
+          await this.loadProfile();
+        }
       }
+      this.sessionUnavailable.set(false);
     } catch (error) {
+      if (isTemporaryFailure(error)) {
+        this.sessionUnavailable.set(true);
+        return;
+      }
       this.clear();
       if (!(error instanceof ApiError && error.status === 401)) {
         this.sessionError.set(
@@ -135,11 +158,19 @@ export class AuthService {
       from(
         (async () => {
           if (this.pendingSignOut()) await this.finishSignOut();
+          const normalizedEmail = email.trim();
+          if (this.access && this.sessionUnavailable() && this.pendingLoginEmail === normalizedEmail) {
+            await this.retrySession();
+            if (this.sessionUnavailable())
+              throw new ApiError('Service temporarily unavailable', 503, 'service_unavailable');
+            if (this.isAuthenticated()) return { requiresMfa: false, user: this.currentUser() };
+          }
           this.clear();
           this.sessionError.set('');
-          await this.apply(
-            await this.request<AuthResponse>('/auth/login', { email: email.trim(), password }),
-          );
+          const response = await this.request<AuthResponse>('/auth/login', { email: normalizedEmail, password });
+          this.pendingLoginEmail = normalizedEmail;
+          await this.apply(response);
+          this.pendingLoginEmail = undefined;
           return { requiresMfa: this.state().startsWith('mfa_'), user: this.currentUser() };
         })(),
       ),
@@ -376,7 +407,8 @@ export class AuthService {
         this.acceptToken(response);
         await this.loadProfile();
       } catch (error) {
-        this.clear();
+        if (isTemporaryFailure(error)) this.sessionUnavailable.set(true);
+        else this.clear();
         throw error;
       }
     } else {
@@ -520,6 +552,21 @@ export class AuthService {
     return this.refreshInFlight;
   }
 
+  private handleRefreshFailure(error: unknown, redirect = false): void {
+    if (accessFailure(error) !== 'unavailable') {
+      this.expire();
+      return;
+    }
+    if (!this.sessionUnavailable()) {
+      this.sessionUnavailable.set(true);
+      if (redirect && !isUnattendedWallboard(this.router.url) && !this.router.currentNavigation())
+        void this.router.navigateByUrl(
+          accessFailureRoute(this.router, 'unavailable', this.router.url),
+          { replaceUrl: true },
+        );
+    }
+  }
+
   async api<T>(
     path: string,
     body?: unknown,
@@ -531,7 +578,7 @@ export class AuthService {
       try {
         await this.refresh();
       } catch (error) {
-        this.expire();
+        this.handleRefreshFailure(error);
         throw error;
       }
     }
@@ -551,7 +598,7 @@ export class AuthService {
         try {
           await this.refresh();
         } catch (refreshError) {
-          this.expire();
+          this.handleRefreshFailure(refreshError);
           throw refreshError;
         }
         try {
@@ -628,7 +675,7 @@ export class AuthService {
         body: multipart || binary ? body : body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new Error('Unable to reach CareVerity. Check your connection and try again.');
+      throw new ApiError('Unable to reach CareVerity. Check your connection and try again.', 0, 'network_unavailable');
     }
     if (response.status === 204) return undefined as T;
     if (response.ok && responseType === 'blob') return (await response.blob()) as T;
@@ -651,16 +698,19 @@ export class AuthService {
   private expire(): void {
     this.clear();
     this.sessionError.set('Your session has ended. Please sign in again to continue.');
-    if (!isUnattendedWallboard(this.router.url)) void this.router.navigateByUrl('/auth/sign-in');
+    if (!isUnattendedWallboard(this.router.url) && !this.router.currentNavigation())
+      void this.router.navigateByUrl('/auth/sign-in');
   }
   private clear(): void {
     this.generation++;
     this.access = null;
+    this.pendingLoginEmail = undefined;
     this.accessExpiresAt = 0;
     this.idleExpiresAt = 0;
     this.sessionDeadline.set(0);
     this.absoluteDeadline.set(0);
     this.sessionContinuationError.set('');
+    this.sessionUnavailable.set(false);
     this.continuingSession.set(false);
     this.lastActivity = 0;
     this._session.set(null);
