@@ -1,3 +1,4 @@
+import { SurveyApi, surveyError } from './survey-api';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -12,10 +13,9 @@ import {
   Question,
   QuestionType,
   SETTINGS,
-  STAFF_SURVEY,
+  staffTemplate,
   Survey,
-  SurveyDemo,
-} from './survey-demo';
+} from './survey-models';
 import { SurveyQuestion } from './survey-question';
 import { SurveyRespondent } from './survey-respondent';
 
@@ -27,7 +27,7 @@ import { SurveyRespondent } from './survey-respondent';
 export class SurveyBuilder {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  protected readonly demo = inject(SurveyDemo);
+  protected readonly api = inject(SurveyApi);
   protected readonly audiences = AUDIENCES;
   protected readonly types = QUESTION_TYPES;
   protected readonly settings = SETTINGS;
@@ -38,6 +38,10 @@ export class SurveyBuilder {
   protected readonly draft = signal(this.initial());
   protected readonly expanded = signal<string[]>([]);
   protected readonly preview = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly writable = computed(
+    () => !this.busy() && (this.draft().etag ? this.api.canEdit() : this.api.canCreate()),
+  );
   protected readonly message = signal('');
   protected readonly error = signal('');
   protected readonly count = computed(() => this.draft().questions.filter(isQuestion).length);
@@ -51,7 +55,7 @@ export class SurveyBuilder {
   );
   protected readonly missing = computed(() => {
     const id = this.query().get('survey');
-    return !!id && !this.demo.surveys().some((item) => item.id === id);
+    return !!id && !this.api.surveys().some((item) => item.id === id);
   });
   private draggedType?: QuestionType;
   private draggedItem?: string;
@@ -72,13 +76,15 @@ export class SurveyBuilder {
   }
 
   private initial(): Survey {
+    if (this.query().get('template') === 'staff') return staffTemplate();
     const id = this.query().get('survey');
-    const source = this.demo.surveys().find((item) => item.id === id);
+    const source = this.api.surveys().find((item) => item.id === id);
     if (!source) return emptySurvey();
     const copy = structuredClone(source);
     if (this.query().has('copy')) {
       return {
         ...copy,
+        etag: undefined,
         id: crypto.randomUUID(),
         title: copy.title + ' (copy)',
         status: 'Draft',
@@ -125,12 +131,7 @@ export class SurveyBuilder {
   }
 
   protected loadTemplate(): void {
-    const sample = this.demo.surveys().find((survey) => survey.id === STAFF_SURVEY);
-    if (sample)
-      this.set(
-        'questions',
-        sample.questions.map((item) => ({ ...structuredClone(item), id: crypto.randomUUID() })),
-      );
+    this.set('questions', staffTemplate().questions);
   }
 
   protected kind(type: QuestionType) {
@@ -220,15 +221,16 @@ export class SurveyBuilder {
     dialog.showModal();
   }
 
-  protected save(intent: 'draft' | 'publish' | 'schedule'): void {
+  protected async save(intent: 'draft' | 'publish' | 'schedule'): Promise<void> {
+    if (!this.writable()) return;
     const current = this.draft();
     const status = intent === 'publish' ? 'Published' : current.status;
     if (!this.validate(intent !== 'draft' || status === 'Published')) return;
-    const original = this.demo.surveys().find((item) => item.id === current.id);
+    const original = this.api.surveys().find((item) => item.id === current.id);
     if (
       original &&
       original.audience !== current.audience &&
-      this.demo.assignments().some((item) => item.surveyId === current.id)
+      this.api.assignments().some((item) => item.surveyId === current.id)
     ) {
       this.error.set(
         'This survey has assignments. Copy it to create a version for a different audience.',
@@ -236,18 +238,26 @@ export class SurveyBuilder {
       return;
     }
     const updated: Survey = { ...current, title: current.title.trim(), status };
-    if (!this.demo.saveSurvey(updated)) {
-      this.error.set('The browser could not save the survey.');
+    this.busy.set(true);
+    try {
+      this.draft.set(await this.api.saveSurvey(updated));
+    } catch (error) {
+      this.error.set(surveyError(error, 'Could not save the survey.'));
       return;
+    } finally {
+      this.busy.set(false);
     }
-    this.draft.set(updated);
     if (intent === 'schedule') {
       void this.router.navigate(['/manage/surveys/assignments'], {
         queryParams: { survey: current.id },
       });
       return;
     }
-    if (this.query().get('survey') !== current.id || this.query().has('copy'))
+    if (
+      this.query().get('survey') !== current.id ||
+      this.query().has('copy') ||
+      this.query().has('template')
+    )
       void this.router.navigate([], {
         relativeTo: this.route,
         queryParams: { survey: current.id },
@@ -256,7 +266,7 @@ export class SurveyBuilder {
     this.message.set(
       status === 'Published'
         ? 'Survey saved as published. Set up a schedule to make it available.'
-        : 'Draft saved in this browser.',
+        : 'Survey draft saved.',
     );
   }
 

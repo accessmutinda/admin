@@ -26,7 +26,7 @@
     <label
       >Service<select [ngModel]="location()" (ngModelChange)="location.set($event); reset()">
         <option value="">All Services</option>
-        @for (item of locations; track item) {
+        @for (item of locations(); track item) {
           <option>{{ item }}</option>
         }
       </select></label
@@ -34,7 +34,7 @@
     <label
       >Survey<select [ngModel]="survey()" (ngModelChange)="survey.set($event); reset()">
         <option value="">All Surveys</option>
-        @for (item of demo.surveys(); track item.id) {
+        @for (item of api.surveys(); track item.id) {
           <option [value]="item.id">{{ item.title }}</option>
         }
       </select></label
@@ -205,11 +205,33 @@
                 >
               </dd>
             </div>
-            @if (item.sampleProfile) {
+            @if (item.respondentName) {
+              <div>
+                <dt>Respondent</dt>
+                <dd>{{ item.respondentName }}</dd>
+              </div>
+            }
+            @if (item.serviceUserId) {
               <div>
                 <dt>Service User</dt>
                 <dd>
-                  <a [routerLink]="['/manage/clients', sample, 'surveys']">View Demo Profile</a>
+                  <a [routerLink]="['/manage/clients', item.serviceUserId, 'surveys']">{{
+                    item.serviceUserName || 'View Profile'
+                  }}</a>
+                </dd>
+              </div>
+            }
+            @if (
+              item.followUpRequested &&
+              item.serviceUserId &&
+              access.canPath('/manage/clients/' + item.serviceUserId + '/family')
+            ) {
+              <div>
+                <dt>Follow-up</dt>
+                <dd>
+                  <a [routerLink]="['/manage/clients', item.serviceUserId, 'family']"
+                    >Open Family Access</a
+                  >
                 </dd>
               </div>
             }
@@ -239,6 +261,13 @@
             Action History ({{ item.history?.length ?? 0 }})
           </button>
         </div>
+        @if (item.qualityActionId) {
+          <a
+            routerLink="/manage/quality/workspace"
+            [queryParams]="{ tab: 'Corrective actions', action: item.qualityActionId }"
+            >Open Quality Actions</a
+          >
+        }
         @if (history()) {
           <ul class="history">
             @for (event of item.history; track $index) {
@@ -270,11 +299,9 @@
           >
           <label
             >Owner<select [ngModel]="action().owner" (ngModelChange)="change('owner', $event)">
-              @for (
-                value of ['Care Home Manager', 'Line Manager', 'Quality Lead', 'Safeguarding Lead'];
-                track value
-              ) {
-                <option>{{ value }}</option>
+              <option value="">Choose an owner…</option>
+              @for (owner of api.owners(); track owner.id) {
+                <option [value]="owner.id">{{ owner.label }}</option>
               }
             </select></label
           >
@@ -340,15 +367,23 @@
             [ngModel]="action().qip"
             (ngModelChange)="change('qip', $event)"
           />
-          Link to Demo Quality Improvement Plan</label
+          Link to Quality Improvement Plan</label
         >
         @if (error()) {
           <p class="feedback error" role="alert">{{ error() }}</p>
         }
         <div class="actions action-buttons">
-          <button class="button" (click)="commit('assign')">Assign Action</button>
-          <button class="button" (click)="commit('resolve')">Mark Resolved</button>
-          <button class="button primary" (click)="commit('qip')">
+          <button class="button" [disabled]="busy() || !api.canPlan()" (click)="commit('assign')">
+            Assign Action
+          </button>
+          <button class="button" [disabled]="busy() || !api.canPlan()" (click)="commit('resolve')">
+            Mark Resolved
+          </button>
+          <button
+            class="button primary"
+            [disabled]="busy() || !api.canPlan()"
+            (click)="commit('qip')"
+          >
             Add to Quality Improvement Plan
           </button>
         </div>

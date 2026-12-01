@@ -1,3 +1,5 @@
+import { CompanyAccessService } from '../../../core/access/company-access.service';
+import { SurveyApi, surveyError } from './survey-api';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,14 +8,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import {
   ACTION_TYPES,
   ActionPlan,
-  demoDate,
+  surveyDate,
   emptyAction,
-  LOCATIONS,
   Response,
-  SAMPLE_PROFILE,
-  SurveyDemo,
   THEMES,
-} from './survey-demo';
+} from './survey-models';
 
 const TABS = [
   'All Responses',
@@ -32,12 +31,13 @@ const PAGE_SIZE = 7;
   templateUrl: './survey-review.html',
 })
 export class SurveyReview {
-  protected readonly demo = inject(SurveyDemo);
+  protected readonly api = inject(SurveyApi);
+  protected readonly access = inject(CompanyAccessService);
   protected readonly tabs = TABS;
-  protected readonly locations = LOCATIONS;
+  protected readonly locations = this.api.locations;
   protected readonly themes = THEMES;
   protected readonly types = ACTION_TYPES;
-  protected readonly sample = SAMPLE_PROFILE;
+  protected readonly busy = signal(false);
   private readonly route = inject(ActivatedRoute);
   private readonly query = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -58,11 +58,11 @@ export class SurveyReview {
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly baseRows = computed(() =>
-    this.demo
+    this.api
       .responses()
       .filter(
         (item) =>
-          (!this.period() || item.date >= demoDate(-Number(this.period()))) &&
+          (!this.period() || item.date >= surveyDate(-Number(this.period()))) &&
           (!this.location() || this.location() === item.location) &&
           (!this.survey() || this.survey() === item.surveyId) &&
           (!this.sentiment() || this.sentiment() === item.sentiment) &&
@@ -90,7 +90,7 @@ export class SurveyReview {
     () => this.filtered().find((item) => item.id === this.selectedId()) ?? this.visible()[0],
   );
   protected readonly metrics = computed(() => {
-    const rows = this.demo.responses();
+    const rows = this.api.responses();
     return [
       { label: 'Total Responses', value: rows.length, icon: 'forum', tone: 'blue' },
       {
@@ -126,7 +126,7 @@ export class SurveyReview {
       {
         label: 'Overdue Actions',
         value: rows.filter(
-          (item) => item.status === 'In Progress' && item.action && item.action.due < demoDate(),
+          (item) => item.status === 'In Progress' && item.action && item.action.due < surveyDate(),
         ).length,
         icon: 'flag',
         tone: 'red',
@@ -152,9 +152,8 @@ export class SurveyReview {
       const row = this.selected();
       untracked(() => {
         const plan = emptyAction(row?.theme ?? THEMES[0]);
-        const assignment = this.demo.assignments().find((item) => item.id === row?.assignmentId);
-        if (assignment?.escalation && row?.score != null && row.score <= assignment.threshold) {
-          plan.owner = assignment.escalateTo;
+        if (row?.escalated) {
+          plan.owner = row.suggestedOwner ?? '';
           plan.priority = 'High';
         }
         this.action.set(row?.action ? structuredClone(row.action) : plan);
@@ -198,9 +197,9 @@ export class SurveyReview {
     this.notice.set('');
   }
 
-  protected commit(intent: 'assign' | 'resolve' | 'qip'): void {
+  protected async commit(intent: 'assign' | 'resolve' | 'qip'): Promise<void> {
     const row = this.selected();
-    if (!row) return;
+    if (!row || !this.api.canPlan() || this.busy()) return;
     const goal = this.action();
     if (intent !== 'resolve' && (!goal.notes.trim() || !goal.due)) {
       this.error.set('Enter an action description and due date before saving.');
@@ -211,11 +210,16 @@ export class SurveyReview {
       intent === 'resolve'
         ? 'Marked resolved'
         : intent === 'qip'
-          ? 'Linked to demo Quality Improvement Plan'
-          : 'Action assigned to ' + action.owner;
-    if (!this.demo.plan(row.id, action, intent === 'resolve' ? 'Resolved' : 'In Progress', event)) {
-      this.error.set('The browser could not save this action.');
+          ? 'Linked to the Quality Improvement Plan'
+          : 'Action assigned';
+    this.busy.set(true);
+    try {
+      await this.api.plan(row, action, intent);
+    } catch (error) {
+      this.error.set(surveyError(error, 'Could not save the action.'));
       return;
+    } finally {
+      this.busy.set(false);
     }
     this.notice.set(event + '.');
   }

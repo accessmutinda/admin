@@ -1,5 +1,6 @@
+import { SurveyApi } from './survey-api';
 import { SurveyDesign } from './survey-design';
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ModuleDesign } from '../shared/module-design';
 import { SurveyInsights } from './survey-insights';
@@ -7,6 +8,7 @@ import { SurveyRespondent } from './survey-respondent';
 
 @Component({
   selector: 'cv-survey-workspace',
+  providers: [SurveyApi],
   imports: [SurveyDesign, RouterOutlet, RouterLink, RouterLinkActive, ModuleDesign],
   template: `
     <cv-module-design />
@@ -26,12 +28,31 @@ import { SurveyRespondent } from './survey-respondent';
           </a>
         }
       </nav>
-      <span class="badge demo-badge">Demo data</span>
     </div>
-    <router-outlet />
+    @if (api.ready()) {
+      <router-outlet />
+    } @else {
+      <div class="survey-ui">
+        @if (api.error()) {
+          <p class="feedback error" role="alert">{{ api.error() }}</p>
+          <button class="button" (click)="api.load()">Retry</button>
+        } @else {
+          <p class="feedback" role="status">Loading surveys…</p>
+        }
+      </div>
+    }
   `,
 })
 export class SurveyWorkspace {
+  protected readonly api = inject(SurveyApi);
+
+  constructor() {
+    effect(() => {
+      this.api.company();
+      untracked(() => void this.api.load());
+    });
+  }
+
   protected readonly sections = [
     { path: '', label: 'Overview', icon: 'dashboard' },
     { path: 'builder', label: 'Survey Builder', icon: 'edit_note' },

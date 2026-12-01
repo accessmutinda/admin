@@ -12,10 +12,10 @@
     </div>
     @if (analytics()) {
       <div class="actions">
-        <button class="button" (click)="exportCsv()">
+        <button class="button" [disabled]="!api.canExport()" (click)="exportCsv()">
           <span class="material-symbols-outlined" aria-hidden="true">download</span> Export CSV
         </button>
-        <button class="button primary" (click)="print()">
+        <button class="button primary" [disabled]="!api.canExport()" (click)="print()">
           <span class="material-symbols-outlined" aria-hidden="true">description</span> Print Report
         </button>
       </div>
@@ -42,7 +42,7 @@
       <label
         >Service / Location<select [ngModel]="location()" (ngModelChange)="location.set($event)">
           <option value="">All Services</option>
-          @for (value of locations; track value) {
+          @for (value of locations(); track value) {
             <option>{{ value }}</option>
           }
         </select></label
@@ -85,7 +85,7 @@
           <a
             class="create-link"
             routerLink="/manage/surveys/builder"
-            [queryParams]="{ survey: staff, copy: 1 }"
+            [queryParams]="{ template: 'staff' }"
             ><span class="material-symbols-outlined" aria-hidden="true">description</span> Use Staff
             Template</a
           >
@@ -191,8 +191,8 @@
       </section>
       <section class="panel">
         <h2>
-          <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span> Try a
-          Respondent View
+          <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span> Open a
+          Respondent Portal
         </h2>
         @for (
           view of [
@@ -206,7 +206,7 @@
               label: 'Service User Surveys',
               hint: 'Easy Read, Visual Choice and Voice Assisted',
               icon: 'accessibility_new',
-              path: '/manage/clients/' + profile + '/surveys',
+              path: '/manage/clients',
             },
             {
               label: 'Family & Advocate Survey',
@@ -250,7 +250,7 @@
         <span class="material-symbols-outlined" aria-hidden="true">library_books</span> Survey
         Library
       </h2>
-      @for (survey of demo.surveys(); track survey.id) {
+      @for (survey of api.surveys(); track survey.id) {
         <div class="survey-list-item spread">
           <div>
             <h3>{{ survey.title }}</h3>

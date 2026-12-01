@@ -1,3 +1,4 @@
+import { PortalEntry, ResponseData, SurveyApi, surveyError } from './survey-api';
 import { SurveyDesign } from './survey-design';
 import {
   afterNextRender,
@@ -9,6 +10,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -20,17 +22,12 @@ import {
   Answers,
   Assignment,
   Audience,
-  demoDate,
   FamilyDraft,
   isQuestion,
-  LOCATIONS,
   Question,
-  sentiment,
   Survey,
-  SurveyDemo,
   SurveyMode,
-  THEMES,
-} from './survey-demo';
+} from './survey-models';
 import { SurveyQuestion } from './survey-question';
 
 const TITLES: Record<SurveyMode, string> = {
@@ -38,20 +35,6 @@ const TITLES: Record<SurveyMode, string> = {
   visual: 'Autism-Friendly Visual Choice Survey',
   voice: 'Dementia-Friendly Voice-Assisted Survey',
 };
-const VISUAL = [
-  'What did you think about today’s visit?',
-  'Did the care worker listen?',
-  'Did you feel safe?',
-  'Could you choose what to do?',
-  'What did you think about the activities?',
-];
-const VOICE = [
-  'Did our care worker help you kindly today?',
-  'Did we listen to you?',
-  'Did you feel safe with us?',
-  'Could you choose what to do?',
-  'Did you enjoy your activities?',
-];
 const FAMILY_DRAFT: FamilyDraft = {
   relationship: '',
   anonymous: false,
@@ -64,16 +47,27 @@ const FAMILY_DRAFT: FamilyDraft = {
 
 @Component({
   selector: 'cv-survey-respondent',
+  providers: [SurveyApi],
   imports: [SurveyDesign, FormsModule, RouterLink, SurveyQuestion],
   templateUrl: './survey-respondent.html',
 })
 export class SurveyRespondent {
   readonly audience = input<Audience>('Staff');
   readonly previewSurvey = input<Survey>();
-  readonly sampleProfile = input(false);
+  readonly clientId = input('');
+  readonly submitted = output<void>();
   readonly linkParams = input<{ preview?: string }>({});
   readonly homeLink = input<string | string[]>('/staff-portal/surveys');
-  protected readonly demo = inject(SurveyDemo);
+  private readonly api = inject(SurveyApi);
+  protected readonly entries = signal<PortalEntry[]>([]);
+  protected readonly loading = signal(false);
+  protected readonly loadError = signal('');
+  protected readonly busy = signal(false);
+  protected readonly readOnly = computed(
+    () => !!this.previewSurvey() || this.linkParams().preview === '1',
+  );
+  private loadSequence = 0;
+  private attemptKey = crypto.randomUUID();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
@@ -85,34 +79,14 @@ export class SurveyRespondent {
     return mode === 'visual' || mode === 'voice' ? mode : 'easy';
   });
   protected readonly title = computed(() => TITLES[this.mode()]);
-  protected readonly available = computed(() =>
-    this.demo
-      .assignments()
-      .filter(
-        (item) =>
-          item.audience === this.audience() &&
-          this.demo.assignmentStatus(item) === 'Active' &&
-          this.demo
-            .surveys()
-            .some(
-              (survey) =>
-                survey.id === item.surveyId &&
-                survey.status === 'Published' &&
-                survey.audience === item.audience,
-            ),
-      ),
-  );
   protected readonly assignmentId = computed(() => this.query().get('assignment') ?? '');
+  private readonly entry = computed(() =>
+    this.entries().find((item) => item.assignment.id === this.assignmentId()),
+  );
   protected readonly assignment = computed(() =>
-    this.previewSurvey()
-      ? undefined
-      : this.available().find((item) => item.id === this.assignmentId()),
+    this.previewSurvey() ? undefined : this.entry()?.assignment,
   );
-  protected readonly survey = computed(
-    () =>
-      this.previewSurvey() ??
-      this.demo.surveys().find((item) => item.id === this.assignment()?.surveyId),
-  );
+  protected readonly survey = computed(() => this.previewSurvey() ?? this.entry()?.survey);
   protected readonly family = computed(() => this.survey()?.audience === 'Family / Advocates');
   protected readonly assisted = computed(() => this.survey()?.audience === 'Service Users');
   protected readonly large = signal(true);
@@ -148,17 +122,21 @@ export class SurveyRespondent {
     return pages.filter((page) => page.some(isQuestion));
   });
   protected readonly pageQuestions = computed(() => this.questionPages()[this.current()] ?? []);
-  protected readonly previousSubmission = computed(() => {
-    const survey = this.survey();
-    const item = this.assignment();
-    return (
-      !this.previewSurvey() && !!survey?.settings.once && !!item && this.demo.completed(item.id)
-    );
-  });
+  protected readonly previousSubmission = computed(
+    () => !this.readOnly() && !!this.survey()?.settings.once && !!this.entry()?.completed,
+  );
   protected readonly speechAvailable =
     typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 
   constructor() {
+    effect(() => {
+      if (this.previewSurvey()) return;
+      this.audience();
+      this.clientId();
+      this.linkParams().preview;
+      this.api.company();
+      untracked(() => void this.load());
+    });
     effect(() => {
       const assignment = this.assignment()?.id;
       this.survey()?.id;
@@ -171,14 +149,12 @@ export class SurveyRespondent {
         this.notice.set('');
         this.error.set('');
         this.helped.set(false);
+        this.attemptKey = crypto.randomUUID();
         this.usedVoice.set(false);
         this.large.set(!!settings?.large);
         this.plain.set(!!settings?.plain);
         this.pictures.set(true);
-        const draft =
-          assignment && !this.previewSurvey()
-            ? this.demo.draft<FamilyDraft>(assignment)
-            : undefined;
+        const draft = this.entry()?.draft;
         this.familyDraft.set(
           draft ?? { ...structuredClone(FAMILY_DRAFT), anonymous: !!settings?.anonymous },
         );
@@ -190,8 +166,20 @@ export class SurveyRespondent {
     inject(DestroyRef).onDestroy(() => this.stopSpeech());
   }
 
-  protected surveyFor(id: string): Survey | undefined {
-    return this.demo.surveys().find((item) => item.id === id);
+  protected async load(): Promise<void> {
+    const sequence = ++this.loadSequence;
+    this.entries.set([]);
+    this.loadError.set('');
+    this.loading.set(true);
+    try {
+      const result = await this.api.portal(this.audience(), this.clientId(), this.readOnly());
+      if (sequence === this.loadSequence) this.entries.set(result.entries);
+    } catch (error) {
+      if (sequence === this.loadSequence)
+        this.loadError.set(surveyError(error, 'Could not load assigned surveys.'));
+    } finally {
+      if (sequence === this.loadSequence) this.loading.set(false);
+    }
   }
 
   protected confirmConsent(value: boolean): void {
@@ -200,21 +188,13 @@ export class SurveyRespondent {
   }
 
   protected labelFor(item: Question): string {
-    const index = this.survey()?.questions.indexOf(item) ?? -1;
-    if (item.id.startsWith('service-experience-') && this.plain()) {
-      if (this.mode() === 'voice') return VOICE[index] ?? item.prompt;
-      if (this.mode() === 'visual') return VISUAL[index] ?? item.prompt;
-    }
     return this.assisted() && this.plain() ? item.plain || item.prompt : item.prompt;
   }
 
   protected displayed(item: Question): Question {
-    if (!this.assisted() || !item.id.startsWith('service-experience-') || item.type !== 'emoji')
-      return item;
-    if (this.mode() === 'voice') return { ...item, options: ['Yes', 'A little', 'No'] };
-    if (this.mode() === 'visual')
-      return { ...item, options: ['Very good', 'Okay', 'Not good', 'I want help'] };
-    return item;
+    return this.assisted() && this.mode() === 'visual' && item.type === 'emoji'
+      ? { ...item, options: [...item.options, 'I want help'] }
+      : item;
   }
 
   protected answer(id: string, value: Answer): void {
@@ -231,23 +211,31 @@ export class SurveyRespondent {
     this.error.set('');
   }
 
-  protected saveForLater(): void {
+  protected async saveForLater(): Promise<void> {
     const item = this.assignment();
-    if (!item || this.previewSurvey()) return;
-    const saved = this.demo.saveDraft(item.id, {
-      ...this.familyDraft(),
-      answers: this.answers(),
-      consent: this.consent(),
-    });
-    this.notice.set(
-      saved ? 'Draft saved in this browser. Open this survey again to finish it.' : '',
-    );
-    this.error.set(saved ? '' : 'The browser could not save your draft.');
+    if (!item || this.readOnly() || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const data = this.responseData();
+      await this.api.respond(this.audience(), this.clientId(), item.id, data);
+      this.entries.update((entries) =>
+        entries.map((entry) =>
+          entry.assignment.id === item.id ? { ...entry, draft: data } : entry,
+        ),
+      );
+      if (this.assignment()?.id === item.id)
+        this.notice.set('Draft saved. Open this survey again to finish it.');
+    } catch (error) {
+      this.error.set(surveyError(error, 'Could not save the draft.'));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected next(skip = false): void {
     const survey = this.survey();
-    if (!survey) return;
+    if (!survey || this.busy()) return;
     const item = this.assignment();
     if (item?.consent && !this.consent()) {
       this.error.set('Please confirm that you agree to take part.');
@@ -274,7 +262,7 @@ export class SurveyRespondent {
       this.goTo(this.current() + 1);
       return;
     }
-    if (this.previewSurvey()) {
+    if (this.readOnly()) {
       this.finish();
       return;
     }
@@ -284,7 +272,7 @@ export class SurveyRespondent {
       return;
     }
     if (!item || this.previousSubmission()) return;
-    this.submit(survey, item, family);
+    void this.submit(item);
   }
 
   protected goTo(page: number): void {
@@ -309,51 +297,7 @@ export class SurveyRespondent {
     );
   }
 
-  private submit(survey: Survey, item: Assignment, family: FamilyDraft): void {
-    const questions = survey.questions.filter(isQuestion);
-    const scores: number[] = [];
-    const details = questions.flatMap((q) => {
-      const value = this.answers()[q.id];
-      if (!value || (Array.isArray(value) && !value.some(Boolean))) return [];
-      const shown = this.displayed(q);
-      const index = typeof value === 'string' ? shown.options.indexOf(value) : -1;
-      if (q.type === 'matrix' && Array.isArray(value))
-        scores.push(...value.filter(Boolean).map(Number));
-      if (index >= 0 && q.type === 'rating') scores.push(index + 1);
-      if (index >= 0 && q.type === 'emoji' && value !== 'I want help')
-        scores.push(
-          5 -
-            (index * 4) /
-              Math.max(1, shown.options.filter((option) => option !== 'I want help').length - 1),
-        );
-      if (q.type === 'yes-no' && index >= 0) scores.push(index === 0 ? 5 : 1);
-      return [
-        {
-          prompt: this.labelFor(q),
-          value: Array.isArray(value)
-            ? (q.type === 'matrix'
-                ? value.map((v, i) => (v ? shown.options[i] + ' ' + v + '/5' : '')).filter(Boolean)
-                : value
-              ).join(', ')
-            : value.trim(),
-        },
-      ];
-    });
-    const anonymous =
-      item.anonymous || survey.settings.anonymous || (this.family() && family.anonymous);
-    const followup = this.family() && family.followup && !anonymous;
-    if (this.family() && !anonymous)
-      details.unshift({ prompt: 'Relationship', value: family.relationship });
-    if (followup)
-      details.push({
-        prompt: 'Follow-up requested',
-        value: [family.contact, family.time].filter(Boolean).join(' · '),
-      });
-    if (this.helped()) details.push({ prompt: 'Completion', value: 'Caregiver assisted' });
-    const score = scores.length
-      ? Math.round((scores.reduce((sum, n) => sum + n, 0) / scores.length) * 100) / 100
-      : null;
-    const help = Object.values(this.answers()).includes('I want help');
+  private responseData(): ResponseData {
     const preferences = [
       ...(this.assisted() && this.large() ? ['Large Text'] : []),
       ...(this.assisted() && this.contrast() ? ['High Contrast'] : []),
@@ -362,46 +306,43 @@ export class SurveyRespondent {
       ...(this.usedVoice() ? ['Voice Playback'] : []),
       ...(this.assisted() && this.lowSensory() ? ['Low Sensory Mode'] : []),
     ];
-    const comment = questions
-      .filter((q) => q.type === 'text')
-      .map((q) => this.answers()[q.id])
-      .find((answer) => typeof answer === 'string' && answer.trim());
-    const saved = this.demo.addResponse(
-      {
-        id: 'RSP-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
-        assignmentId: item.id,
-        surveyId: survey.id,
-        title: survey.title,
-        audience: survey.audience,
-        date: demoDate(),
-        location: LOCATIONS[0],
-        score,
-        sentiment: sentiment(score),
-        theme: survey.audience === 'Staff' ? THEMES[4] : THEMES[0],
-        status:
-          followup || help || (item.escalation && score !== null && score <= item.threshold)
-            ? 'Needs Action'
-            : 'New',
-        message:
-          typeof comment === 'string'
-            ? comment.trim()
-            : help
-              ? 'The respondent asked for help.'
-              : 'Survey answers submitted.',
-        answers: details,
-        mode: this.assisted()
-          ? { easy: 'Easy Read', voice: 'Voice Assisted', visual: 'Visual Choice' }[this.mode()]
-          : 'Standard',
-        preferences,
-        sampleProfile: this.sampleProfile() && !anonymous,
-      },
-      survey.settings.once,
-    );
-    if (!saved) {
-      this.error.set('This response could not be saved in this browser.');
-      return;
+    return {
+      ...this.familyDraft(),
+      answers: this.answers(),
+      consent: this.consent(),
+      preferences,
+      mode: this.assisted()
+        ? { easy: 'Easy Read', voice: 'Voice Assisted', visual: 'Visual Choice' }[this.mode()]
+        : 'Standard',
+      assisted: this.helped(),
+    };
+  }
+
+  private async submit(item: Assignment): Promise<void> {
+    const company = this.api.company();
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.api.respond(
+        this.audience(),
+        this.clientId(),
+        item.id,
+        this.responseData(),
+        this.attemptKey,
+      );
+      if (company !== this.api.company()) return;
+      this.entries.update((entries) =>
+        entries.map((entry) =>
+          entry.assignment.id === item.id ? { ...entry, completed: true, draft: null } : entry,
+        ),
+      );
+      if (this.assignment()?.id === item.id) this.finish();
+      this.submitted.emit();
+    } catch (error) {
+      this.error.set(surveyError(error, 'Could not submit the response.'));
+    } finally {
+      this.busy.set(false);
     }
-    this.finish();
   }
 
   private utterance?: SpeechSynthesisUtterance;

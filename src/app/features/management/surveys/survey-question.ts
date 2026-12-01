@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { Answer, FACES, Question } from './survey-demo';
+import { Answer, FACES, Question } from './survey-models';
 
 @Component({
   selector: 'cv-survey-question',

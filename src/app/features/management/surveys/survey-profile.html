@@ -1,42 +1,24 @@
 <cv-survey-design />
 <cv-module-design />
-@if (sample()) {
+@if (api.detailPending(id())) {
+  <cv-service-user-state [loading]="true" />
+} @else if (realClient(); as client) {
+  <cv-care-header [client]="client" active="surveys" />
   <div class="survey-ui">
-    @if (form()) {
-      <cv-survey-respondent audience="Service Users" [homeLink]="home" [sampleProfile]="true" />
-    } @else {
+    @if (!form()) {
       <header class="page-title spread">
         <div>
-          <h1>Service User Profile</h1>
+          <h1>Surveys &amp; Feedback</h1>
           <p>Survey results, accessibility preferences and feedback outcomes.</p>
         </div>
-        <a class="button" routerLink="/manage/surveys"
-          ><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> Surveys
-          Dashboard</a
-        >
+        @if (access.canPath('/manage/surveys')) {
+          <a class="button" routerLink="/manage/surveys">Surveys Dashboard</a>
+        }
       </header>
-      <section class="survey-hero profile-heading">
-        <img alt="" src="/demo/images/client-1.webp" width="78" height="78" />
-        <div>
-          <p class="survey-context">Fictional service user</p>
-          <h2>Margaret Collins</h2>
-          <p>Client ID SU-004721 · Acorn House · Residential Care</p>
-        </div>
-        <div>
-          <h3>Key Profile Notes</h3>
-          <p>Enjoys gardening and music. Prefers clear information with visual support.</p>
-        </div>
-        <div>
-          <h3>Primary Contacts</h3>
-          <p>Emma Collins · Daughter<br />David Collins · Son</p>
-        </div>
-      </section>
-      <div class="tabs">
-        <span class="button current"
-          ><span class="material-symbols-outlined" aria-hidden="true">chat</span> Surveys &amp;
-          Feedback</span
-        >
-      </div>
+      @if (historyError()) {
+        <p class="feedback error" role="alert">{{ historyError() }}</p>
+        <button class="button" (click)="loadHistory()">Retry history</button>
+      }
       <div class="grid survey-overview-grid">
         <section class="panel">
           <h2>
@@ -52,9 +34,13 @@
                 <strong class="profile-score">{{ (row.score ?? 0) * 20 }}%</strong>
               </div>
             </div>
-            <a routerLink="/manage/surveys/responses" [queryParams]="{ response: row.id }"
+            <a
+              [routerLink]="access.canPath('/manage/surveys') ? '/manage/surveys/responses' : null"
+              [queryParams]="{ response: row.id }"
               >View response <span aria-hidden="true">→</span></a
             >
+          } @else {
+            <p>No scored survey responses.</p>
           }
         </section>
         <section class="panel">
@@ -68,18 +54,14 @@
         <section class="panel">
           <h2>
             <span class="material-symbols-outlined" aria-hidden="true">accessibility_new</span>
-            Preferred Accessibility Method
+            Accessibility Used in the Latest Survey
           </h2>
-          <div class="canvas-heading">
-            <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
-            <div>
-              <h3>Easy-Read Text</h3>
-              <p>Margaret prefers simple wording and helpful pictures.</p>
-            </div>
-          </div>
           <div class="context-badges">
-            <span class="badge">Read Aloud</span><span class="badge">Emojis</span
-            ><span class="badge">Assisted Completion</span>
+            @for (preference of latest()?.preferences ?? []; track preference) {
+              <span class="badge">{{ preference }}</span>
+            } @empty {
+              <p>No accessibility preferences have been recorded.</p>
+            }
           </div>
         </section>
       </div>
@@ -92,7 +74,7 @@
           @for (row of family(); track row.id) {
             <a
               class="list-link"
-              routerLink="/manage/surveys/responses"
+              [routerLink]="access.canPath('/manage/surveys') ? '/manage/surveys/responses' : null"
               [queryParams]="{ response: row.id }"
               ><span
                 ><strong>{{ row.message }}</strong
@@ -111,7 +93,7 @@
           @for (row of actions(); track row.id) {
             <a
               class="list-link"
-              routerLink="/manage/surveys/responses"
+              [routerLink]="access.canPath('/manage/surveys') ? '/manage/surveys/responses' : null"
               [queryParams]="{ response: row.id }"
               ><span
                 ><strong>{{ row.action?.notes || row.action?.type }}</strong
@@ -131,7 +113,11 @@
         <ol class="timeline">
           @for (row of history(); track row.id) {
             <li>
-              <a routerLink="/manage/surveys/responses" [queryParams]="{ response: row.id }"
+              <a
+                [routerLink]="
+                  access.canPath('/manage/surveys') ? '/manage/surveys/responses' : null
+                "
+                [queryParams]="{ response: row.id }"
                 ><strong>{{ row.date | date: 'd MMM yyyy' }}</strong
                 ><span>{{ row.message }}</span
                 ><span class="badge" [attr.data-status]="row.status">{{ row.status }}</span></a
@@ -140,22 +126,13 @@
           }
         </ol>
       </section>
-      <cv-survey-respondent audience="Service Users" [homeLink]="home" [sampleProfile]="true" />
     }
-  </div>
-} @else if (api.detailPending(id())) {
-  <cv-service-user-state [loading]="true" />
-} @else if (realClient(); as client) {
-  <cv-care-header [client]="client" active="surveys" />
-  <div class="survey-ui">
-    <section class="panel">
-      <h1>Surveys &amp; Feedback</h1>
-      <p>
-        Use the fictional service-user record to try survey responses, accessibility preferences and
-        outcomes.
-      </p>
-      <a class="button primary" [routerLink]="home">Open Demo Service User</a>
-    </section>
+    <cv-survey-respondent
+      audience="Service Users"
+      [clientId]="id()"
+      [homeLink]="home()"
+      (submitted)="loadHistory()"
+    />
   </div>
 } @else {
   <cv-service-user-state [message]="api.error()" (retry)="api.detail(id())" />

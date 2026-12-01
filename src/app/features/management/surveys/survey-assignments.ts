@@ -1,3 +1,4 @@
+import { SurveyApi, surveyError } from './survey-api';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,12 +9,12 @@ import {
   Audience,
   AUDIENCES,
   DELIVERY,
-  demoDate,
+  defaultMethod,
+  surveyDate,
   emptyAssignment,
   SCHEDULES,
   Survey,
-  SurveyDemo,
-} from './survey-demo';
+} from './survey-models';
 
 @Component({
   selector: 'cv-survey-assignments',
@@ -21,10 +22,25 @@ import {
   templateUrl: './survey-assignments.html',
 })
 export class SurveyAssignments {
-  protected readonly demo = inject(SurveyDemo);
+  protected readonly api = inject(SurveyApi);
   protected readonly audiences = AUDIENCES;
-  protected readonly scheduleTypes = SCHEDULES;
+  protected readonly scheduleTypes = computed(() =>
+    this.audience() === 'Staff' ? SCHEDULES.slice(0, 3) : SCHEDULES,
+  );
+  protected triggerSchedule(item: Assignment): boolean {
+    return item.schedule === 'Post-Service-Start' || item.schedule === 'Event-Triggered';
+  }
   protected readonly delivery = DELIVERY;
+  protected readonly methods = computed(() =>
+    DELIVERY.filter(
+      (method) =>
+        method.label === defaultMethod(this.audience()) ||
+        (this.audience() === 'Service Users'
+          ? method.label === 'Kiosk / Tablet'
+          : method.label === 'Email'),
+    ),
+  );
+  protected readonly busy = signal(false);
   private readonly route = inject(ActivatedRoute);
   private readonly query = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -35,57 +51,59 @@ export class SurveyAssignments {
   protected readonly draft = signal<Assignment | null>(null);
   protected readonly error = signal('');
   protected readonly notice = signal('');
-  protected readonly today = demoDate();
+  protected get today(): string {
+    return this.api.localDate() ?? surveyDate();
+  }
   protected readonly surveyLocked = signal(false);
   protected readonly allRows = computed(() =>
-    this.demo.assignments().filter((item) => item.audience === this.audience()),
+    this.api.assignments().filter((item) => item.audience === this.audience()),
   );
   protected readonly rows = computed(() =>
     this.allRows().filter(
       (item) =>
         this.title(item.surveyId).toLowerCase().includes(this.search().trim().toLowerCase()) &&
-        (!this.status() || this.demo.assignmentStatus(item) === this.status()),
+        (!this.status() || this.api.assignmentStatus(item) === this.status()),
     ),
   );
   protected readonly surveys = computed(() =>
-    this.demo.surveys().filter((item) => item.audience === this.audience()),
+    this.api.surveys().filter((item) => item.audience === this.audience()),
   );
   protected readonly scheduled = computed(
     () =>
-      this.demo.assignments().filter((item) => this.demo.assignmentStatus(item) === 'Scheduled')
+      this.api.assignments().filter((item) => this.api.assignmentStatus(item) === 'Scheduled')
         .length,
   );
   protected readonly active = computed(
     () =>
-      this.demo.assignments().filter((item) => this.demo.assignmentStatus(item) === 'Active')
-        .length,
+      this.api.assignments().filter((item) => this.api.assignmentStatus(item) === 'Active').length,
   );
   protected readonly target = computed(() => {
-    const rows = this.demo.assignments().filter((item) => item.status !== 'Draft');
+    const rows = this.api.assignments().filter((item) => item.status !== 'Draft');
     return rows.length
       ? Math.round(rows.reduce((sum, item) => sum + item.target, 0) / rows.length)
       : 0;
   });
   protected readonly escalated = computed(
     () =>
-      this.demo
+      this.api
         .responses()
         .filter(
           (item) =>
             item.status === 'Needs Action' &&
-            item.score !== null &&
-            this.demo
-              .assignments()
-              .some(
-                (assignment) =>
-                  assignment.id === item.assignmentId &&
-                  assignment.escalation &&
-                  item.score! <= assignment.threshold,
-              ),
+            (item.escalated ||
+              (item.score !== null &&
+                this.api
+                  .assignments()
+                  .some(
+                    (assignment) =>
+                      assignment.id === item.assignmentId &&
+                      assignment.escalation &&
+                      item.score! <= assignment.threshold,
+                  ))),
         ).length,
   );
   protected readonly audienceResponses = computed(
-    () => this.demo.responses().filter((item) => item.audience === this.audience()).length,
+    () => this.api.responses().filter((item) => item.audience === this.audience()).length,
   );
   protected readonly dueThisMonth = computed(
     () =>
@@ -94,19 +112,19 @@ export class SurveyAssignments {
       ).length,
   );
   protected readonly activeForAudience = computed(
-    () => this.allRows().filter((item) => this.demo.assignmentStatus(item) === 'Active').length,
+    () => this.allRows().filter((item) => this.api.assignmentStatus(item) === 'Active').length,
   );
   protected readonly selectedSurvey = computed(() =>
-    this.demo.surveys().find((item) => item.id === this.draft()?.surveyId),
+    this.api.surveys().find((item) => item.id === this.draft()?.surveyId),
   );
 
   constructor() {
     effect(() => {
       const id = this.query().get('survey');
       const assignment = this.query().get('assignment');
-      const survey = untracked(() => this.demo.surveys().find((item) => item.id === id));
+      const survey = untracked(() => this.api.surveys().find((item) => item.id === id));
       const existing = untracked(() =>
-        this.demo.assignments().find((item) => item.id === assignment),
+        this.api.assignments().find((item) => item.id === assignment),
       );
       untracked(() => {
         if (existing) {
@@ -121,7 +139,7 @@ export class SurveyAssignments {
   }
 
   protected title(id: string): string {
-    return this.demo.surveys().find((item) => item.id === id)?.title ?? 'Untitled survey';
+    return this.api.surveys().find((item) => item.id === id)?.title ?? 'Untitled survey';
   }
 
   protected selectAudience(audience: Audience): void {
@@ -132,18 +150,23 @@ export class SurveyAssignments {
   }
 
   protected create(survey = this.surveys().find((item) => item.status === 'Published')): void {
-    this.edit({ ...emptyAssignment(survey), audience: this.audience() });
+    this.edit({
+      ...emptyAssignment(survey),
+      audience: this.audience(),
+      methods: [defaultMethod(this.audience())],
+    });
   }
 
   protected edit(item: Assignment, copy = false): void {
-    const existing = this.demo.responses().some((response) => response.assignmentId === item.id);
+    const existing = !!item.etag && item.status !== 'Draft';
     this.draft.set(
       copy
         ? {
             ...structuredClone(item),
             id: crypto.randomUUID(),
+            etag: undefined,
             start: this.today,
-            due: demoDate(14),
+            due: surveyDate(14),
             status: 'Draft',
           }
         : structuredClone(item),
@@ -159,7 +182,18 @@ export class SurveyAssignments {
   }
 
   protected set<K extends keyof Assignment>(key: K, value: Assignment[K]): void {
-    this.draft.update((item) => (item ? { ...item, [key]: value } : null));
+    this.draft.update((item) =>
+      item
+        ? {
+            ...item,
+            [key]: value,
+            ...((key === 'schedule' && value !== 'Recurring Monthly' && value !== 'Annual') ||
+            (key === 'autoAssign' && value === true)
+              ? { reassign: false }
+              : {}),
+          }
+        : null,
+    );
     this.error.set('');
   }
 
@@ -174,17 +208,20 @@ export class SurveyAssignments {
     this.set('methods', value ? [...methods, label] : methods.filter((method) => method !== label));
   }
 
-  protected save(publish: boolean): void {
+  protected async save(publish: boolean): Promise<void> {
     const value = this.draft();
     const survey = this.selectedSurvey();
-    if (!value) return;
+    if (!value || this.busy() || !(value.etag ? this.api.canEdit() : this.api.canCreate())) return;
     const needsValidation = publish || value.status !== 'Draft';
     if (!survey) this.error.set('Choose a survey for this assignment.');
     else if (needsValidation && survey.status !== 'Published')
       this.error.set('Publish the survey in the builder before scheduling it.');
     else if (
       needsValidation &&
-      (!value.start || !value.due || value.start > value.due || (publish && value.due < this.today))
+      (!value.start ||
+        !value.due ||
+        value.start > value.due ||
+        (publish && !this.triggerSchedule(value) && value.due < this.today))
     )
       this.error.set('Enter a valid start date and a due date on or after it.');
     else if (needsValidation && !value.methods.length)
@@ -203,15 +240,16 @@ export class SurveyAssignments {
       this.error.set('Choose between zero and five reminders.');
     if (this.error()) return;
     const status = needsValidation ? (value.start > this.today ? 'Scheduled' : 'Active') : 'Draft';
-    if (!this.demo.saveAssignment({ ...value, status })) {
-      this.error.set('The browser could not save this assignment.');
+    this.busy.set(true);
+    try {
+      await this.api.saveAssignment({ ...value, status });
+    } catch (error) {
+      this.error.set(surveyError(error, 'Could not save the assignment.'));
       return;
+    } finally {
+      this.busy.set(false);
     }
     this.cancel();
-    this.notice.set(
-      status === 'Draft'
-        ? 'Assignment draft saved in this browser.'
-        : 'Demo assignment saved. Delivery settings were recorded for this preview.',
-    );
+    this.notice.set(status === 'Draft' ? 'Assignment draft saved.' : 'Survey assignment saved.');
   }
 }

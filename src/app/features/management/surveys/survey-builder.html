@@ -5,17 +5,17 @@
       <p>Build a survey with accessible, inclusive question types.</p>
     </div>
     <div class="actions">
-      <button class="button" (click)="save('draft')">
+      <button class="button" [disabled]="!writable()" (click)="save('draft')">
         <span class="material-symbols-outlined" aria-hidden="true">save</span> Save
         {{ draft().status === 'Draft' ? 'Draft' : 'Changes' }}
       </button>
       <button class="button" (click)="openPreview(previewDialog)">
         <span class="material-symbols-outlined" aria-hidden="true">visibility</span> Preview
       </button>
-      <button class="button" (click)="save('schedule')">
+      <button class="button" [disabled]="!writable()" (click)="save('schedule')">
         <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span> Schedule
       </button>
-      <button class="button primary" (click)="save('publish')">
+      <button class="button primary" [disabled]="!writable()" (click)="save('publish')">
         <span class="material-symbols-outlined" aria-hidden="true">send</span> Publish
       </button>
     </div>

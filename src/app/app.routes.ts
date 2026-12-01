@@ -130,14 +130,14 @@ export const routes: Routes = [
   },
   ...['family-portal', 'family-portal/:page', 'family/:clientId/:accessId/:page'].map((path) => ({
     path,
-    canActivate: [workspaceGuard, portalAccessGuard],
+    canActivate: [authGuard, workspaceGuard, portalAccessGuard],
     title: 'Family Portal · CareVerity',
     loadComponent: () =>
       import('./features/management/care/family-portal').then((m) => m.FamilyPortal),
   })),
   {
     path: 'staff-portal',
-    canActivate: [workspaceGuard, portalAccessGuard],
+    canActivate: [authGuard, workspaceGuard, portalAccessGuard],
     canActivateChild: [portalAccessGuard],
     loadComponent: () =>
       import('./features/management/staff-portal/portal-shell').then((m) => m.PortalShell),

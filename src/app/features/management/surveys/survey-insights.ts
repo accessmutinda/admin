@@ -1,17 +1,9 @@
+import { SurveyApi } from './survey-api';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import {
-  AUDIENCES,
-  demoDate,
-  LOCATIONS,
-  Response,
-  SAMPLE_PROFILE,
-  STAFF_SURVEY,
-  SurveyDemo,
-  THEMES,
-} from './survey-demo';
+import { AUDIENCES, surveyDate, Response, THEMES } from './survey-models';
 import { PALETTE, SurveyTrend } from './survey-charts';
 
 const FEATURES = [
@@ -51,11 +43,9 @@ const FEATURES = [
 })
 export class SurveyInsights {
   readonly analytics = input(false);
-  protected readonly demo = inject(SurveyDemo);
+  protected readonly api = inject(SurveyApi);
   protected readonly audiences = AUDIENCES;
-  protected readonly locations = LOCATIONS;
-  protected readonly profile = SAMPLE_PROFILE;
-  protected readonly staff = STAFF_SURVEY;
+  protected readonly locations = this.api.locations;
   protected readonly features = FEATURES;
   protected readonly palette = PALETTE;
   protected readonly period = signal(90);
@@ -64,40 +54,40 @@ export class SurveyInsights {
   protected readonly location = signal('');
   protected readonly filter = signal('');
   protected readonly analyticsRows = computed(() =>
-    this.demo
+    this.api
       .responses()
       .filter(
         (item) =>
-          item.date >= demoDate(-this.period()) &&
+          item.date >= surveyDate(-this.period()) &&
           (!this.audience() || item.audience === this.audience()) &&
           (!this.location() || item.location === this.location()) &&
           (!this.filter() || item.mode === this.filter()),
       ),
   );
-  protected readonly overviewRows = computed(() => this.demo.responses().slice(0, 4));
+  protected readonly overviewRows = computed(() => this.api.responses().slice(0, 4));
   protected readonly scheduled = computed(() =>
-    this.demo
+    this.api
       .assignments()
-      .filter((item) => this.demo.assignmentStatus(item) === 'Scheduled')
+      .filter((item) => this.api.assignmentStatus(item) === 'Scheduled')
       .slice(0, 4),
   );
   protected readonly surveyCounts = computed(() =>
     this.audiences.map(
-      (audience) => this.demo.surveys().filter((item) => item.audience === audience).length,
+      (audience) => this.api.surveys().filter((item) => item.audience === audience).length,
     ),
   );
   protected readonly open = computed(
-    () => this.demo.responses().filter((item) => item.status !== 'Resolved').length,
+    () => this.api.responses().filter((item) => item.status !== 'Resolved').length,
   );
   protected readonly needsAction = computed(
-    () => this.demo.responses().filter((item) => item.status === 'Needs Action').length,
+    () => this.api.responses().filter((item) => item.status === 'Needs Action').length,
   );
   protected readonly overdue = computed(
     () =>
-      this.demo
+      this.api
         .responses()
         .filter(
-          (item) => item.status === 'In Progress' && item.action && item.action.due < demoDate(),
+          (item) => item.status === 'In Progress' && item.action && item.action.due < surveyDate(),
         ).length,
   );
   protected readonly total = computed(() => this.analyticsRows().length);
@@ -145,12 +135,12 @@ export class SurveyInsights {
   protected readonly completionRows = computed(() => {
     const filter = (item: { date: string; audience: string; location: string; mode: string }) =>
       !this.analytics() ||
-      (item.date >= demoDate(-this.period()) &&
+      (item.date >= surveyDate(-this.period()) &&
         (!this.audience() || item.audience === this.audience()) &&
         (!this.location() || item.location === this.location()) &&
         (!this.filter() || item.mode === this.filter()));
-    const complete = this.demo.responses().filter(filter);
-    const incomplete = this.demo.incomplete().filter(filter);
+    const complete = this.api.responses().filter(filter);
+    const incomplete = this.api.incomplete().filter(filter);
     return [...this.audiences, 'Overall'].map((label) => {
       const completed = complete.filter(
         (item) => label === 'Overall' || item.audience === label,
@@ -163,17 +153,17 @@ export class SurveyInsights {
   });
   protected readonly featureStats = computed(() =>
     this.features.map((feature) => {
-      const rows = this.analytics() ? this.analyticsRows() : this.demo.responses();
+      const rows = this.analytics() ? this.analyticsRows() : this.api.responses();
       const count = rows.filter((item) => item.preferences?.includes(feature.label)).length;
       return { ...feature, count, percent: this.percent(count, rows.length) };
     }),
   );
   protected readonly trend = computed(() => {
-    const rows = this.analytics() ? this.analyticsRows() : this.demo.responses();
+    const rows = this.analytics() ? this.analyticsRows() : this.api.responses();
     const window = (this.analytics() ? this.period() : this.trendPeriod()) / 6;
     return Array.from({ length: 6 }, (_, index) => {
-      const first = demoDate(-Math.round(window * (6 - index)));
-      const last = demoDate(-Math.round(window * (5 - index)));
+      const first = surveyDate(-Math.round(window * (6 - index)));
+      const last = surveyDate(-Math.round(window * (5 - index)));
       const selected = rows.filter((item) => item.date > first && item.date <= last);
       return {
         label: new Date(last + 'T12:00:00').toLocaleDateString('en-GB', {
@@ -207,7 +197,7 @@ export class SurveyInsights {
       value: this.completionRows().at(-1)!.rate + '%',
       icon: 'task_alt',
       tone: 'green',
-      note: 'Of started demo surveys',
+      note: 'Of started surveys',
     },
     {
       label: 'Actions Required',
@@ -230,7 +220,7 @@ export class SurveyInsights {
       value: this.completionRows().at(-1)!.rate + '%',
       icon: 'task_alt',
       tone: 'green',
-      note: 'Of started demo surveys',
+      note: 'Of started surveys',
     },
     {
       label: 'Overall Satisfaction',
@@ -263,7 +253,7 @@ export class SurveyInsights {
   ]);
 
   protected name(id: string): string {
-    return this.demo.surveys().find((item) => item.id === id)?.title ?? 'Survey';
+    return this.api.surveys().find((item) => item.id === id)?.title ?? 'Survey';
   }
 
   protected avg(rows: Response[]): number {
@@ -324,7 +314,7 @@ export class SurveyInsights {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'careverity-demo-survey-responses.csv';
+    link.download = 'careverity-survey-responses.csv';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

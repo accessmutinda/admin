@@ -94,6 +94,7 @@ export class Quality {
       : 'Overview',
   );
   protected readonly search = signal('');
+  private readonly linkedAction = signal('');
   protected readonly category = signal('All');
   protected readonly status = signal('All');
   protected get templates() {
@@ -268,6 +269,7 @@ export class Quality {
     });
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const selected = params.get('tab') ?? 'Overview';
+      this.linkedAction.set(params.get('action') ?? '');
       const next = this.tabs.includes(selected) ? selected : 'Overview';
       if (next !== this.tab()) {
         this.tab.set(next);
@@ -288,6 +290,16 @@ export class Quality {
           this.action = undefined as any;
           this.search.set('');
           this.status.set('All');
+        });
+    });
+    effect(() => {
+      const id = this.linkedAction();
+      if (!id || this.tab() !== 'Corrective actions' || this.api?.loading()) return;
+      const action = this.service.data().actions.find((item) => item.id === id);
+      if (action)
+        untracked(() => {
+          this.linkedAction.set('');
+          this.editAction(action);
         });
     });
   }

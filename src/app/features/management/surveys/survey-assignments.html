@@ -24,7 +24,7 @@
       <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
       <div>
         <h2 class="cv-metric-label">Average Response Target</h2>
-        <strong>{{ target() }}%</strong><small>Across demo assignments</small>
+        <strong>{{ target() }}%</strong><small>Across active and scheduled assignments</small>
       </div>
     </article>
     <article class="cv-metric" data-card-tone="red">
@@ -55,7 +55,7 @@
       <div>
         <h2>Assign &amp; Schedule Surveys</h2>
         <p>Set dates, delivery methods and audience rules.</p>
-        <button class="button" (click)="create()">
+        <button class="button" [disabled]="!api.canCreate()" (click)="create()">
           <span class="material-symbols-outlined" aria-hidden="true">add</span> Create Assignment
         </button>
       </div>
@@ -110,7 +110,10 @@
         <label class="sr-only" for="assignment-status">Assignment status</label
         ><select id="assignment-status" [ngModel]="status()" (ngModelChange)="status.set($event)">
           <option value="">All statuses</option>
-          @for (value of ['Active', 'Scheduled', 'Draft', 'Closed']; track value) {
+          @for (
+            value of ['Active', 'Scheduled', 'Waiting for trigger', 'Draft', 'Closed'];
+            track value
+          ) {
             <option>{{ value }}</option>
           }
         </select>
@@ -158,8 +161,8 @@
               <td>{{ item.reminders }}</td>
               <td>≥ {{ item.target }}%</td>
               <td>
-                <span class="badge" [attr.data-status]="demo.assignmentStatus(item)">{{
-                  demo.assignmentStatus(item)
+                <span class="badge" [attr.data-status]="api.assignmentStatus(item)">{{
+                  api.assignmentStatus(item)
                 }}</span>
               </td>
               <td>
@@ -214,9 +217,23 @@
             }
           </select></label
         >
+        @if (item.audience !== 'Staff') {
+          <label
+            >Service user<select
+              [disabled]="surveyLocked()"
+              [ngModel]="item.serviceUserId || ''"
+              (ngModelChange)="set('serviceUserId', $event)"
+            >
+              <option value="">Choose a service user…</option>
+              @for (client of api.clients(); track client.id) {
+                <option [value]="client.id">{{ client.label }}</option>
+              }
+            </select></label
+          >
+        }
         <label
           >Schedule type<select [ngModel]="item.schedule" (ngModelChange)="set('schedule', $event)">
-            @for (value of scheduleTypes; track value) {
+            @for (value of scheduleTypes(); track value) {
               <option>{{ value }}</option>
             }
           </select></label
@@ -231,6 +248,31 @@
           >Due date<input type="date" [ngModel]="item.due" (ngModelChange)="set('due', $event)"
         /></label>
       </div>
+      @if (triggerSchedule(item)) {
+        <div class="grid two">
+          @if (item.schedule === 'Event-Triggered') {
+            <label
+              >Care event<select
+                [ngModel]="item.triggerEvent || ''"
+                (ngModelChange)="set('triggerEvent', $event)"
+              >
+                <option value="">Choose an event…</option>
+                <option value="incidents">Incident recorded</option>
+                <option value="complaints">Complaint recorded</option>
+              </select></label
+            >
+          }
+          <label
+            >Days after trigger<input
+              type="number"
+              min="0"
+              max="365"
+              [ngModel]="item.triggerDays ?? 0"
+              (ngModelChange)="set('triggerDays', $event)"
+          /></label>
+        </div>
+        <p>The dates set the earliest opening date and the length of the response window.</p>
+      }
       @if (selectedSurvey()?.status === 'Draft') {
         <p class="feedback">
           This survey is a draft.
@@ -246,7 +288,7 @@
           </h3>
           <p>Select one or more methods for this assignment.</p>
           <div class="delivery-grid">
-            @for (method of delivery; track method.label) {
+            @for (method of methods(); track method.label) {
               <label class="delivery-card" [class.selected]="item.methods.includes(method.label)">
                 <input
                   type="checkbox"
@@ -318,49 +360,53 @@
                   [ngModel]="item.escalateTo"
                   (ngModelChange)="set('escalateTo', $event)"
                 >
-                  <option>Care Home Manager</option>
-                  <option>Line Manager</option>
-                  <option>Quality Lead</option>
+                  <option value="">Response review queue</option>
+                  @for (owner of api.owners(); track owner.id) {
+                    <option [value]="owner.id">{{ owner.label }}</option>
+                  }
                 </select></label
               >
             </div>
           }
           <p><strong>Survey language</strong> · English (UK)</p>
         </section>
-        <section class="subpanel">
-          <h3>
-            <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
-            Reminders
-          </h3>
-          <div class="grid two">
-            <label
-              >Number of reminders<input
-                type="number"
-                min="0"
-                max="5"
-                [ngModel]="item.reminders"
-                (ngModelChange)="set('reminders', $event)"
-            /></label>
-            <label
-              >Reminder timing<select
-                [ngModel]="item.timing"
-                (ngModelChange)="set('timing', $event)"
+        @if (item.methods.includes('Email')) {
+          <section class="subpanel">
+            <h3>
+              <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
+              Reminders
+            </h3>
+            <div class="grid two">
+              <label
+                >Number of reminders<input
+                  type="number"
+                  min="0"
+                  max="5"
+                  [ngModel]="item.reminders"
+                  (ngModelChange)="set('reminders', $event)"
+              /></label>
+              <label
+                >Reminder timing<select
+                  [ngModel]="item.timing"
+                  (ngModelChange)="set('timing', $event)"
+                >
+                  <option>3 and 1 days before due</option>
+                  <option>7 and 3 days before due</option>
+                  <option>1 day before due</option>
+                  <option>7, 5, 3, 2 and 1 days before due</option>
+                </select></label
               >
-                <option>3 and 1 days before due</option>
-                <option>7 and 3 days before due</option>
-                <option>1 day before due</option>
-              </select></label
+            </div>
+            <label class="checkbox"
+              ><input
+                type="checkbox"
+                [ngModel]="item.finalReminder"
+                (ngModelChange)="set('finalReminder', $event)"
+              />
+              Send a final reminder on the due date</label
             >
-          </div>
-          <label class="checkbox"
-            ><input
-              type="checkbox"
-              [ngModel]="item.finalReminder"
-              (ngModelChange)="set('finalReminder', $event)"
-            />
-            Send a final reminder on the due date</label
-          >
-        </section>
+          </section>
+        }
         <section class="subpanel">
           <h3>
             <span class="material-symbols-outlined" aria-hidden="true">groups</span> Assignment
@@ -385,10 +431,14 @@
           <label class="checkbox"
             ><input
               type="checkbox"
+              [disabled]="
+                (item.schedule !== 'Recurring Monthly' && item.schedule !== 'Annual') ||
+                item.autoAssign
+              "
               [ngModel]="item.reassign"
               (ngModelChange)="set('reassign', $event)"
             />
-            Reassign to non-responders after the final reminder</label
+            Limit the next occurrence to non-responders</label
           >
         </section>
       </div>
@@ -397,11 +447,19 @@
       }
       <footer class="actions end">
         <button class="button" (click)="cancel()">Cancel</button
-        ><button class="button" (click)="save(false)">
+        ><button
+          class="button"
+          [disabled]="busy() || !(item.etag ? api.canEdit() : api.canCreate())"
+          (click)="save(false)"
+        >
           <span class="material-symbols-outlined" aria-hidden="true">save</span>
           {{ item.status === 'Draft' ? 'Save Draft' : 'Save Changes' }}
         </button>
-        <button class="button primary" (click)="save(true)">
+        <button
+          class="button primary"
+          [disabled]="busy() || !(item.etag ? api.canEdit() : api.canCreate())"
+          (click)="save(true)"
+        >
           <span class="material-symbols-outlined" aria-hidden="true">event_available</span> Schedule
           &amp; Assign
         </button>

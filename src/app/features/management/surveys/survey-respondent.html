@@ -5,18 +5,23 @@
   [class.low-sensory]="lowSensory()"
   [class.large-text]="assisted() && large()"
 >
-  @if (survey(); as form) {
+  @if (loading()) {
+    <p class="feedback" role="status">Loading assigned surveys…</p>
+  } @else if (loadError()) {
+    <p class="feedback error" role="alert">{{ loadError() }}</p>
+    <button class="button" (click)="load()">Retry</button>
+  } @else if (survey(); as form) {
     @if (done() || previousSubmission()) {
       <section class="panel confirmation" aria-live="polite">
         <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
         <h2 tabindex="-1" data-survey-focus data-survey-title>
-          {{ previewSurvey() ? 'Preview complete' : 'Thank you for your feedback' }}
+          {{ readOnly() ? 'Preview complete' : 'Thank you for your feedback' }}
         </h2>
         <p>
           {{
-            previewSurvey()
+            readOnly()
               ? 'The preview reached the end of the survey.'
-              : 'Your demo response is available for review in this browser.'
+              : 'Your response has been submitted.'
           }}
         </p>
         @if (!previewSurvey()) {
@@ -38,9 +43,14 @@
                   ? 'Family Portal'
                   : 'Staff Portal'
             }}
-            · Demo
+            @if (readOnly()) {
+              · Preview
+            }
           </p>
-          <h1 tabindex="-1" data-survey-title>{{ assisted() ? title() : form.title }}</h1>
+          <h1 tabindex="-1" data-survey-title>{{ form.title }}</h1>
+          @if (assisted()) {
+            <p class="survey-context">{{ title() }}</p>
+          }
           <p>
             {{
               assisted() && mode() === 'voice'
@@ -393,21 +403,25 @@
             >
           }
         </div>
-        @if (!assisted()) {
-          <p class="muted">Demo feedback is saved in this browser. Please use fictional details.</p>
-        }
+
         <div class="actions">
-          @if (!previewSurvey() && !assisted()) {
-            <button class="button" (click)="saveForLater()">
+          @if (!readOnly()) {
+            <button class="button" [disabled]="busy()" (click)="saveForLater()">
               <span class="material-symbols-outlined" aria-hidden="true">save</span> Save and Finish
               Later
             </button>
           }
           @if (assisted() && mode() === 'visual') {
-            <button class="button" (click)="next(true)">Skip</button>
+            <button class="button" [disabled]="busy()" (click)="next(true)">Skip</button>
           }
-          <button class="button primary" (click)="next()">
-            {{ current() + 1 < questionPages().length ? 'Next Question' : 'Submit Feedback' }}
+          <button class="button primary" [disabled]="busy()" (click)="next()">
+            {{
+              current() + 1 < questionPages().length
+                ? 'Next Question'
+                : readOnly()
+                  ? 'Finish Preview'
+                  : 'Submit Feedback'
+            }}
             <span class="material-symbols-outlined" aria-hidden="true">{{
               current() + 1 < questionPages().length ? 'arrow_forward' : 'send'
             }}</span>
@@ -418,7 +432,6 @@
   } @else {
     <header class="survey-hero">
       <div>
-        <p class="survey-context">Demo workspace</p>
         <h1>Surveys &amp; Feedback</h1>
         <p>
           {{
@@ -437,13 +450,14 @@
       <h2>
         <span class="material-symbols-outlined" aria-hidden="true">assignment</span> Your Surveys
       </h2>
-      @for (item of available(); track item.id) {
-        @let survey = surveyFor(item.surveyId);
+      @for (entry of entries(); track entry.assignment.id) {
+        @let item = entry.assignment;
+        @let survey = entry.survey;
         <article class="survey-list-item spread">
           <div>
-            <h3>{{ survey?.title }}</h3>
-            <p>{{ survey?.description }}</p>
-            <small>Due {{ item.due }}</small>
+            <h3>{{ survey.title }}</h3>
+            <p>{{ survey.description }}</p>
+            <small>{{ entry.recipient ? entry.recipient + ' · ' : '' }}Due {{ item.due }}</small>
           </div>
           @if (audience() === 'Service Users') {
             <div class="actions">
@@ -479,17 +493,13 @@
               class="button primary"
               [routerLink]="homeLink()"
               [queryParams]="{ preview: linkParams().preview, assignment: item.id }"
-              >{{
-                survey?.settings?.once && demo.completed(item.id)
-                  ? 'View completion'
-                  : 'Open Survey'
-              }}
+              >{{ survey.settings.once && entry.completed ? 'View completion' : 'Open Survey' }}
               <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></a
             >
           }
         </article>
       } @empty {
-        <p>There are no active demo assignments for this audience.</p>
+        <p>There are no active assignments for this audience.</p>
       }
     </section>
   }
