@@ -97,7 +97,7 @@
               [queryParams]="{ response: row.id }"
               ><span
                 ><strong>{{ row.action?.notes || row.action?.type }}</strong
-                ><small>{{ row.date | date: 'd MMM yyyy' }} · {{ row.theme }}</small></span
+                ><small>{{ row.date | date: 'd MMM yyyy' }} · {{ row.action?.theme }}</small></span
               ><span class="badge" [attr.data-status]="row.status">{{ row.status }}</span></a
             >
           } @empty {
