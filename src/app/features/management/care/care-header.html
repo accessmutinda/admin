@@ -1,4 +1,4 @@
-@if (!embeddedInCarePlan) {
+@if (!embeddedInCarePlan && (!profileShell || shellOwned())) {
   @if (breadcrumb()) {
     <nav class="co-breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/manage/clients">Service Users</a><span>›</span
@@ -152,7 +152,7 @@
     }
     <div class="profile-signal-grid" role="group" aria-label="Clinical and contact summary">
       @for (flag of marSignals(); track $index) {
-        <div class="profile-signal" [attr.data-tone]="flag.tone">
+        <div class="profile-signal" [attr.data-tone]="flag.tone" [attr.title]="flag.label">
           <span class="material-symbols-outlined" aria-hidden="true">{{ flag.icon }}</span
           ><span>{{ flag.label }}</span>
         </div>

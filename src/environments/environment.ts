@@ -1,3 +1,4 @@
 export const environment = {
-  apiBase: 'http://localhost:6536/api/v1',
+  apiBase: 'https://api.careverity.co.uk/api/v1',
+  
 };

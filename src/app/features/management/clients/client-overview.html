@@ -13,8 +13,8 @@
   </header>
   <div class="service-strip">
     @for (call of calls(); track call.id) {
-      <a class="service-tile" [routerLink]="['/manage/clients', client().id, 'visits']"
-        >@if (iconSrc(call); as src) {
+      <a class="service-tile" [routerLink]="['/manage/clients', client().id, 'visits']">
+        @if (iconSrc(call); as src) {
           <img class="service-icon" [src]="src" alt="" />
         } @else {
           <span
@@ -218,7 +218,7 @@
     </section>
   </div>
   <div class="profile-column">
-    <section class="profile-panel">
+    <section class="profile-panel communication-panel">
       <header>
         <h2><span class="material-symbols-outlined" aria-hidden="true">chat</span>Communication</h2>
         @if (access.can('care', 'records', 'edit')) {
@@ -231,10 +231,20 @@
         @for (row of communication(); track row.label) {
           <div>
             <dt>{{ row.label }}</dt>
-            <dd>{{ row.value }}</dd>
+            <dd class="overview-clamp" [class.expanded]="communicationExpanded()">
+              {{ row.value }}
+            </dd>
           </div>
         }
       </dl>
+      <button
+        class="overview-more"
+        type="button"
+        [attr.aria-expanded]="communicationExpanded()"
+        (click)="communicationExpanded.set(!communicationExpanded())"
+      >
+        {{ communicationExpanded() ? 'View less' : 'View more' }}
+      </button>
     </section>
     <section class="profile-panel preferences-panel">
       <header>

@@ -10,7 +10,7 @@
   <div class="client-files">
     <nav class="co-breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/manage/clients">Service Users</a>
-      @if (id()) {
+      @if (id() && !profileShell) {
         <span aria-hidden="true">›</span><span>{{ client()?.name || 'Client record' }}</span>
       }
     </nav>

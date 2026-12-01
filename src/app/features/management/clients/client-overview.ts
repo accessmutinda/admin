@@ -1,5 +1,5 @@
 import { PortalRecordSummary } from '../staff-portal/portal-record-summary';
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { callIconSrc } from '../rota/call-icons';
@@ -183,6 +183,7 @@ export class ClientOverview {
     { label: 'Sensory support', value: this.section('diagnoses', 'sensory') },
     { label: 'Other', value: this.section('capacity', 'support') },
   ]);
+  protected readonly communicationExpanded = signal(false);
   protected readonly support = computed<ProfileRow[]>(() => [
     { label: 'Personal care', value: this.section('support', 'personal') },
     { label: 'Medication', value: this.entries('medication') },

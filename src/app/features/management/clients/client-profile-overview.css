@@ -179,15 +179,23 @@
   padding: 6px 8px;
   min-height: 32px;
   border-radius: 4px;
+  min-width: 0;
   font-size: 11px;
   line-height: 1.4;
   color: #657184;
   background: #f3f6f9;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .profile-signal > .material-symbols-outlined {
   font-size: 20px;
   flex-shrink: 0;
+}
+.profile-signal > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .profile-signal[data-tone='red'] {
   background: #fdeef1;

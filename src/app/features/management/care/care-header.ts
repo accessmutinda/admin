@@ -25,6 +25,7 @@ import { RotaService } from '../rota/rota.service';
 import { age } from './care.models';
 import { emptyClientFile } from '../clients/client-file.models';
 import { CareContactsApi } from './care-contacts-api.service';
+import { CLIENT_PROFILE_SHELL } from './client-profile-shell.token';
 @Component({
   selector: 'cv-care-header',
   imports: [NgTemplateOutlet, RouterLink],
@@ -58,6 +59,8 @@ export class CareHeader {
   readonly printRequested = output<void>();
   readonly printBusy = input(false);
   readonly printManaged = input(false);
+  readonly shellOwned = input(false);
+  protected readonly profileShell = inject(CLIENT_PROFILE_SHELL, { optional: true });
   readonly sectionChange = output<string>();
   protected readonly service = inject(RotaService);
   private readonly router = inject(Router);
@@ -397,7 +400,7 @@ export class CareHeader {
           .map((value) => value?.trim())
           .filter((value): value is string => !!value),
       ),
-    ].join('\n');
+    ].join(' · ');
     return [
       {
         label: 'Allergy status: ' + (allergy || 'Not recorded'),

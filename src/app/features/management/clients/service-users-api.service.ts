@@ -484,9 +484,18 @@ export class ServiceUsersApi {
   async detail(id: string, retainCurrent = false): Promise<void> {
     const scope = this.scope();
     this.ensureScope(scope);
+    const settled = this.settledDetail();
+    if (
+      !retainCurrent &&
+      settled?.id === id &&
+      settled.scope === scope &&
+      this.selected()?.id === id
+    )
+      return;
     const generation = ++this.detailGeneration;
+    const keep = retainCurrent || this.selected()?.id === id;
     this.settledDetail.set(null);
-    if (!retainCurrent || this.selected()?.id !== id) this.selected.set(null);
+    if (!keep) this.selected.set(null);
     this.error.set('');
     this.detailLoading.set(true);
     try {

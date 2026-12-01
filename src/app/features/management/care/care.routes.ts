@@ -1,6 +1,6 @@
 import { Routes, Router } from '@angular/router';
 import { inject } from '@angular/core';
-export const CARE_ROUTES: Routes = [
+const CARE_CHILD_ROUTES: Routes = [
   {
     path: 'journal/tasks',
     data: { careJournalTasks: true },
@@ -85,4 +85,12 @@ export const CARE_ROUTES: Routes = [
     canDeactivate: [(c: { canLeave: () => boolean }) => c.canLeave()],
     loadComponent: () => import('../clients/client-audit').then((m) => m.ClientAudit),
   })),
+];
+
+export const CARE_ROUTES: Routes = [
+  {
+    path: '',
+    loadComponent: () => import('./client-profile-shell').then((m) => m.ClientProfileShell),
+    children: CARE_CHILD_ROUTES,
+  },
 ];

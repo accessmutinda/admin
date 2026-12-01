@@ -220,7 +220,7 @@
 
 .mar-profile .profile-signal {
   padding: 4px 5px;
-  white-space: pre-line;
+  white-space: nowrap;
 }
 
 .mar-profile .profile-signal > .material-symbols-outlined {
