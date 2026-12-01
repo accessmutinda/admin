@@ -466,6 +466,13 @@
 .cv-management .survey-ui.respondent.large-text .assisted-question h2 {
   font-size: clamp(23px, 3vw, 36px);
 }
+.survey-ui.respondent.large-text .question-panel:not(.assisted-question) h2,
+.cv-management .survey-ui.respondent.large-text .question-panel:not(.assisted-question) h2 {
+  font-size: clamp(21px, 2vw, 28px);
+}
+.survey-ui.respondent.large-text .question-panel:not(.assisted-question) :is(.choice, label, select, textarea) {
+  font-size: 18px;
+}
 .survey-ui.large-text .button {
   min-height: 43px;
   font-size: 15px;

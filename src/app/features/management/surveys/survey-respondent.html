@@ -3,7 +3,7 @@
   class="survey-ui respondent"
   [class.high-contrast]="contrast()"
   [class.low-sensory]="lowSensory()"
-  [class.large-text]="assisted() && large()"
+  [class.large-text]="largeAvailable() && large()"
 >
   @if (loading()) {
     <p class="feedback" role="status">Loading assigned surveys…</p>
@@ -83,7 +83,7 @@
           }}</span>
         }
       </header>
-      @if (assisted()) {
+      @if (assisted() || largeAvailable()) {
         <section class="panel preferences" aria-label="Accessibility and preferences">
           <div>
             <h2>
@@ -92,45 +92,49 @@
             </h2>
             <p>Make the survey easier for you.</p>
           </div>
-          @if (form.settings.large) {
+          @if (largeAvailable()) {
             <button class="button" [attr.aria-pressed]="large()" (click)="large.set(!large())">
               Large Text
             </button>
           }
-          @if (mode() === 'visual') {
-            <button
-              class="button"
-              [attr.aria-pressed]="pictures()"
-              (click)="pictures.set(!pictures())"
+          @if (assisted()) {
+            @if (mode() === 'visual') {
+              <button
+                class="button"
+                [attr.aria-pressed]="pictures()"
+                (click)="pictures.set(!pictures())"
+              >
+                Visual Mode
+              </button>
+              <button
+                class="button"
+                [attr.aria-pressed]="lowSensory()"
+                (click)="lowSensory.set(!lowSensory())"
+              >
+                Low Sensory Mode
+              </button>
+            } @else {
+              <button
+                class="button"
+                [attr.aria-pressed]="contrast()"
+                (click)="contrast.set(!contrast())"
+              >
+                High Contrast
+              </button>
+            }
+            @if (form.settings.plain) {
+              <button class="button" [attr.aria-pressed]="plain()" (click)="plain.set(!plain())">
+                {{ mode() === 'easy' ? 'Easy-Read Mode' : 'Plain Language' }}
+              </button>
+            }
+            <span class="badge"
+              ><span class="material-symbols-outlined" aria-hidden="true">language</span> English
+              (UK)</span
             >
-              Visual Mode
-            </button>
-            <button
-              class="button"
-              [attr.aria-pressed]="lowSensory()"
-              (click)="lowSensory.set(!lowSensory())"
-            >
-              Low Sensory Mode
-            </button>
-          } @else {
-            <button
-              class="button"
-              [attr.aria-pressed]="contrast()"
-              (click)="contrast.set(!contrast())"
-            >
-              High Contrast
-            </button>
           }
-          @if (form.settings.plain) {
-            <button class="button" [attr.aria-pressed]="plain()" (click)="plain.set(!plain())">
-              {{ mode() === 'easy' ? 'Easy-Read Mode' : 'Plain Language' }}
-            </button>
-          }
-          <span class="badge"
-            ><span class="material-symbols-outlined" aria-hidden="true">language</span> English
-            (UK)</span
-          >
         </section>
+      }
+      @if (assisted()) {
         @if (mode() === 'visual') {
           <section class="panel visual-schedule">
             <h2>
@@ -263,25 +267,33 @@
               @if (family() && item.plain) {
                 <p>{{ item.plain }}</p>
               }
-              @if (form.settings.voice && assisted()) {
-                <div class="playback" aria-label="Voice playback">
+              @if (voiceAvailable()) {
+                @let activePlayback = playback();
+                @let status = activePlayback && activePlayback.questionId === item.id
+                  ? activePlayback.status
+                  : null;
+                <div
+                  class="playback"
+                  role="group"
+                  [attr.aria-label]="'Voice playback for ' + labelFor(item)"
+                >
                   @if (speechAvailable) {
                     <button
                       class="button primary"
-                      [disabled]="playback() === 'playing'"
+                      [disabled]="status === 'playing'"
                       (click)="speak(item)"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">volume_up</span
-                      >{{ playback() === 'paused' ? 'Resume' : 'Read Question Aloud' }}
+                      >{{ status === 'paused' ? 'Resume' : 'Read Question Aloud' }}
                     </button>
                     <button class="button" (click)="speak(item, true)">
                       <span class="material-symbols-outlined" aria-hidden="true">replay</span>
                       Replay Question
                     </button>
-                    @if (mode() === 'voice') {
+                    @if (!assisted() || mode() === 'voice') {
                       <button
                         class="button"
-                        [disabled]="playback() !== 'playing'"
+                        [disabled]="status !== 'playing'"
                         (click)="pause()"
                       >
                         Pause
@@ -306,12 +318,15 @@
                       </select></label
                     >
                     <span class="sr-only" role="status">{{
-                      playback() === 'playing'
+                      status === 'playing'
                         ? 'Reading question'
-                        : playback() === 'paused'
+                        : status === 'paused'
                           ? 'Paused'
                           : ''
                     }}</span>
+                    @if (status === 'error') {
+                      <p role="status">Voice playback couldn’t start. Try Replay Question.</p>
+                    }
                   } @else {
                     <p>Voice playback is unavailable in this browser.</p>
                   }

@@ -89,7 +89,14 @@ export class SurveyRespondent {
   protected readonly survey = computed(() => this.previewSurvey() ?? this.entry()?.survey);
   protected readonly family = computed(() => this.survey()?.audience === 'Family / Advocates');
   protected readonly assisted = computed(() => this.survey()?.audience === 'Service Users');
+  private readonly staff = computed(() => this.survey()?.audience === 'Staff');
   protected readonly large = signal(true);
+  protected readonly largeAvailable = computed(
+    () => !!this.survey()?.settings.large && (this.staff() || this.assisted()),
+  );
+  protected readonly voiceAvailable = computed(
+    () => !!this.survey()?.settings.voice && (this.staff() || this.assisted()),
+  );
   protected readonly contrast = signal(false);
   protected readonly plain = signal(true);
   protected readonly pictures = signal(true);
@@ -98,7 +105,10 @@ export class SurveyRespondent {
   protected readonly usedVoice = signal(false);
   protected readonly speed = signal(1);
   protected readonly volume = signal(0.8);
-  protected readonly playback = signal<'idle' | 'playing' | 'paused'>('idle');
+  protected readonly playback = signal<{
+    questionId: string;
+    status: 'playing' | 'paused' | 'error';
+  } | null>(null);
   protected readonly current = signal(0);
   protected readonly answers = signal<Answers>({});
   protected readonly familyDraft = signal<FamilyDraft>(structuredClone(FAMILY_DRAFT));
@@ -299,7 +309,7 @@ export class SurveyRespondent {
 
   private responseData(): ResponseData {
     const preferences = [
-      ...(this.assisted() && this.large() ? ['Large Text'] : []),
+      ...(this.largeAvailable() && this.large() ? ['Large Text'] : []),
       ...(this.assisted() && this.contrast() ? ['High Contrast'] : []),
       ...(this.assisted() && this.plain() ? ['Easy Read'] : []),
       ...(this.assisted() && this.pictures() && this.mode() !== 'voice' ? ['Picture Choices'] : []),
@@ -349,9 +359,10 @@ export class SurveyRespondent {
 
   protected speak(item: Question, replay = false): void {
     if (!this.speechAvailable) return;
-    if (this.playback() === 'paused' && !replay) {
+    const playback = this.playback();
+    if (playback?.questionId === item.id && playback.status === 'paused' && !replay) {
       speechSynthesis.resume();
-      this.playback.set('playing');
+      this.playback.set({ ...playback, status: 'playing' });
       return;
     }
     this.stopSpeech();
@@ -361,30 +372,34 @@ export class SurveyRespondent {
     utterance.lang = 'en-GB';
     utterance.rate = this.speed();
     utterance.volume = this.volume();
-    const finish = () => {
+    const finish = (failed: boolean) => {
       if (this.utterance === utterance) {
         this.utterance = undefined;
-        this.playback.set('idle');
+        this.playback.set(failed ? { questionId: item.id, status: 'error' } : null);
       }
     };
     this.utterance = utterance;
-    utterance.onend = finish;
-    utterance.onerror = finish;
-    this.playback.set('playing');
+    utterance.onend = () => finish(false);
+    utterance.onerror = () => finish(true);
+    this.playback.set({ questionId: item.id, status: 'playing' });
     this.usedVoice.set(true);
     speechSynthesis.speak(utterance);
   }
 
   protected pause(): void {
-    if (!this.speechAvailable || this.playback() !== 'playing') return;
+    const playback = this.playback();
+    if (!this.speechAvailable || playback?.status !== 'playing') return;
     speechSynthesis.pause();
-    this.playback.set('paused');
+    this.playback.set({ ...playback, status: 'paused' });
   }
 
   protected stopSpeech(): void {
     const active = this.utterance;
     this.utterance = undefined;
-    if (active) speechSynthesis.cancel();
-    this.playback.set('idle');
+    if (active) {
+      speechSynthesis.cancel();
+      if (speechSynthesis.paused) speechSynthesis.resume();
+    }
+    this.playback.set(null);
   }
 }
