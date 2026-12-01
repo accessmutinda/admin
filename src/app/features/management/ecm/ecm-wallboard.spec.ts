@@ -44,7 +44,12 @@ describe('ECM TV wallboard', () => {
     vi.setSystemTime(new Date('2026-10-07T07:20:00Z'));
     canView.set(true);
     ecm.set(emptyEcm());
-    data.set({ visits: Array.from({ length: 14 }, (_, i) => visit(String(i))), clients: [] });
+    data.set({
+      visits: Array.from({ length: 48 }, (_, i) =>
+        visit(String(i), i % 3 === 0 ? { carers: 2, staffIds: ['carer', 'second'] } : {}),
+      ),
+      clients: [],
+    });
     TestBed.configureTestingModule({
       imports: [EcmWallboard],
       providers: [
@@ -69,10 +74,14 @@ describe('ECM TV wallboard', () => {
     const { fixture, board } = setup();
     const shown = new Set<string>();
     for (let i = 0; i < board.pages(); i++) {
-      board.visible().forEach((r: any) => shown.add(r.v.id));
+      const visible = board.visible() as { v: RotaVisit; live: { workers: WorkerMonitoring[] } }[];
+      expect(
+        visible.reduce((count, row) => count + row.live.workers.length, 0),
+      ).toBeLessThanOrEqual(11);
+      visible.forEach((r) => shown.add(r.v.id));
       board.next();
     }
-    expect(shown.size).toBe(14);
+    expect(shown.size).toBe(48);
     board.page.set(0);
     vi.advanceTimersByTime(15000);
     expect(board.currentPage()).toBe(1);
@@ -187,7 +196,7 @@ describe('ECM TV wallboard', () => {
       monitoring: {
         state: 'critically-late',
         plannedMinutes: 45,
-        concerns: ['Waiting for another required carer to check in.'],
+        concerns: [],
         workers: [
           first,
           {
@@ -210,7 +219,15 @@ describe('ECM TV wallboard', () => {
     const { fixture, board } = setup();
     const card = fixture.nativeElement.querySelector('.tv-visit-card') as HTMLElement;
     expect(card.dataset['tone']).toBe('red');
-    expect(card.textContent).toContain('1/2 arrived');
+    expect(card.querySelector('.tv-overall-status')?.textContent).toContain('Critically late');
+    expect(card.querySelector('.tv-overall-status')?.textContent).toContain('1 of 2 arrived');
+    expect(card.querySelector('.tv-planned-time')?.textContent).toContain('45 min');
+    expect(card.querySelector('.tv-delivered-time')?.textContent).toContain('26 min');
+    expect(card.textContent).toContain('Arrived early');
+    expect(board.attention()).toHaveLength(1);
+    board.selectView('Completed');
+    expect(board.rows()).toHaveLength(0);
+    expect(board.attention()).toHaveLength(1);
     expect(card.textContent).toContain('07:52');
     expect(card.textContent).toContain('08:18');
     expect(card.textContent).toContain('Within permitted distance · 12 m');

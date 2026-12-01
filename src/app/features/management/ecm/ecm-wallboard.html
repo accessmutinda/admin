@@ -194,16 +194,25 @@
         </div>
         <div class="tv-table-scroll" role="region" aria-label="Live visit register" tabindex="0">
           <table>
+            <colgroup>
+              <col class="tv-client-column" />
+              <col class="tv-visit-status-column" />
+              <col class="tv-plan-column" />
+              <col class="tv-worker-column" />
+              <col class="tv-worker-status-column" />
+              <col class="tv-clock-column" span="2" />
+              <col class="tv-duration-column" />
+            </colgroup>
             <thead>
               <tr>
-                <th>Service user</th>
-                <th>Staff name</th>
-                <th>Planned time</th>
-                <th>Actual in</th>
-                <th>Actual out</th>
-                <th>Visit status</th>
-                <th>Check-in geo</th>
-                <th>Check-out geo</th>
+                <th scope="col">Service user</th>
+                <th scope="col">Visit status</th>
+                <th scope="col">Planned</th>
+                <th scope="col">Care worker</th>
+                <th scope="col">Worker status / arrival</th>
+                <th scope="col">Check-in / GPS</th>
+                <th scope="col">Check-out / GPS</th>
+                <th scope="col">Delivered</th>
               </tr>
             </thead>
             @for (r of visible(); track r.v.id) {
@@ -212,60 +221,81 @@
                   <tr>
                     @if ($first) {
                       <th scope="rowgroup" [attr.rowspan]="r.live.workers.length">
-                        <strong>{{ r.v.clientName }}</strong
-                        ><small>{{ r.v.callName }}</small>
-                        @if (r.v.carers > 1) {
-                          <small>{{ arrivals(r) }}/{{ r.v.carers }} arrived</small>
-                        }
+                        <strong class="tv-cell-line" [title]="r.v.clientName">{{
+                          r.v.clientName
+                        }}</strong>
+                        <small class="tv-cell-line" [title]="r.v.callName">{{
+                          r.v.callName
+                        }}</small>
                       </th>
+                      <td class="tv-overall-status" [attr.rowspan]="r.live.workers.length">
+                        <span class="tv-status-pill tv-cell-line" [title]="displayStatus(r)">{{
+                          displayStatus(r)
+                        }}</span>
+                        @if (r.v.carers > 1) {
+                          <small
+                            class="tv-cell-line"
+                            [class.tv-coverage-alert]="incompleteCoverage(r)"
+                            [title]="attentionMessage(r)"
+                            >{{ arrivals(r) }} of {{ r.v.carers }} arrived</small
+                          >
+                        } @else if (attentionMessage(r); as concern) {
+                          <small class="tv-cell-line" [title]="concern">{{ concern }}</small>
+                        }
+                      </td>
+                      <td class="tv-planned-time" [attr.rowspan]="r.live.workers.length">
+                        <strong class="tv-cell-line">{{ r.v.start }}–{{ r.v.end }}</strong>
+                        <small>{{ duration(r.live.plannedMinutes) }}</small>
+                      </td>
                     }
-                    <td>{{ worker.name || 'Unallocated' }}</td>
-                    <td class="tv-planned-time">{{ r.v.start }}–{{ r.v.end }}</td>
-                    <td
-                      class="tv-actual"
-                      [attr.data-tone]="
-                        worker.arrival ? monitoringStates[worker.arrival].tone : null
-                      "
-                    >
-                      <strong>{{ attendanceTime(worker.checkInAt) }}</strong>
-                    </td>
-                    <td class="tv-actual">
-                      <strong>{{ attendanceTime(worker.checkOutAt) }}</strong>
+                    <td>
+                      <span class="tv-cell-line" [title]="worker.name || 'Unallocated'">{{
+                        worker.name || 'Unallocated'
+                      }}</span>
                     </td>
                     <td>
                       <span
-                        class="tv-status-pill"
+                        class="tv-status-pill tv-cell-line"
                         [attr.data-tone]="monitoringStates[worker.state].tone"
+                        [title]="monitoringStates[worker.state].label"
                         >{{ monitoringStates[worker.state].label }}</span
                       >
-                      @if (
-                        worker.arrival &&
-                        worker.arrival !== worker.state &&
-                        worker.arrival !== 'on-time'
-                      ) {
+                      @if (worker.arrival; as arrival) {
                         <small
-                          class="tv-arrival-label"
-                          [attr.data-tone]="monitoringStates[worker.arrival].tone"
-                          >{{ monitoringStates[worker.arrival].label }}</small
+                          class="tv-arrival-label tv-cell-line"
+                          [attr.data-tone]="monitoringStates[arrival].tone"
+                          >{{ arrivalLabels[arrival] }}</small
+                        >
+                      } @else {
+                        <small class="tv-cell-line">{{
+                          worker.checkInAt ? 'Arrival timing unavailable' : 'No check-in recorded'
+                        }}</small>
+                      }
+                    </td>
+                    <td class="tv-actual">
+                      <strong>{{ attendanceTime(worker.checkInAt) }}</strong>
+                      @if (worker.checkInAt) {
+                        <small
+                          class="tv-cell-line"
+                          [class.tv-gps-warning]="worker.checkInLocation?.state !== 'verified'"
+                          [title]="gps(worker.checkInLocation)"
+                          >{{ gps(worker.checkInLocation) }}</small
                         >
                       }
-                      @if ($first && attentionMessage(r); as concern) {
-                        <small class="tv-visit-concern" [title]="concern">{{ concern }}</small>
+                    </td>
+                    <td class="tv-actual">
+                      <strong>{{ attendanceTime(worker.checkOutAt) }}</strong>
+                      @if (worker.checkOutAt) {
+                        <small
+                          class="tv-cell-line"
+                          [class.tv-gps-warning]="worker.checkOutLocation?.state !== 'verified'"
+                          [title]="gps(worker.checkOutLocation)"
+                          >{{ gps(worker.checkOutLocation) }}</small
+                        >
                       }
                     </td>
-                    <td
-                      [class.tv-gps-warning]="
-                        !!worker.checkInAt && worker.checkInLocation?.state !== 'verified'
-                      "
-                    >
-                      {{ worker.checkInAt ? gps(worker.checkInLocation) : '—' }}
-                    </td>
-                    <td
-                      [class.tv-gps-warning]="
-                        !!worker.checkOutAt && worker.checkOutLocation?.state !== 'verified'
-                      "
-                    >
-                      {{ worker.checkOutAt ? gps(worker.checkOutLocation) : '—' }}
+                    <td class="tv-delivered-time">
+                      <strong>{{ duration(worker.actualMinutes) }}</strong>
                     </td>
                   </tr>
                 }
@@ -328,11 +358,19 @@
           @for (r of visibleAttention(); track r.v.id) {
             <article
               class="tv-urgent-card"
-              [attr.data-tone]="monitoringStates[r.live.state].tone === 'red' ? 'red' : 'amber'"
+              [attr.data-tone]="
+                incompleteCoverage(r) || monitoringStates[r.live.state].tone === 'red'
+                  ? 'red'
+                  : 'amber'
+              "
             >
               <div>
                 <strong>{{ r.v.start }}–{{ r.v.end }}</strong
-                ><span class="tv-status-pill">{{ displayStatus(r) }}</span>
+                ><span
+                  class="tv-status-pill"
+                  [attr.data-tone]="monitoringStates[r.live.state].tone"
+                  >{{ displayStatus(r) }}</span
+                >
               </div>
               <h3>{{ r.v.clientName }}</h3>
               <p>{{ names(r) }}{{ isHigh(r.v) ? ' · High risk' : '' }}</p>

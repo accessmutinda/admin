@@ -203,7 +203,48 @@
 .tv-register-view table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: clamp(12px, 0.9vw, 17px);
+}
+.tv-client-column,
+.tv-visit-status-column,
+.tv-clock-column {
+  width: 14%;
+}
+.tv-plan-column {
+  width: 9%;
+}
+.tv-worker-column {
+  width: 13%;
+}
+.tv-worker-status-column {
+  width: 16%;
+}
+.tv-duration-column {
+  width: 6%;
+}
+.tv-register-view .tv-visit-card tr {
+  height: 44px;
+  line-height: 17px;
+}
+.tv-register-view .tv-cell-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-register-view .tv-visit-card .tv-status-pill {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 5px;
+  vertical-align: top;
+}
+.tv-register-view .tv-overall-status .tv-status-pill {
+  font-size: 1em;
+}
+.tv-register-view .tv-overall-status .tv-coverage-alert {
+  color: #ac1e38;
+  font-weight: 700;
 }
 .tv-register-view th,
 .tv-register-view td {
@@ -220,12 +261,6 @@
 }
 .tv-register-view .tv-register-page {
   border-top: 1px solid var(--tv-border);
-}
-.tv-register-view .tv-visit-card .tv-visit-concern {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 30ch;
 }
 .tv-register-view .tv-visit-card {
   background: var(--tv-wash);
@@ -251,8 +286,9 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.tv-register-view .tv-actual strong {
-  color: var(--tv-signal);
+.tv-register-view .tv-actual strong,
+.tv-register-view .tv-delivered-time strong {
+  font-variant-numeric: tabular-nums;
 }
 .tv-status-pill {
   display: inline-flex;

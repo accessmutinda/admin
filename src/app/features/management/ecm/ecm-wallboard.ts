@@ -110,6 +110,12 @@ export class EcmWallboard {
     'upcoming',
     'completed',
   ] as const;
+  protected readonly arrivalLabels = {
+    early: 'Arrived early',
+    'on-time': 'Arrived on time',
+    'slightly-late': 'Arrived slightly late',
+    'critically-late': 'Arrived critically late',
+  };
   protected readonly statuses = Object.entries(monitoringStates);
   protected readonly all = computed<WallboardRow[]>(() =>
     this.service.rota.can('view')
@@ -142,7 +148,7 @@ export class EcmWallboard {
     this.filtered().filter((r) => this.matches(r, this.view())),
   );
   protected readonly attention = computed(() =>
-    this.rows().filter((r) => this.matches(r, 'Manager action')),
+    this.filtered().filter((r) => this.matches(r, 'Manager action')),
   );
   protected readonly totals = computed(() => {
     const rows = this.filtered();
@@ -259,15 +265,27 @@ export class EcmWallboard {
   protected readonly compact = toSignal(inject(BreakpointObserver).observe('(max-height: 850px)'));
   protected readonly pageSize = computed(() => (this.compact()?.matches ? 7 : 10));
   protected readonly attentionSize = computed(() => (this.compact()?.matches ? 2 : 3));
-  protected readonly pages = computed(() =>
-    Math.max(1, Math.ceil(this.rows().length / this.pageSize())),
-  );
-  protected readonly currentPage = computed(() => this.page() % this.pages());
-  protected readonly visible = computed(() => {
-    const rows = this.rows();
-    const page = this.currentPage() % Math.max(1, Math.ceil(rows.length / this.pageSize()));
-    return rows.slice(page * this.pageSize(), (page + 1) * this.pageSize());
+  private readonly visitPages = computed(() => {
+    const pages: WallboardRow[][] = [[]];
+    // Count worker rows so full-screen pages leave room for the header and pager.
+    const rowBudget = this.compact()?.matches ? 7 : 11;
+    let used = 0;
+    for (const visit of this.rows()) {
+      const slots = visit.live.workers.length;
+      let page = pages[pages.length - 1];
+      if (page.length && (page.length >= this.pageSize() || used + slots > rowBudget)) {
+        page = [];
+        pages.push(page);
+        used = 0;
+      }
+      page.push(visit);
+      used += slots;
+    }
+    return pages;
   });
+  protected readonly pages = computed(() => this.visitPages().length);
+  protected readonly currentPage = computed(() => this.page() % this.pages());
+  protected readonly visible = computed(() => this.visitPages()[this.currentPage()]);
   protected readonly visibleAttention = computed(() => {
     const rows = this.attention();
     const start = (this.urgentPage() % this.urgentPages()) * this.attentionSize();
@@ -334,7 +352,7 @@ export class EcmWallboard {
     });
   }
   private rank(row: WallboardRow): number {
-    return monitoringNeedsAttention(row.live) || this.overdue(row)
+    return this.needsAttention(row)
       ? Math.min(2, monitoringStates[row.live.state].rank)
       : monitoringStates[row.live.state].rank;
   }
@@ -366,9 +384,12 @@ export class EcmWallboard {
       case 'In progress':
         return monitoringInProgress(live);
       case 'Completed':
-        return live.state === 'completed';
+        return (
+          live.state === 'completed' &&
+          live.workers.filter((worker) => worker.checkOutAt).length >= row.v.carers
+        );
       case 'Manager action':
-        return monitoringNeedsAttention(live) || this.overdue(row);
+        return this.needsAttention(row);
       default:
         return true;
     }
@@ -399,8 +420,28 @@ export class EcmWallboard {
     return live.workers.filter((worker) => worker.checkInAt).length;
   }
 
+  protected incompleteCoverage(row: WallboardRow): boolean {
+    const arrived = this.arrivals(row);
+    return row.v.carers > 1 && arrived > 0 && arrived < row.v.carers;
+  }
+
+  private needsAttention(row: WallboardRow): boolean {
+    return this.incompleteCoverage(row) || monitoringNeedsAttention(row.live) || this.overdue(row);
+  }
+
   protected attentionMessage(row: WallboardRow): string | undefined {
-    return row.live.concerns[0] ?? (this.overdue(row) ? 'Check-out overdue' : undefined);
+    return (
+      row.live.concerns[0] ??
+      (this.incompleteCoverage(row)
+        ? 'Waiting for another required carer to check in.'
+        : this.overdue(row)
+          ? 'Check-out overdue'
+          : undefined)
+    );
+  }
+
+  protected duration(minutes: number | null): string {
+    return minutes === null ? '—' : minutes + ' min';
   }
 
   private overdue({ v, live }: WallboardRow): boolean {
