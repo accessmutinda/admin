@@ -89,14 +89,9 @@ export class SurveyRespondent {
   protected readonly survey = computed(() => this.previewSurvey() ?? this.entry()?.survey);
   protected readonly family = computed(() => this.survey()?.audience === 'Family / Advocates');
   protected readonly assisted = computed(() => this.survey()?.audience === 'Service Users');
-  private readonly staff = computed(() => this.survey()?.audience === 'Staff');
   protected readonly large = signal(true);
-  protected readonly largeAvailable = computed(
-    () => !!this.survey()?.settings.large && (this.staff() || this.assisted()),
-  );
-  protected readonly voiceAvailable = computed(
-    () => !!this.survey()?.settings.voice && (this.staff() || this.assisted()),
-  );
+  protected readonly largeAvailable = computed(() => !!this.survey()?.settings.large);
+  protected readonly voiceAvailable = computed(() => !!this.survey()?.settings.voice);
   protected readonly contrast = signal(false);
   protected readonly plain = signal(true);
   protected readonly pictures = signal(true);

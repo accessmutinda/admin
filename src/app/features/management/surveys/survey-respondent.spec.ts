@@ -56,8 +56,10 @@ describe('Survey respondent', () => {
     return fixture;
   }
 
-  it('shows the enabled options and lets staff toggle large text on their assignment', async () => {
-    const fixture = await openAssignedSurvey({});
+  const standardAudiences: Audience[] = ['Staff', 'Family / Advocates'];
+
+  it.each(standardAudiences)('shows and toggles the enabled options for %s', async (audience) => {
+    const fixture = await openAssignedSurvey({ audience });
     const host: HTMLElement = fixture.nativeElement;
     const toggle = host.querySelector<HTMLButtonElement>('.preferences button')!;
     expect(toggle.textContent?.trim()).toBe('Large Text');
@@ -73,8 +75,8 @@ describe('Survey respondent', () => {
     expect(host.querySelector('.large-text')).toBeNull();
   });
 
-  it('hides the controls when the published survey disables them', async () => {
-    const fixture = await openAssignedSurvey({ enabled: false });
+  it.each(standardAudiences)('hides the disabled options for %s', async (audience) => {
+    const fixture = await openAssignedSurvey({ audience, enabled: false });
     const host: HTMLElement = fixture.nativeElement;
     expect(host.querySelector('.question-panel')).toBeTruthy();
     expect(host.querySelector('.preferences, .large-text, .playback')).toBeNull();
