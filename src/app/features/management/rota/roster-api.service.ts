@@ -664,7 +664,7 @@ export class RosterApi {
     clientId: string,
     callIds: string[],
     start: string,
-    end: string,
+    end: string | null,
     staffIds: string[] | null,
     allocation: 'Regular' | 'Temporary',
     options?: RecurringAllocationOptions,

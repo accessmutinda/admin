@@ -293,7 +293,7 @@ export class ProfileVisits {
     return {
       callIds: [] as string[],
       from: this.start(),
-      to: this.end(),
+      to: '',
       weekdays: [1, 2, 3, 4, 5, 6, 0],
       time: '08:00',
       duration: 30,
@@ -358,7 +358,7 @@ export class ProfileVisits {
       this.client().id,
       f.callIds,
       f.from,
-      f.to,
+      f.to || null,
       f.doubleUp ? [f.primary, f.second] : [f.primary],
       f.temporary ? 'Temporary' : 'Regular',
       {

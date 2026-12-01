@@ -254,12 +254,12 @@
             <label
               >Start Date<input type="date" name="from" [(ngModel)]="form.from" required /></label
             ><label
-              >End Date<input
+              >End Date (optional)<input
                 type="date"
                 name="to"
                 [(ngModel)]="form.to"
                 [min]="form.from"
-                required
+                aria-describedby="allocation-date-hint"
             /></label>
           </div>
           <fieldset>
@@ -370,7 +370,10 @@
               Confirm Allocation
             </button>
           </div>
-          <p class="form-hint">Allocate up to 31 days. Existing visits are retained.</p>
+          <p class="form-hint" id="allocation-date-hint">
+            Leave the end date blank to create drafts for the start date only. Allocate up to 31
+            days at a time. Existing visits are retained.
+          </p>
         </form>
       </section>
     }

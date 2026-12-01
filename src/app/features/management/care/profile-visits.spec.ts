@@ -202,13 +202,22 @@ describe('Service user visits and allocation', () => {
     expect(editor.modal()).toBe('');
     expect(editor.draft).toBeNull();
   });
-  it('submits recurring allocations and disables confirmation while saving', async () => {
+  it.each([
+    { endDate: '', expectedEnd: null },
+    { endDate: '2026-11-18', expectedEnd: '2026-11-18' },
+  ])('saves an allocation with end date "$endDate" and disables confirmation while saving', async ({
+    endDate,
+    expectedEnd,
+  }) => {
     const fixture = TestBed.createComponent(VisitPlanner);
     await settle(fixture);
     const profile = fixture.debugElement.query(By.directive(ProfileVisits))
       .componentInstance as any;
     profile.toggleCall('call');
-    Object.assign(profile.form, { primary: 'carer-1', from: '2026-11-11', to: '2026-11-18' });
+    const endInput = fixture.nativeElement.querySelector('input[name="to"]') as HTMLInputElement;
+    expect(endInput.value).toBe('');
+    expect(endInput.required).toBe(false);
+    Object.assign(profile.form, { primary: 'carer-1', from: '2026-11-11', to: endDate });
     let resolve!: (value: any) => void;
     request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     const pending = profile.save();
@@ -220,7 +229,7 @@ describe('Service user visits and allocation', () => {
       callIds: ['call'],
       staffIds: ['carer-1'],
       start: '2026-11-11',
-      end: '2026-11-18',
+      end: expectedEnd,
       allocation: 'Regular',
       options: { start: '08:00', durationMinutes: 30, carers: 1 },
     });
