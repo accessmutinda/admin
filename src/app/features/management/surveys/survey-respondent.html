@@ -480,13 +480,17 @@
       @for (entry of entries(); track entry.assignment.id) {
         @let item = entry.assignment;
         @let survey = entry.survey;
+        @let completed = isComplete(entry);
         <article class="survey-list-item spread">
           <div>
             <h3>{{ survey.title }}</h3>
             <p>{{ survey.description }}</p>
             <small>{{ entry.recipient ? entry.recipient + ' · ' : '' }}Due {{ item.due }}</small>
+            @if (audience() === 'Service Users' && completed) {
+              <span class="badge" data-status="Completed">Completed</span>
+            }
           </div>
-          @if (audience() === 'Service Users') {
+          @if (audience() === 'Service Users' && !completed) {
             <div class="actions">
               <a
                 class="button primary"
@@ -520,7 +524,7 @@
               class="button primary"
               [routerLink]="homeLink()"
               [queryParams]="{ preview: linkParams().preview, assignment: item.id }"
-              >{{ survey.settings.once && entry.completed ? 'View completion' : 'Open Survey' }}
+              >{{ completed ? 'View completion' : 'Open Survey' }}
               <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></a
             >
           }

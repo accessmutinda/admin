@@ -132,9 +132,7 @@ export class SurveyRespondent {
     return pages.filter((page) => page.some(isQuestion));
   });
   protected readonly pageQuestions = computed(() => this.questionPages()[this.current()] ?? []);
-  protected readonly previousSubmission = computed(
-    () => !this.readOnly() && !!this.survey()?.settings.once && !!this.entry()?.completed,
-  );
+  protected readonly previousSubmission = computed(() => this.isComplete(this.entry()));
   protected readonly speechAvailable =
     typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 
@@ -195,6 +193,10 @@ export class SurveyRespondent {
   protected confirmConsent(value: boolean): void {
     this.consent.set(value);
     this.error.set('');
+  }
+
+  protected isComplete(entry: PortalEntry | undefined): boolean {
+    return !this.readOnly() && !!entry?.survey.settings.once && entry.completed;
   }
 
   protected labelFor(item: Question): string {

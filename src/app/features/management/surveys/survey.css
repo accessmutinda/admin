@@ -233,6 +233,7 @@
 }
 .survey-ui .badge[data-status='Positive'],
 .survey-ui .badge[data-status='Active'],
+.survey-ui .badge[data-status='Completed'],
 .survey-ui .badge[data-status='Resolved'] {
   background: #dff6e7;
   color: #076448;

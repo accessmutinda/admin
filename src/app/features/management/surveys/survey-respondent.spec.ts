@@ -3,16 +3,28 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { SurveyApi } from './survey-api';
-import { emptyAssignment, question, staffTemplate } from './survey-models';
+import { Audience, emptyAssignment, emptySurvey, question } from './survey-models';
 import { SurveyRespondent } from './survey-respondent';
 
-describe('Staff survey accessibility', () => {
-  async function openAssignedSurvey(enabled: boolean) {
-    const survey = staffTemplate();
-    survey.settings = { ...survey.settings, large: enabled, voice: enabled };
+describe('Survey respondent', () => {
+  async function openAssignedSurvey({
+    enabled = true,
+    audience = 'Staff',
+    list = false,
+    completed = false,
+    once = true,
+  }: {
+    enabled?: boolean;
+    audience?: Audience;
+    list?: boolean;
+    completed?: boolean;
+    once?: boolean;
+  }) {
+    const survey = emptySurvey(audience);
+    survey.settings = { ...survey.settings, large: enabled, voice: enabled, once };
     survey.questions = [question('yes-no', 'Do you have the support you need?')];
     const assignment = emptyAssignment(survey);
-    const queryParamMap = convertToParamMap({ assignment: assignment.id });
+    const queryParamMap = convertToParamMap(list ? {} : { assignment: assignment.id });
     TestBed.configureTestingModule({
       imports: [SurveyRespondent],
       providers: [
@@ -31,7 +43,7 @@ describe('Staff survey accessibility', () => {
             useValue: {
               company: signal('company'),
               portal: async () => ({
-                entries: [{ survey, assignment, draft: null, completed: false, recipient: '' }],
+                entries: [{ survey, assignment, draft: null, completed, recipient: '' }],
               }),
             },
           },
@@ -39,12 +51,13 @@ describe('Staff survey accessibility', () => {
       },
     });
     const fixture = TestBed.createComponent(SurveyRespondent);
+    fixture.componentRef.setInput('audience', audience);
     await fixture.whenStable();
     return fixture;
   }
 
   it('shows the enabled options and lets staff toggle large text on their assignment', async () => {
-    const fixture = await openAssignedSurvey(true);
+    const fixture = await openAssignedSurvey({});
     const host: HTMLElement = fixture.nativeElement;
     const toggle = host.querySelector<HTMLButtonElement>('.preferences button')!;
     expect(toggle.textContent?.trim()).toBe('Large Text');
@@ -61,9 +74,37 @@ describe('Staff survey accessibility', () => {
   });
 
   it('hides the controls when the published survey disables them', async () => {
-    const fixture = await openAssignedSurvey(false);
+    const fixture = await openAssignedSurvey({ enabled: false });
     const host: HTMLElement = fixture.nativeElement;
     expect(host.querySelector('.question-panel')).toBeTruthy();
     expect(host.querySelector('.preferences, .large-text, .playback')).toBeNull();
+  });
+
+  it('shows only View completion for a completed one-response service-user survey', async () => {
+    const fixture = await openAssignedSurvey({
+      audience: 'Service Users',
+      list: true,
+      completed: true,
+    });
+    const host: HTMLElement = fixture.nativeElement;
+    const card = host.querySelector('article')!;
+    expect(card.querySelector('[data-status="Completed"]')?.textContent).toBe('Completed');
+    expect(card.querySelectorAll('a')).toHaveLength(1);
+    expect(card.querySelector('a')?.textContent).toContain('View completion');
+  });
+
+  it.each([
+    { once: true, completed: false },
+    { once: false, completed: true },
+  ])('offers all assisted modes while the service-user survey can be answered', async (state) => {
+    const fixture = await openAssignedSurvey({ audience: 'Service Users', list: true, ...state });
+    const host: HTMLElement = fixture.nativeElement;
+    const card = host.querySelector('article')!;
+    expect(card.querySelector('[data-status="Completed"]')).toBeNull();
+    expect(Array.from(card.querySelectorAll('a'), (link) => link.textContent?.trim())).toEqual([
+      'Easy Read',
+      'Visual Choice',
+      'Voice Assisted',
+    ]);
   });
 });
