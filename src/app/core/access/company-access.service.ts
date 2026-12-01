@@ -5,6 +5,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth/auth.service';
+import { AccessFailure, accessFailure, accessFailureRoute } from '../auth/access-navigation';
 
 import type {
   CompanyAccessContext,
@@ -225,6 +226,7 @@ export class CompanyAccessService {
   private readonly destroy = inject(DestroyRef);
   readonly context = signal<AccessContext | null>(null);
   readonly error = signal('');
+  private readonly failure = signal<AccessFailure | null>(null);
   readonly companyId = computed(() =>
     this.auth.isAuthenticated()
       ? ((this.auth.isSuperAdmin()
@@ -248,11 +250,12 @@ export class CompanyAccessService {
         this.generation++;
         this.context.set(null);
         this.error.set('');
+        this.failure.set(null);
         if (id) void this.refresh();
       });
     });
     const focus = () => {
-      if (this.companyId()) void this.refresh();
+      if (this.companyId() && !this.router.url.startsWith('/service-unavailable')) void this.refresh();
     };
     window.addEventListener('focus', focus);
     const timer = setInterval(() => {
@@ -269,7 +272,7 @@ export class CompanyAccessService {
       )
       .subscribe((event) => {
         if (
-          this.companyId() &&
+          this.companyId() && !this.router.url.startsWith('/service-unavailable') &&
           (this.navigationRefresh?.navigationId !== event.id ||
             this.navigationRefresh.id !== this.companyId() ||
             this.navigationRefresh.generation !== this.generation)
@@ -302,10 +305,16 @@ export class CompanyAccessService {
     return this.refresh();
   }
 
+  failureRoute(destination: string) {
+    const failure = !this.auth.isAuthenticated() ? 'signed-out' : this.failure();
+    return failure ? accessFailureRoute(this.router, failure, destination) : null;
+  }
+
   refresh(): Promise<void> {
     const id = this.companyId();
     if (!id) {
       this.context.set(null);
+      this.failure.set(null);
       return Promise.resolve();
     }
     if (this.inFlight?.id === id && this.inFlight.generation === this.generation)
@@ -319,7 +328,8 @@ export class CompanyAccessService {
         const { request_id, ...context } = value as AccessContext & { request_id?: string };
         this.context.set(context);
         this.error.set('');
-        if (!this.canPath(this.router.url) && !isConnectedStaffPortalRoute(this.router.url))
+        this.failure.set(null);
+        if (!this.router.currentNavigation() && !this.canPath(this.router.url) && !isConnectedStaffPortalRoute(this.router.url))
           void this.router.navigateByUrl('/access-denied');
         return;
       })
@@ -327,8 +337,14 @@ export class CompanyAccessService {
         if (id === this.companyId() && generation !== this.generation) return this.refresh();
         if (id === this.companyId() && generation === this.generation) {
           this.context.set(null);
-          if (routeAccess(this.router.url).length && !isConnectedStaffPortalRoute(this.router.url))
-            void this.router.navigateByUrl('/access-denied');
+          this.failure.set(accessFailure(error));
+          const url = this.router.url;
+          if (!this.router.currentNavigation() && (
+            routeAccess(url).length || /^\/(manage|account)(\/|$)/.test(url)
+          )) {
+            const destination = this.failureRoute(url);
+            if (destination) void this.router.navigateByUrl(destination, { replaceUrl: true });
+          }
           this.error.set(
             error instanceof Error ? error.message : 'Access information unavailable.',
           );

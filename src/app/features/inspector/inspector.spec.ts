@@ -69,6 +69,7 @@ describe('Inspector portal routes and availability', () => {
     canPath: (path: string) => boolean;
     core: (permission: string) => boolean;
     refreshForNavigation: () => Promise<void>;
+    failureRoute: () => null;
     companyId: () => string;
     context: () => { company_id: string; roles: { id: string; name: string; code: string }[] };
   };
@@ -92,6 +93,7 @@ describe('Inspector portal routes and availability', () => {
       canPath: vi.fn((path: string) => allowed().has(path)),
       core: vi.fn((permission: string) => core().has(permission)),
       refreshForNavigation: vi.fn().mockResolvedValue(undefined),
+      failureRoute: () => null,
     };
     TestBed.configureTestingModule({
       imports: [InspectorLayout, InspectorUnavailable],

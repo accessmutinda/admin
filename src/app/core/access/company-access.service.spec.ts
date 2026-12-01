@@ -118,7 +118,9 @@ describe('Company product access', () => {
     expect(navigate).not.toHaveBeenCalled();
     api.mockRejectedValue(Error('Unavailable'));
     await access.refresh();
-    expect(navigate).not.toHaveBeenCalled();
+    const recovery = access.failureRoute(path)!;
+    expect(router.serializeUrl(recovery)).toContain('/service-unavailable?redirectTo=');
+    expect(navigate).toHaveBeenCalledWith(recovery, { replaceUrl: true });
   });
   it('gives Super Admin every module and submodule independently of company activation', () => {
     vi.spyOn(TestBed.inject(AuthService), 'isSuperAdmin').mockReturnValue(true);

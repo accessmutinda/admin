@@ -87,6 +87,8 @@ const portalAccessGuard = async (
       const access = inject(m.CompanyAccessService);
       const router = inject(Router);
       await access.refreshForNavigation();
+      const failure = access.failureRoute(state.url);
+      if (failure) return failure;
       if (isConnectedStaffPortalRoute(state.url)) return true;
       return access.canPath(state.url) || router.createUrlTree(['/access-denied']);
     }),
@@ -113,6 +115,8 @@ const legacyPersonGuard = async (
       const access = inject(m.CompanyAccessService);
       const router = inject(Router);
       await access.refreshForNavigation();
+      const failure = access.failureRoute(state.url);
+      if (failure) return failure;
       return (
         access.can('people', 'recruitment', 'read') || router.createUrlTree(['/access-denied'])
       );

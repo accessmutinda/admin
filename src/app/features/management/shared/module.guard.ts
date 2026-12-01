@@ -6,5 +6,7 @@ export const moduleGuard = async (_route: ActivatedRouteSnapshot, state: RouterS
   const access = inject(CompanyAccessService);
   const router = inject(Router);
   await access.refreshForNavigation();
+  const failure = access.failureRoute(state.url);
+  if (failure) return failure;
   return access.canPath(state.url) || router.createUrlTree(['/access-denied']);
 };

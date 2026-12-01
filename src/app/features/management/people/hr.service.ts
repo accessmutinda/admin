@@ -303,6 +303,8 @@ export const hrGuard: CanActivateFn = async (_route, state) => {
   const access = inject(CompanyAccessService);
   const router = inject(Router);
   await access.refreshForNavigation();
+  const failure = access.failureRoute(state.url);
+  if (failure) return failure;
   if (!access.canPath(state.url)) return router.createUrlTree(['/access-denied']);
   const path = state.url.split(/[?#]/)[0];
   if (path === '/manage/people/staff/new' && _route.queryParamMap.has('source'))

@@ -39,6 +39,7 @@ describe('Standalone staff portal', () => {
           useValue: {
             context: () => null,
             refreshForNavigation: vi.fn().mockResolvedValue(undefined),
+            failureRoute: () => null,
             canPath: () => false,
           },
         },
