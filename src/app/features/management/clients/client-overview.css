@@ -228,6 +228,12 @@ p {
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+.overview-clamp.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
 .preferences-panel .overview-clamp {
   -webkit-line-clamp: 5;
   line-clamp: 5;
@@ -298,8 +304,15 @@ p {
   header button,
   header a,
   .inline-link,
-  .map-link {
+  .map-link,
+  .communication-panel .overview-more {
     display: none;
+  }
+  .communication-panel .overview-clamp {
+    display: block;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    overflow: visible;
   }
   .profile-columns {
     grid-template-columns: repeat(3, minmax(0, 1fr));

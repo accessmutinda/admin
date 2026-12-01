@@ -6,6 +6,7 @@ import { ServiceUserState } from '../shared/service-user-state';
 import { ServiceUserDirectory } from '../care/service-user-directory';
 import { ClientOverview } from './client-overview';
 import { CareHeader } from '../care/care-header';
+import { CLIENT_PROFILE_SHELL } from '../care/client-profile-shell.token';
 import { age, validDate } from '../care/care.models';
 import { ApiError } from '../../../core/auth/auth-api';
 import { ModuleDesign } from '../shared/module-design';
@@ -115,7 +116,10 @@ const PROFILE_FIELD_LABELS: Record<string, string> = {
   ],
 })
 export class ClientFiles {
-  protected readonly api = inject(ServiceUsersApi);
+  protected readonly profileShell = inject(CLIENT_PROFILE_SHELL, { optional: true });
+  protected readonly api = this.profileShell
+    ? inject(ServiceUsersApi, { skipSelf: true })
+    : inject(ServiceUsersApi);
   protected readonly service = inject(RotaService);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly changeDetector = inject(ChangeDetectorRef);

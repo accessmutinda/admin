@@ -1,0 +1,42 @@
+.cv-page-loader {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #e6f7f5, #f8fafc 65%);
+}
+
+.cv-page-loader-mark {
+  position: relative;
+  display: grid;
+  width: 7rem;
+  height: 7rem;
+  isolation: isolate;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0.75rem 2.5rem rgb(15 45 74 / 10%);
+}
+
+.cv-page-loader-mark::before {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #d5eeeb;
+  border-top-color: #00968a;
+  border-right-color: #0f2d4a;
+  border-radius: inherit;
+  content: '';
+  animation: cv-page-loader-spin 1.2s linear infinite;
+}
+
+@keyframes cv-page-loader-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-page-loader-mark::before {
+    animation: none;
+  }
+}

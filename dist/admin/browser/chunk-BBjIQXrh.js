@@ -1,0 +1,1 @@
+var r={open:`Open case`,recorded:`Recorded`,none:`None`};function o(t,i){let e=URL.createObjectURL(t),n=document.createElement(`a`);n.href=e,n.download=i,n.click(),setTimeout(()=>URL.revokeObjectURL(e),1e3)}function s(t){return t?`${Math.abs(t)} min ${t<0?`early`:`late`}`:`At planned time`}export{r as n,s as r,o as t};

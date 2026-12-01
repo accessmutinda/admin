@@ -1,0 +1,1 @@
+var r=[`UB3`,`UB4`,`UB7`,`UB8`,`UB10`];function o(t){let e=(t??``).toUpperCase().replace(/\s+/g,``);return/^([A-Z]{1,2}[0-9][0-9A-Z]?|GIR)(?:[0-9][A-Z]{2})?$/.exec(e)?.[1]??``}function i(t){return[...new Set([...r,...t.map(o).filter(Boolean)])].sort((e,n)=>e.localeCompare(n,`en-GB`,{numeric:!0}))}export{o as n,i as t};

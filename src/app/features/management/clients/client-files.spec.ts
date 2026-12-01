@@ -18,6 +18,7 @@ import { RotaService } from '../rota/rota.service';
 import { ServiceUsersApi } from './service-users-api.service';
 import { ServiceUser, ServiceUserOverview } from './service-users.generated';
 import { ClientFiles } from './client-files';
+import { ClientProfileShell } from '../care/client-profile-shell';
 import { CLIENT_SECTIONS } from './client-file.models';
 function row(): ServiceUser {
   return {
@@ -221,7 +222,7 @@ describe('Service user record navigation and persistence', () => {
     expect(await follow(breadcrumb)).toBe('/manage/clients');
     expect(harness.routeNativeElement!.querySelector('h1')?.textContent).toBe('Service Users');
 
-    await harness.navigateByUrl(profileUrl, ClientFiles);
+    await harness.navigateByUrl(profileUrl, ClientProfileShell);
     await settle(harness.fixture);
     const workspace = harness.routeNativeElement!.querySelector(
       'nav[aria-label="Service user workspace"]',
@@ -332,7 +333,7 @@ describe('Service user record navigation and persistence', () => {
   it('clears a record that is no longer available', async () => {
     await api.detail('user-1');
     request.mockRejectedValueOnce(new ApiError('Record unavailable.', 404, 'not_found'));
-    await api.detail('user-1');
+    await api.detail('user-1', true);
     expect(api.selected()).toBeNull();
     expect(api.error()).toContain('unavailable');
   });

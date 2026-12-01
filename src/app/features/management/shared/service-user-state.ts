@@ -1,6 +1,7 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Skeleton } from '../../../shared/ui/skeleton';
+import { CLIENT_PROFILE_SHELL } from '../care/client-profile-shell.token';
 
 @Component({
   selector: 'cv-service-user-state',
@@ -9,7 +10,7 @@ import { Skeleton } from '../../../shared/ui/skeleton';
     @if (loading()) {
       <div class="su-loading" role="status" aria-label="Loading service user" aria-busy="true">
         <div aria-hidden="true">
-          @if (identity()) {
+          @if (identity() && !profileShell) {
             <section class="su-identity">
               <cv-skeleton sizeClass="h-24 w-20" />
               <div class="su-identity-details">
@@ -105,6 +106,7 @@ import { Skeleton } from '../../../shared/ui/skeleton';
   `,
 })
 export class ServiceUserState {
+  protected readonly profileShell = inject(CLIENT_PROFILE_SHELL, { optional: true });
   readonly title = input('Service user unavailable');
   readonly help = input('Try again, or return to Service Users to choose a record you can access.');
   readonly loading = input(false);
