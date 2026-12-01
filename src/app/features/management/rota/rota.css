@@ -192,14 +192,14 @@
   gap: 2px 8px;
   padding: 6px 10px 8px;
 }
-.cv-management .app-body main.page-content:not(:has(cv-ecm-wallboard)) cv-rota .rota-modal.service-user-popup :is(.call-time-row, .call-check-row) {
+.cv-management .app-body main.page-content:not(:has(cv-ecm-wallboard)) cv-rota .rota-modal.service-user-popup .call-check-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px 8px;
   min-width: 0;
 }
 @media (max-width: 560px) {
-  .cv-management .app-body main.page-content:not(:has(cv-ecm-wallboard)) cv-rota .rota-modal.service-user-popup :is(.call-time-row, .call-check-row) {
+  .cv-management .app-body main.page-content:not(:has(cv-ecm-wallboard)) cv-rota .rota-modal.service-user-popup .call-check-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -332,45 +332,18 @@
   object-fit: contain;
   border-radius: 4px;
 }
-.cv-management cv-rota .call-icons {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+:is(cv-rota, .cv-select-panel) .call-icon-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
-.cv-management cv-rota .call-icons legend {
-  padding: 0;
-  font: 700 12px/1.4 var(--font-sans, 'Lato', Arial, sans-serif);
-  color: #10355e;
-}
-.cv-management cv-rota .call-icon-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 2px;
-  margin: 0;
-  overflow: visible;
-}
-.cv-management cv-rota .call-icon-grid-tall {
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-}
-.cv-management cv-rota .call-icon-choice {
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  background: #fff;
-  cursor: pointer;
-}
-.cv-management cv-rota .call-icon-choice.selected {
-  border-color: #0b6e4f;
-}
-.cv-management cv-rota .call-icon-choice img {
-  display: block;
-  width: 100%;
-  height: 64px;
+:is(cv-rota, .cv-select-panel) .call-icon-option img {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 20px;
   object-fit: contain;
+  border-radius: 3px;
 }
 .cv-management cv-rota .rota-call p,
 .cv-management cv-rota .rota-call small {

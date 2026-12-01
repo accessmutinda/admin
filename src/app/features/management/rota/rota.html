@@ -1067,57 +1067,53 @@
                 <small class="rota-error full-width" role="alert">{{ callTypeError() }}</small>
               }
             }
-            <fieldset class="full-width call-icons">
-              <legend>Icon</legend>
-              <div class="call-icon-grid">
-                @for (icon of wideIcons; track icon.file) {
-                  <button
-                    class="call-icon-choice"
-                    type="button"
-                    [class.selected]="call.icon === icon.file"
-                    [attr.aria-pressed]="call.icon === icon.file"
-                    [attr.aria-label]="icon.label"
-                    (click)="chooseIcon(icon.file)"
-                  >
-                    <img [src]="callIconSrc(icon.file)" [alt]="icon.label" />
-                  </button>
-                }
-              </div>
-              <div class="call-icon-grid call-icon-grid-tall">
-                @for (icon of tallIcons; track icon.file) {
-                  <button
-                    class="call-icon-choice"
-                    type="button"
-                    [class.selected]="call.icon === icon.file"
-                    [attr.aria-pressed]="call.icon === icon.file"
-                    [attr.aria-label]="icon.label"
-                    (click)="chooseIcon(icon.file)"
-                  >
-                    <img [src]="callIconSrc(icon.file)" [alt]="icon.label" />
-                  </button>
-                }
-              </div>
-            </fieldset>
-            <div class="full-width call-time-row">
-              <label
-                >Call priority<mat-select
-                  cvSelect
-                  name="callPriority"
-                  aria-label="Call priority"
-                  [(ngModel)]="call.priority"
-                  ><mat-option value="Standard">Standard</mat-option
-                  ><mat-option value="High">High</mat-option></mat-select
-                ></label
-              ><label
-                >Start time (UK)<input
-                  type="time"
-                  name="start"
-                  [(ngModel)]="call.start"
-                  required /></label
-              ><label
-                >End time (UK)<input type="time" name="end" [(ngModel)]="call.end" /></label
+            <label>
+              Icon
+              <mat-select
+                cvSelect
+                name="callIcon"
+                aria-label="Call icon"
+                placeholder="Choose an icon"
+                [(ngModel)]="call.icon"
               >
-            </div>
+                <mat-select-trigger>
+                  @if (selectedCallIcon; as icon) {
+                    <span class="call-icon-option">
+                      <img [src]="callIconSrc(icon.file)" alt="" />
+                      <span>{{ icon.label }}</span>
+                    </span>
+                  }
+                </mat-select-trigger>
+                @for (icon of callIcons; track icon.file) {
+                  <mat-option [value]="icon.file">
+                    <span class="call-icon-option">
+                      <img [src]="callIconSrc(icon.file)" alt="" loading="lazy" />
+                      <span>{{ icon.label }}</span>
+                    </span>
+                  </mat-option>
+                }
+              </mat-select>
+            </label>
+            <label>
+              Call priority
+              <mat-select
+                cvSelect
+                name="callPriority"
+                aria-label="Call priority"
+                [(ngModel)]="call.priority"
+              >
+                <mat-option value="Standard">Standard</mat-option>
+                <mat-option value="High">High</mat-option>
+              </mat-select>
+            </label>
+            <label>
+              Start time (UK)
+              <input type="time" name="start" [(ngModel)]="call.start" required />
+            </label>
+            <label>
+              End time (UK)
+              <input type="time" name="end" [(ngModel)]="call.end" />
+            </label>
             <small class="full-width"
               >Leave the end time blank to use the call-type length. An earlier end time means the
               call finishes the next day.</small

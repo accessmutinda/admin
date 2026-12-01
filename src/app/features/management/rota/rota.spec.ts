@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ServiceUsersApi } from '../clients/service-users-api.service';
 import { Rota } from './rota';
@@ -373,22 +375,33 @@ describe('Connected rota screens', () => {
   });
   it('fetches the latest call and opens a prefilled branded popup', async () => {
     TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
+    workspace.calls[0].icon = 'personal-care.jpeg';
     const fixture = TestBed.createComponent(Rota);
     await settle(fixture);
     const editor = fixture.componentInstance as any;
     await editor.open('call', 'call');
     fixture.detectChanges();
     expect(editor.call.tasks).toBe('Latest recorded instructions');
-    const tea = fixture.nativeElement.querySelector('[aria-label="Tea Call"]');
-    expect(fixture.nativeElement.querySelectorAll('.call-icon-choice').length).toBe(30);
-    tea.click();
-    fixture.detectChanges();
+    const icon = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatSelectHarness.with({ selector: '[name="callIcon"]' }),
+    );
+    expect(await icon.getValueText()).toBe('Personal Care');
+    expect(await icon.isOpen()).toBe(false);
+    await icon.open();
+    expect(await icon.getOptions()).toHaveLength(30);
+    await icon.clickOptions({ text: 'Tea Call' });
     expect(editor.call.icon).toBe('tea.jpeg');
-    expect(tea.getAttribute('aria-pressed')).toBe('true');
+    expect(await icon.getValueText()).toBe('Tea Call');
+    expect(await (await icon.host()).getAttribute('aria-expanded')).toBe('false');
     expect(
       fixture.nativeElement.querySelector('[role="dialog"].service-user-popup'),
     ).not.toBeNull();
     expect(request.mock.calls.some((c) => c[0].endsWith('/call-packages/call'))).toBe(true);
+    await editor.save();
+    const saved = request.mock.calls.find(([path, , method]) =>
+      path.endsWith('/call-packages/call') && method === 'PATCH'
+    );
+    expect(saved?.[1]).toMatchObject({ icon: 'tea.jpeg' });
   });
   it('uses the existing planner when starting allocations from publishing', async () => {
     TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'publishing' };

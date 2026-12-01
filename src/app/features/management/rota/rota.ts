@@ -23,7 +23,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
 import { RosterApi } from './roster-api.service';
 import { AccessRequired } from '../shared/access-required';
 import { validVacancyDate } from '../recruitment/vacancy-deadline';
-import { CALL_ICONS_TALL, CALL_ICONS_WIDE, callIconFile, callIconSrc } from './call-icons';
+import { CALL_ICONS, callIconFile, callIconSrc } from './call-icons';
 import { CallInstructions } from './call-instructions';
 import {
   RotaCall,
@@ -233,8 +233,7 @@ export class Rota {
   protected client: RotaClient = this.blankClient();
   protected call: RotaCall = this.blankCall();
   protected readonly callTypeAdd = '__add_call_type__';
-  protected readonly wideIcons = CALL_ICONS_WIDE;
-  protected readonly tallIcons = CALL_ICONS_TALL;
+  protected readonly callIcons = CALL_ICONS;
   protected readonly callIconSrc = callIconSrc;
   protected callTypeChoice = '';
   protected callTypeName = '';
@@ -594,8 +593,8 @@ export class Rota {
   protected canAddCallType(): boolean {
     return this.service.access.can('care', 'ecm', 'edit');
   }
-  protected chooseIcon(file: string): void {
-    this.call.icon = file;
+  protected get selectedCallIcon() {
+    return this.callIcons.find((icon) => icon.file === this.call.icon);
   }
   protected setCallType(value: string): void {
     this.callTypeChoice = value;

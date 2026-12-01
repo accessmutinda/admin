@@ -36,22 +36,6 @@ export const CALL_ICONS: CallIcon[] = [
   { file: 'welfare.jpeg', label: 'Welfare Check' },
 ];
 
-const TALL_ICON_FILES = new Set([
-  'community.jpeg',
-  'laundry.jpeg',
-  'meal.jpeg',
-  'medication.jpeg',
-  'palliative.jpeg',
-  'personal-care.jpeg',
-  'respite.jpeg',
-  'school.jpeg',
-  'social.jpeg',
-  'supported-living.jpeg',
-]);
-
-export const CALL_ICONS_WIDE = CALL_ICONS.filter((icon) => !TALL_ICON_FILES.has(icon.file));
-export const CALL_ICONS_TALL = CALL_ICONS.filter((icon) => TALL_ICON_FILES.has(icon.file));
-
 const FILES = new Set(CALL_ICONS.map((icon) => icon.file));
 
 export function callIconFile(icon?: string, name = ''): string {

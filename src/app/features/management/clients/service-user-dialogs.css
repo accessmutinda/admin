@@ -128,7 +128,6 @@
     gap: 8px 10px;
   }
   & .form-grid > label,
-  & .form-grid > .call-time-row > label,
   & .care-fields > label,
   & .note-editor > label,
   & > label {
