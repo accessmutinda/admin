@@ -6,7 +6,7 @@ import { ActionPlan, Assignment, Audience, FamilyDraft, Response, Survey } from 
 export interface PortalEntry {
   survey: Survey;
   assignment: Assignment;
-  draft: FamilyDraft | null;
+  draft: ResponseData | null;
   completed: boolean;
   recipient: string;
 }

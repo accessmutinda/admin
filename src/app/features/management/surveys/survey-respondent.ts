@@ -153,11 +153,11 @@ export class SurveyRespondent {
         this.error.set('');
         this.helped.set(false);
         this.attemptKey = crypto.randomUUID();
-        this.usedVoice.set(false);
         this.large.set(!!settings?.large);
         this.plain.set(!!settings?.plain);
         this.pictures.set(true);
         const draft = this.entry()?.draft;
+        this.usedVoice.set(draft?.preferences?.includes('Voice Playback') ?? false);
         this.familyDraft.set(
           draft ?? { ...structuredClone(FAMILY_DRAFT), anonymous: !!settings?.anonymous },
         );
