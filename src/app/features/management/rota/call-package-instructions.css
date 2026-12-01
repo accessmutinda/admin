@@ -1,0 +1,139 @@
+.call-instructions-field > span {
+  display: block;
+  margin-bottom: 4px;
+  color: #183b56;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.call-instructions-preview {
+  margin-top: 6px;
+}
+
+.call-package-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  color: #00528c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.call-package-more:hover {
+  background: #edf7fc;
+  text-decoration: underline;
+}
+
+.call-package-more .material-symbols-outlined,
+.package-details-close .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.package-details {
+  background: #fff;
+  color: #183b56;
+  font-family: var(--font-sans, Lato, sans-serif);
+}
+
+.package-details-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f1f8fc;
+  border-bottom: 1px solid #e9eff3;
+}
+
+.package-details-header:not(:has(img)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.package-details-header img {
+  width: 48px;
+  height: 36px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.package-details-header h2 {
+  margin: 0;
+  padding: 0;
+  color: #0b3050;
+  font: 800 14px/1.4 var(--font-sans, Lato, sans-serif);
+  overflow-wrap: anywhere;
+}
+
+.package-details-header p {
+  margin: 4px 0 0;
+  color: #486078;
+  font-size: 12px;
+}
+
+.package-details-close {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 7px;
+  color: #00528c;
+  cursor: pointer;
+}
+
+.package-details-close:hover {
+  background: #e4f2fa;
+}
+
+.package-details mat-dialog-content {
+  max-height: min(68dvh, 620px);
+  padding: 12px;
+}
+
+.package-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.package-details-grid dt {
+  color: #486078;
+  font-size: 11px;
+}
+
+.package-details-grid dd {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.package-details-instructions {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e9eff3;
+}
+
+.package-details-instructions h3 {
+  margin: 0 0 6px;
+  color: #0b3050;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+@media (max-width: 440px) {
+  .package-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .call-package-more,
+  .package-details-close {
+    min-height: 44px;
+  }
+}

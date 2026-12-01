@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ServiceUsersApi } from '../clients/service-users-api.service';
 import { Rota } from './rota';
@@ -119,6 +120,69 @@ describe('Connected rota screens', () => {
       ],
     });
   });
+  it('limits formatted call instructions to 50 words and opens the selected package', async () => {
+    TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
+    const words = Array.from({ length: 52 }, (_, index) => `word${index + 1}`);
+    workspace.calls[0].tasks = words.join(' ');
+    workspace.calls[0].tasksHtml =
+      `<p><strong>${words[0]}</strong> ${words.slice(1, 48).join(' ')}</p>` +
+      `<ul><li><em>${words.slice(48).join(' ')}</em></li></ul>`;
+    workspace.calls.push({
+      ...workspace.calls[0],
+      id: 'second-call',
+      name: 'Lunch care',
+      tasks: 'Legacy <instructions>',
+      tasksHtml: '',
+    });
+    const fixture = TestBed.createComponent(Rota);
+    await settle(fixture);
+    (fixture.componentInstance as any).packageClient.set('client');
+    await settle(fixture);
+    const [morning, lunch] = fixture.nativeElement.querySelectorAll('.rota-call');
+    const preview = morning.querySelector('cv-call-instructions');
+    expect(preview.querySelector('strong').textContent).toBe('word1');
+    expect(preview.querySelector('em').textContent).toBe('word49 word50…');
+    expect(preview.textContent).not.toContain('word51');
+    expect(lunch.querySelector('cv-call-instructions').textContent).toBe('Legacy <instructions>');
+
+    morning.querySelector('.call-package-more').click();
+    await settle(fixture);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Morning care');
+    expect(dialog.textContent).toContain('Recorded person');
+    expect(dialog.querySelector('cv-call-instructions em')?.textContent).toBe(
+      'word49 word50 word51 word52',
+    );
+    expect(dialog.textContent).not.toContain('Lunch care');
+    TestBed.inject(MatDialog).closeAll();
+  });
+
+  it('sends rich and plain instructions when saving a new call package', async () => {
+    TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
+    const fixture = TestBed.createComponent(Rota);
+    await settle(fixture);
+    const editor = fixture.componentInstance as any;
+    editor.packageClient.set('client');
+    await settle(fixture);
+    await editor.open('call');
+    fixture.detectChanges();
+    const field = fixture.nativeElement.querySelector(
+      '[role="textbox"][aria-label="Care tasks / instructions"]',
+    ) as HTMLElement;
+    expect(field).toBeTruthy();
+    field.innerHTML = '<p><strong>Offer a drink</strong></p>';
+    field.dispatchEvent(new Event('input'));
+    await editor.save();
+    const post = request.mock.calls.find(([path, , method]) =>
+      path.endsWith('/call-packages') && method === 'POST'
+    );
+    expect(post?.[1]).toMatchObject({
+      clientId: 'client',
+      tasks: 'Offer a drink',
+      tasksHtml: '<p><strong>Offer a drink</strong></p>',
+    });
+  });
+
   it('uses saved monitoring defaults for a new package without changing existing calls', async () => {
     TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
     workspace.ecm = {

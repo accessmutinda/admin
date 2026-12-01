@@ -420,7 +420,23 @@
                   }
                 </small>
               }
-              <p>{{ c.tasks }}</p>
+              @if (c.tasks || c.tasksHtml) {
+                <cv-call-instructions
+                  class="call-instructions-preview"
+                  [text]="c.tasks"
+                  [html]="c.tasksHtml ?? ''"
+                  [wordLimit]="50"
+                />
+              }
+              <button
+                type="button"
+                class="call-package-more"
+                aria-label="View more about {{ c.name }}"
+                (click)="viewPackage(callPackageDetails, c)"
+              >
+                View more
+                <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+              </button>
             </article>
           } @empty {
             <div class="rota-empty">
@@ -1212,13 +1228,20 @@
               ><small
                 >Used when planning regular calls. Leave empty to plan unallocated visits.</small
               ></label
-            ><label class="full-width"
-              >Care tasks / instructions<textarea
-                name="tasks"
-                rows="2"
-                [(ngModel)]="call.tasks"
-              ></textarea></label
-            ><label class="check-label full-width"
+            >
+            <div class="full-width call-instructions-field">
+              <span>Care tasks / instructions</span>
+              <cv-care-plan-rich-text
+                label="Care tasks / instructions"
+                guidance="Use headings and bullet lists to organise the carer's instructions."
+                [text]="call.tasks"
+                [html]="call.tasksHtml ?? ''"
+                [allowLinks]="false"
+                [disabled]="service.saving()"
+                (valueChange)="updateCallInstructions($event)"
+              />
+            </div>
+            <label class="check-label full-width"
               ><input
                 type="checkbox"
                 name="active"
@@ -1487,3 +1510,78 @@
     </section>
   </div>
 }
+
+<ng-template #callPackageDetails let-package>
+  <div class="service-user-popup package-details">
+    <header class="package-details-header">
+      @if (callIconSrc(package.icon, package.name); as src) {
+        <img [src]="src" alt="" />
+      }
+      <div>
+        <h2 mat-dialog-title>{{ package.name }}</h2>
+        <p>{{ clientName(package.clientId) }}</p>
+      </div>
+      <button type="button" class="package-details-close" mat-dialog-close aria-label="Close call package">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+    </header>
+    <mat-dialog-content>
+      <section class="package-details-instructions" aria-labelledby="call-package-instructions-title">
+        <h3 id="call-package-instructions-title">Care tasks / instructions</h3>
+        <cv-call-instructions
+          [text]="package.tasks || 'No instructions recorded.'"
+          [html]="package.tasksHtml ?? ''"
+        />
+      </section>
+      <dl class="package-details-grid">
+        <div><dt>Status</dt><dd>{{ package.active ? 'Active' : 'Inactive' }}</dd></div>
+        <div><dt>Priority</dt><dd>{{ package.priority || 'Not recorded' }}</dd></div>
+        @if (package.scheduleRecorded) {
+          <div>
+            <dt>Time (UK)</dt>
+            <dd>{{ package.start }}–{{ package.end }}{{ overnight(package) ? ' (+1 day)' : '' }}</dd>
+          </div>
+          <div><dt>Days</dt><dd>{{ days(package) }}</dd></div>
+          <div><dt>Carers required</dt><dd>{{ package.carers }}</dd></div>
+          <div><dt>Regular carers</dt><dd>{{ packageCarers(package.regularStaffIds) }}</dd></div>
+          <div>
+            <dt>Backup carer</dt>
+            <dd>{{ package.backupStaffId ? personName(package.backupStaffId) : 'Not allocated' }}</dd>
+          </div>
+          <div>
+            <dt>Required training</dt>
+            <dd>
+              @for (id of package.skills; track id; let last = $last) {
+                {{ skillName(id) }}{{ last ? '' : ', ' }}
+              } @empty {
+                None recorded
+              }
+            </dd>
+          </div>
+          <div><dt>Location</dt><dd>{{ package.location || 'Not recorded' }}</dd></div>
+          <div><dt>Task category</dt><dd>{{ package.taskType || 'Not recorded' }}</dd></div>
+          <div>
+            <dt>Travel time</dt>
+            <dd>{{ package.travelMinutes == null ? 'Not recorded' : package.travelMinutes + ' min' }}</dd>
+          </div>
+          <div>
+            <dt>Mileage</dt>
+            <dd>{{ package.mileage == null ? 'Not recorded' : package.mileage + ' mi' }}</dd>
+          </div>
+          <div>
+            <dt>Time-sensitive</dt>
+            <dd>{{ package.timeSensitive ? 'Yes' : 'No' }}</dd>
+          </div>
+          <div>
+            <dt>Timing tolerance</dt>
+            <dd>{{ package.toleranceMinutes == null ? 'Not recorded' : package.toleranceMinutes + ' min' }}</dd>
+          </div>
+          <div><dt>Flexible visit</dt><dd>{{ package.flexible ? 'Yes' : 'No' }}</dd></div>
+          <div><dt>Driver required</dt><dd>{{ package.driverRequired ? 'Yes' : 'No' }}</dd></div>
+        } @else {
+          <div><dt>Schedule</dt><dd>Not recorded</dd></div>
+        }
+      </dl>
+    </mat-dialog-content>
+  </div>
+</ng-template>

@@ -79,6 +79,7 @@ export class CarePlanRichText {
   readonly html = input('');
   readonly disabled = input(false);
   readonly compact = input(false);
+  readonly allowLinks = input(true);
   readonly guidance = input(
     'Record the current situation, the person’s choices and the agreed support in clear, practical language.',
   );
@@ -99,7 +100,8 @@ export class CarePlanRichText {
     ['createLink', 'Insert link', 'link'],
   ];
   get visibleTools() {
-    return this.compact() ? this.tools.slice(0, 4) : this.tools;
+    if (this.compact()) return this.tools.slice(0, 4);
+    return this.allowLinks() ? this.tools : this.tools.slice(0, -1);
   }
   get content() {
     if (this.focused) return this.focusedContent;

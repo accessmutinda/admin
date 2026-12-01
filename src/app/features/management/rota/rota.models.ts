@@ -79,6 +79,7 @@ export interface RotaCall extends VisitRequirements {
   skills: string[];
   regularStaffIds: string[];
   tasks: string;
+  tasksHtml?: string;
   active: boolean;
 }
 export interface VisitAttendance {

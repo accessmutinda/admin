@@ -1,9 +1,20 @@
 import { CarePlanPackageHandoffs } from '../care/care-plan-package-handoffs';
+import { CarePlanRichText, CareRichTextValue } from '../care/care-plan-rich-text';
 import { ModuleDesign } from '../shared/module-design';
-import { Component, DestroyRef, computed, effect, untracked, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  TemplateRef,
+  computed,
+  effect,
+  untracked,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatSelectModule } from '@angular/material/select';
+import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { A11yModule } from '@angular/cdk/a11y';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CvSelect } from '../../../shared/ui/select';
@@ -13,6 +24,7 @@ import { RosterApi } from './roster-api.service';
 import { AccessRequired } from '../shared/access-required';
 import { validVacancyDate } from '../recruitment/vacancy-deadline';
 import { CALL_ICONS_TALL, CALL_ICONS_WIDE, callIconFile, callIconSrc } from './call-icons';
+import { CallInstructions } from './call-instructions';
 import {
   RotaCall,
   RotaClient,
@@ -33,9 +45,12 @@ import {
   imports: [
     ModuleDesign,
     CarePlanPackageHandoffs,
+    CarePlanRichText,
+    CallInstructions,
     DatePipe,
     FormsModule,
     MatSelectModule,
+    MatDialogModule,
     CvSelect,
     A11yModule,
     RouterLink,
@@ -47,12 +62,15 @@ import {
     'form.ng-submitted input.ng-invalid { border-color: #b42318; outline: 1px solid #b42318; }',
   ],
   templateUrl: './rota.html',
+  styleUrl: './call-package-instructions.css',
 })
 export class Rota {
   protected readonly service = inject(RosterApi);
   protected readonly store = this.service.store;
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly dialogs = inject(MatDialog);
+  private packageDialog?: MatDialogRef<unknown>;
   protected readonly today = londonDate();
   private readonly route = inject(ActivatedRoute);
   protected readonly workspaceView = this.route.snapshot.data['visitsWorkspace'] === true;
@@ -430,6 +448,7 @@ export class Rota {
       if (this.section === 'call-packages') this.packageClient();
       untracked(() => {
         this.openGeneration++;
+        this.packageDialog?.close();
         this.call = this.blankCall();
         this.travel = null;
         this.modal.set('');
@@ -501,7 +520,10 @@ export class Rota {
       this.to.set(review.date);
     }
     const timer = setInterval(() => this.clock.set(Date.now()), 60000);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      this.packageDialog?.close();
+    });
   }
   private async loadPeriod(
     from: string,
@@ -695,6 +717,24 @@ export class Rota {
   }
   protected clientCalls(id: string): RotaCall[] {
     return this.service.data().calls.filter((c) => c.clientId === id);
+  }
+  protected viewPackage(dialog: TemplateRef<unknown>, call: RotaCall): void {
+    if (!this.service.can('view') || call.clientId !== this.packageClient()) return;
+    this.packageDialog = this.dialogs.open(dialog, {
+      data: call,
+      width: '560px',
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: '90dvh',
+      panelClass: 'service-user-dialog',
+      backdropClass: 'service-user-dialog-backdrop',
+    });
+  }
+  protected updateCallInstructions(value: CareRichTextValue): void {
+    this.call.tasks = value.text;
+    this.call.tasksHtml = value.text.trim() ? value.html : '';
+  }
+  protected packageCarers(ids: string[]): string {
+    return ids.map((id) => this.personName(id)).join(', ') || 'Not allocated';
   }
   protected allocationCalls(): RotaCall[] {
     return this.clientCalls(this.allocation.clientId).filter((c) => c.active);

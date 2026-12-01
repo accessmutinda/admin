@@ -687,6 +687,7 @@ export class RosterApi {
       '/call-packages' + (existing ? '/' + c.id : ''),
       {
         ...this.inputs(c),
+        tasksHtml: c.tasksHtml,
         clientId: c.clientId,
         name: c.name,
         icon: c.icon || '',

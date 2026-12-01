@@ -60,6 +60,7 @@ export type RosterCallRead = {
   driverRequired: boolean;
   travelMinutes: number | null;
   name: string;
+  tasksHtml?: string;
   icon?: string;
   active: boolean;
   scheduleRecorded: boolean;
@@ -88,6 +89,7 @@ export type RosterCallWrite = {
   weekdays: number[];
   regularStaffIds: string[];
   backupStaffId: string | null;
+  tasksHtml?: string;
   active: boolean;
   reason: string;
 };
@@ -116,6 +118,7 @@ export type RosterCallsRead = {
     driverRequired: boolean;
     travelMinutes: number | null;
     name: string;
+    tasksHtml?: string;
     active: boolean;
     scheduleRecorded: boolean;
     weekdays: number[];
@@ -285,6 +288,7 @@ export type RosterHistoryAuditPage = {
       driverRequired: boolean;
       travelMinutes: number | null;
       name: string;
+      tasksHtml?: string;
       active: boolean;
       scheduleRecorded: boolean;
       weekdays: number[];
@@ -517,6 +521,7 @@ export type RosterHistoryPage = {
       driverRequired: boolean;
       travelMinutes: number | null;
       name: string;
+      tasksHtml?: string;
       active: boolean;
       scheduleRecorded: boolean;
       weekdays: number[];
@@ -743,6 +748,7 @@ export type RosterOverviewRead = {
     driverRequired: boolean;
     travelMinutes: number | null;
     name: string;
+    tasksHtml?: string;
     active: boolean;
     scheduleRecorded: boolean;
     weekdays: number[];
@@ -879,6 +885,7 @@ export type RosterPackagePage = {
     driverRequired: boolean;
     travelMinutes: number | null;
     name: string;
+    tasksHtml?: string;
     active: boolean;
     scheduleRecorded: boolean;
     weekdays: number[];
@@ -951,6 +958,7 @@ export type RosterPackagePage = {
       driverRequired: boolean;
       travelMinutes: number | null;
       name: string;
+      tasksHtml?: string;
       active: boolean;
       scheduleRecorded: boolean;
       weekdays: number[];
@@ -1123,6 +1131,7 @@ export type RosterPublishingRead = {
     driverRequired: boolean;
     travelMinutes: number | null;
     name: string;
+    tasksHtml?: string;
     active: boolean;
     scheduleRecorded: boolean;
     weekdays: number[];
@@ -1430,6 +1439,7 @@ export type RosterWorkspace = {
     driverRequired: boolean;
     travelMinutes: number | null;
     name: string;
+    tasksHtml?: string;
     active: boolean;
     scheduleRecorded: boolean;
     weekdays: number[];
