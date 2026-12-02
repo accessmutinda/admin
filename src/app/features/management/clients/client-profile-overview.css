@@ -228,10 +228,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  flex: 1 1 auto;
+  gap: 4px;
+  flex: 0 0 auto;
   min-height: 36px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 0;
   border-right: 1px solid #eff3f6;
   border-radius: 0;

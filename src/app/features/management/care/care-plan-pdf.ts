@@ -47,6 +47,8 @@ class CarePlanDocument {
   private y = 16;
   private readonly margin = 14;
   private readonly width = 182;
+  /** Body text stops here so the footer band stays clear. */
+  private readonly contentBottom = 270;
 
   constructor(
     private readonly plan: PlanVersion,
@@ -501,11 +503,13 @@ class CarePlanDocument {
     const footer = `${company} / ${this.initials()} / Care Plan    Ref: ${this.value(this.plan.details['clientId'], 'to be allocated')}    Prepared ${this.shortDate(this.plan.createdAt)} - ${this.plan.status === 'Approved' ? 'approved ' + this.shortDate(this.plan.approvedAt) : 'review/signature pending'}${this.plan.demoScope ? ' | PARTIAL DEMO' : ''}`;
     for (let page = 2; page <= pages; page++) {
       this.doc.setPage(page);
+      this.doc.setFillColor(255, 255, 255);
+      this.doc.rect(0, this.contentBottom, 210, 297 - this.contentBottom, 'F');
       this.doc.setFont('helvetica', 'normal');
       this.doc.setFontSize(8);
       this.doc.setTextColor(90);
       this.doc.text(`Page | ${page - 1}`, 196, 10, { align: 'right' });
-      this.doc.text(footer, 105, 290, { align: 'center', maxWidth: 180 });
+      this.doc.text(footer, 105, 282, { align: 'center', maxWidth: 182 });
     }
   }
 
@@ -559,45 +563,78 @@ class CarePlanDocument {
   }
 
   private callout(label: string, body: string) {
-    const lines = this.wrap(body, this.width - 6);
-    const height = 8 + lines.length * 3.6;
-    this.ensure(height + 2);
-    this.doc.setDrawColor(140);
-    this.doc.rect(this.margin, this.y, this.width, height);
-    this.doc.setFontSize(8);
-    this.doc.setTextColor(20);
-    this.doc.setFont('helvetica', 'bold');
-    this.doc.text(label, this.margin + 2, this.y + 4.2);
     this.doc.setFont('helvetica', 'normal');
-    this.doc.text(lines, this.margin + 2, this.y + 8.2);
-    this.y += height + 3;
+    this.doc.setFontSize(8);
+    let rest = this.wrap(body, this.width - 6);
+    let first = true;
+    while (rest.length) {
+      const slots = Math.floor((this.contentBottom - this.y - (first ? 8 : 5)) / 3.6);
+      if (slots < 1) {
+        this.contentPage();
+        continue;
+      }
+      const slice = rest.slice(0, slots);
+      rest = rest.slice(slots);
+      const height = (first ? 8 : 5) + slice.length * 3.6;
+      this.doc.setDrawColor(140);
+      this.doc.rect(this.margin, this.y, this.width, height);
+      this.doc.setFontSize(8);
+      this.doc.setTextColor(20);
+      this.doc.setFont('helvetica', 'bold');
+      this.doc.text(first ? label : `${label} (continued)`, this.margin + 2, this.y + 4.2);
+      this.doc.setFont('helvetica', 'normal');
+      this.doc.text(slice, this.margin + 2, this.y + (first ? 8.2 : 8));
+      this.y += height + 3;
+      first = false;
+    }
   }
 
   private rows(rows: string[][], widths: number[], header = false) {
-    rows.forEach((row, index) => {
-      const wrapped = row.map((cell, cellIndex) => this.wrap(cell || ' ', widths[cellIndex] - 3));
-      const height = Math.max(...wrapped.map((lines) => lines.length)) * 3.5 + 3;
-      this.ensure(height);
+    const linePitch = 3.5;
+    const pad = 3;
+    this.doc.setFontSize(7.5);
+    const wrapRow = (row: string[], bold: boolean) => {
+      this.doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      return row.map((cell, cellIndex) => this.wrap(cell || ' ', widths[cellIndex] - 3));
+    };
+    const headerLines = header ? wrapRow(rows[0], true) : null;
+    const draw = (lines: string[][], take: number, bold: boolean, labelColumn: boolean) => {
+      const height = take * linePitch + pad;
       let x = this.margin;
-      const bold = header && index === 0;
-      row.forEach((_, cellIndex) => {
-        const labelColumn = !header && cellIndex === 0 && widths.length === 2;
+      lines.forEach((cellLines, cellIndex) => {
         this.doc.setDrawColor(80);
         if (bold) this.doc.setFillColor(236, 236, 236);
         this.doc.rect(x, this.y, widths[cellIndex], height, bold ? 'FD' : 'S');
-        this.doc.setFont('helvetica', bold || labelColumn ? 'bold' : 'normal');
+        this.doc.setFont('helvetica', bold || (labelColumn && cellIndex === 0) ? 'bold' : 'normal');
         this.doc.setFontSize(7.5);
         this.doc.setTextColor(30);
-        this.doc.text(wrapped[cellIndex], x + 1.4, this.y + 3.4);
+        this.doc.text(cellLines.slice(0, take), x + 1.4, this.y + 3.4);
         x += widths[cellIndex];
       });
       this.y += height;
+    };
+    const slots = () => Math.floor((this.contentBottom - this.y - pad) / linePitch);
+    rows.forEach((row, index) => {
+      const bold = header && index === 0;
+      const labelColumn = !header && widths.length === 2;
+      let pending = wrapRow(row, bold || labelColumn);
+      while (pending.some((lines) => lines.length)) {
+        if (slots() < 1) this.contentPage();
+        if (header && index > 0 && this.y <= 20 && headerLines) {
+          draw(headerLines, Math.max(...headerLines.map((lines) => lines.length)), true, false);
+        }
+        const room = Math.max(1, slots());
+        const take = Math.min(room, Math.max(...pending.map((lines) => lines.length)));
+        draw(pending, take, bold, labelColumn);
+        pending = pending.map((lines) => lines.slice(take));
+        if (pending.some((lines) => lines.length)) this.contentPage();
+      }
     });
     this.y += 2;
   }
 
   private ensure(height: number) {
-    if (this.y + height <= 280) return;
+    if (this.y + height <= this.contentBottom) return;
     this.contentPage();
   }
 
