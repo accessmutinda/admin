@@ -139,9 +139,17 @@
             <tr>
               <td>
                 <div class="register-person">
-                  <span class="person-avatar" [attr.data-tone]="i % 4" aria-hidden="true">{{
-                    initials(r.client.name)
-                  }}</span>
+                  @if (r.client.photo) {
+                    <img
+                      class="person-avatar"
+                      [src]="r.client.photo"
+                      [alt]="r.client.name + ' photo'"
+                    />
+                  } @else {
+                    <span class="person-avatar" [attr.data-tone]="i % 4" aria-hidden="true">{{
+                      initials(r.client.name)
+                    }}</span>
+                  }
                   <div>
                     <a class="person-name" [routerLink]="['/manage/care-plans', r.client.id]">{{
                       r.client.name

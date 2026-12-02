@@ -21,15 +21,16 @@ export interface WorkspaceTab {
     [class.reference-nav]="appearance() === 'underline'"
     [attr.aria-label]="label()"
   >
-    <button
-      class="scroll-arrow"
-      type="button"
-      [disabled]="!left()"
-      [attr.aria-label]="'Scroll ' + label() + ' left'"
-      (click)="scroll(-1)"
-    >
-      <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
-    </button>
+    @if (left()) {
+      <button
+        class="scroll-arrow"
+        type="button"
+        [attr.aria-label]="'Scroll ' + label() + ' left'"
+        (click)="scroll(-1)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+      </button>
+    }
     <div
       class="tab-viewport"
       #viewport
@@ -57,15 +58,16 @@ export interface WorkspaceTab {
         </button>
       }
     </div>
-    <button
-      class="scroll-arrow"
-      type="button"
-      [disabled]="!right()"
-      [attr.aria-label]="'Scroll ' + label() + ' right'"
-      (click)="scroll(1)"
-    >
-      <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
-    </button>
+    @if (right()) {
+      <button
+        class="scroll-arrow"
+        type="button"
+        [attr.aria-label]="'Scroll ' + label() + ' right'"
+        (click)="scroll(1)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+      </button>
+    }
   </nav>`,
   styles: [
     `
@@ -103,7 +105,8 @@ export interface WorkspaceTab {
         color: #546c85;
         font: inherit;
         font-size: 12px;
-        padding: 13px 15px;
+        line-height: 1;
+        padding: 10px 8px 2px;
         cursor: pointer;
       }
       .tab-viewport > button.selected {
@@ -143,7 +146,7 @@ export interface WorkspaceTab {
       }
       @media (max-width: 650px) {
         .tab-viewport > button {
-          padding: 11px 12px;
+          padding: 8px 6px 2px;
           font-size: 11px;
         }
         .scroll-arrow {

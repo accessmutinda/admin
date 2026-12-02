@@ -523,6 +523,24 @@ export class ServiceUsersApi {
       }
     }
   }
+  async profilePhoto(id: string): Promise<string | null> {
+    const scope = this.scope();
+    try {
+      const blob = await this.auth.api<Blob>(
+        `${this.root()}/service-users/${id}/photo`,
+        undefined,
+        undefined,
+        undefined,
+        'blob',
+      );
+      if (!this.current(scope) || !blob.size) return null;
+      const url = URL.createObjectURL(blob);
+      this.photoUrls.add(url);
+      return url;
+    } catch {
+      return null;
+    }
+  }
   private async loadPhoto(
     row: DirectoryUser,
     scope: string,

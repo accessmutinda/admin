@@ -200,6 +200,41 @@ export class CarePlanApi {
     this.source.set(value);
     this.selectedClient.set(client);
     this.unavailable.set(value.unavailable);
+    void this.attachProfilePhoto(client, scope);
+  }
+  private async attachProfilePhoto(
+    client: RotaClient & { photo_id?: string | null },
+    scope: string,
+  ) {
+    const photoId = client.photo_id;
+    if (!photoId || client.file?.photo || typeof this.records.profilePhoto !== 'function') return;
+    const generation = this.generation;
+    const url = await this.records.profilePhoto(client.id);
+    if (!url || !this.current(scope) || generation !== this.generation) return;
+    const current = this.selectedClient() as (RotaClient & { photo_id?: string | null }) | null;
+    if (!current || current.id !== client.id || current.photo_id !== photoId || current.file?.photo)
+      return;
+    this.urls.add(url);
+    this.selectedClient.set({ ...current, file: { ...current.file!, photo: url } });
+  }
+  private async attachRegisterPhotos(rows: { client?: { id?: string; photo_id?: string | null; photo?: string } }[], scope: string, generation: number) {
+    if (typeof this.records.profilePhoto !== 'function') return;
+    await Promise.all(
+      rows.map(async (row) => {
+        const id = row.client?.id;
+        if (!id || !row.client?.photo_id || row.client.photo) return;
+        const url = await this.records.profilePhoto(id);
+        if (!url || !this.current(scope) || generation !== this.generation) return;
+        this.urls.add(url);
+        this.registerRows.update((current) =>
+          current.map((item) =>
+            item.client?.id === id && !item.client.photo
+              ? { ...item, client: { ...item.client, photo: url } }
+              : item,
+          ),
+        );
+      }),
+    );
   }
   async load(id = this.target() || '', scope = this.scope()): Promise<void> {
     const generation = ++this.generation;
@@ -292,6 +327,7 @@ export class CarePlanApi {
           throw Error('Care-plan pagination is incomplete. Reload the register.');
         this.registerRows.set(rows);
         this.registerMetrics.set(metrics as any);
+        void this.attachRegisterPhotos(rows, scope, generation);
       }
     } catch (error) {
       if (!this.destroyed && scope === this.scope() && generation === this.generation) {

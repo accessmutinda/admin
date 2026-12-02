@@ -58,7 +58,13 @@ describe('Connected care plans', () => {
             access: {
               can: (_m: string, s: string, a: string) => s !== 'documents' && permissions.has(a),
             },
-            projectOverview: (o: any) => ({ id: o.record.id, name: 'Recorded patient', file: {} }),
+            projectOverview: (o: any) => ({
+              id: o.record.id,
+              name: 'Recorded patient',
+              photo_id: o.record.photo_id ?? null,
+              file: {},
+            }),
+            profilePhoto: vi.fn(async (id: string) => 'blob:' + id),
           },
         },
       ],
@@ -77,6 +83,16 @@ describe('Connected care plans', () => {
     expect(api.read('patient')?.revision).toBe(1);
     expect(api.care.client('other')).toBeUndefined();
     expect(api.read('other')).toBeUndefined();
+  });
+  it('shows service-user profile photos on the open plan and the register', async () => {
+    const value = workspace();
+    value.source.overview.record.photo_id = 'pic';
+    request.mockResolvedValueOnce(value);
+    await api.load('patient');
+    await vi.waitFor(() => expect(api.care.client('patient')?.file?.photo).toBe('blob:patient'));
+    request.mockResolvedValueOnce(page([{ client: { id: 'a', photo_id: 'pic' } }]));
+    await api.load('');
+    await vi.waitFor(() => expect(api.registerRows()[0].client.photo).toBe('blob:a'));
   });
   it('loads all stable register pages and the server totals', async () => {
     request.mockResolvedValueOnce(

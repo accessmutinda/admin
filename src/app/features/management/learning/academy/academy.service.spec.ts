@@ -1427,7 +1427,7 @@ describe('Academy learning records', () => {
     expect(academy.state()).toEqual(before);
     draft.lessons[0].videoId = 'missing-publication-video';
     const error = academy.publicationError(draft, draft.updatedAt, 'lqcs');
-    expect(error).toContain('READY');
+    expect(error).toContain('no longer available');
     expect(academy.saveCourse({ ...draft, status: 'Published' }, 'lqcs', draft.updatedAt)).toBe(
       error,
     );

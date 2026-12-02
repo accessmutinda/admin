@@ -71,7 +71,7 @@ describe('Service-user navigation overflow', () => {
     fixture.detectChanges();
     expect(more.getAttribute('aria-expanded')).toBe('true');
     const links = page.querySelectorAll<HTMLAnchorElement>('.workspace-overflow-menu a');
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     expect(links[0].textContent).toContain('Visits & Allocation');
     const audit = page.querySelector<HTMLAnchorElement>(
       '.workspace-overflow-menu a[aria-current="page"]',
@@ -107,6 +107,15 @@ describe('Service-user navigation overflow', () => {
     page.remove();
     fixture.destroy();
   });
+  it('keeps tabs in the row when the bar has shrunk but the page still has room', () => {
+    const { fixture, page, nav } = setup(160);
+    Object.defineProperty(page, 'clientWidth', { get: () => 1400 });
+    (fixture.componentInstance as any).updateOverflow();
+    fixture.detectChanges();
+    expect(nav.querySelectorAll(':scope > a')).toHaveLength(12);
+    expect(page.querySelector('.workspace-more')).toBeNull();
+    fixture.destroy();
+  });
   it('restores destinations to the row after resize and handles a narrow screen', () => {
     const { fixture, page, nav, size } = setup(240);
     expect(nav.querySelectorAll(':scope > a')).toHaveLength(0);
@@ -114,7 +123,7 @@ describe('Service-user navigation overflow', () => {
     size.width = 1400;
     (fixture.componentInstance as any).updateOverflow();
     fixture.detectChanges();
-    expect(nav.querySelectorAll(':scope > a')).toHaveLength(11);
+    expect(nav.querySelectorAll(':scope > a')).toHaveLength(12);
     expect(page.querySelector('.workspace-more')).toBeNull();
     fixture.destroy();
   });

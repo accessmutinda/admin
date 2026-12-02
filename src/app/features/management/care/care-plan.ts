@@ -8,6 +8,7 @@ import { CarePlanOverview } from './care-plan-overview';
 import { CarePlanAboutMeEditor } from './care-plan-about-me-editor';
 import { CarePlanAboutMe } from './care-plan-about-me';
 import { ScrollingTabs } from './scrolling-tabs';
+import { BrandLoader } from '../../../shared/layouts/brand-loader';
 import {
   WORKSPACE_MODULES,
   CARE_AREA_TABS,
@@ -89,6 +90,7 @@ export const CARE_PLAN_DEMO_REVIEW = new InjectionToken<boolean>('Care plan demo
     DatePipe,
     RouterLink,
     ScrollingTabs,
+    BrandLoader,
   ],
   templateUrl: './care-plan.html',
   styleUrls: [
@@ -481,6 +483,12 @@ export class CarePlan implements OnDestroy {
   }
   protected get workingPlan() {
     return this.record?.versions.find((v) => ['Draft', 'In review'].includes(v.status));
+  }
+  protected displayedPhoto() {
+    const about = this.service.canEdit()
+      ? this.plan?.details?.['aboutPhoto']
+      : this.approvedPlan?.details?.['aboutPhoto'];
+    return about || this.client()?.file?.photo || '';
   }
   protected get approvedPlan() {
     return this.record?.versions.find((v) => v.status === 'Approved');

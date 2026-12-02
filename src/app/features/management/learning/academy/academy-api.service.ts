@@ -8,14 +8,17 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ManagementStore } from '../../shared/management.store';
 import { CompanyAccessService } from '../../../../core/access/company-access.service';
+import { environment } from '../../../../../environments/environment';
 import {
   AcademyCourse,
   AcademyQuestion,
   AcademyQuestionGroup,
   AcademyAsset,
+  AcademyMediaValidation,
   AcademySettings,
   authoringPolicy,
   emptyAcademy,
+  emptyMediaValidation,
 } from './academy.models';
 
 export interface CourseRecord {
@@ -87,6 +90,10 @@ export class AcademyApi {
   }
   readonly error = signal('');
   readonly mediaError = signal('');
+  readonly mediaValidation = signal<AcademyMediaValidation>({
+    ...emptyMediaValidation(),
+    ...environment.academyValidation,
+  });
   readonly loading = signal(false);
   readonly courses = computed(() =>
     this.loadedScope() === this.scope() && this.available() ? this.records() : [],
@@ -150,6 +157,7 @@ export class AcademyApi {
             meta: {
               company_id: string;
               settings?: Partial<AcademySettings>;
+              validation?: Partial<AcademyMediaValidation>;
               audience?: AudienceOptions;
             };
           } = await this.auth.api(`${this.root()}/courses?page=${page}&page_size=100`);
@@ -160,6 +168,8 @@ export class AcademyApi {
           )
             throw Error('Course workspace mismatch.');
           this.configuration.set(response.meta.settings ?? {});
+          if (response.meta.validation)
+            this.mediaValidation.set({ ...emptyMediaValidation(), ...response.meta.validation });
           this.audienceOptions.set(response.meta.audience ?? { roles: [], branches: [] });
           records.push(...response.results);
           page = response.next;

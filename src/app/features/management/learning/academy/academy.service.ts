@@ -35,6 +35,7 @@ import {
   AcademyAttempt,
   AcademyAsset,
   AcademyCertificate,
+  readMediaValidation,
   emptyAcademy,
   legacyAssignment,
   gradeAttempt,
@@ -1194,15 +1195,20 @@ export class AcademyService {
       )
     )
       return 'Prerequisites must be earlier lessons and watch thresholds must be 0–100%.';
+    const mediaFlags = readMediaValidation(this.api);
     if (
       course.status === 'Published' &&
+      (mediaFlags.scan || mediaFlags.captions || mediaFlags.accessibility) &&
       course.lessons.some(
         (l) =>
-          (l.mandatory !== false &&
+          ((mediaFlags.scan || mediaFlags.accessibility) &&
+            l.mandatory !== false &&
             [l.videoId, ...l.handoutIds]
               .filter(Boolean)
               .some((id) => d.assets.find((a) => a.id === id)?.status !== 'READY')) ||
-          (l.videoId && (!l.captionId || !l.transcript.trim())),
+          ((mediaFlags.captions || mediaFlags.accessibility) &&
+            !!l.videoId &&
+            (!l.captionId || !l.transcript.trim())),
       )
     )
       return 'Mandatory media must be READY; videos also require reviewed captions and a transcript.';

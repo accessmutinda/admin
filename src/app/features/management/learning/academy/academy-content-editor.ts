@@ -7,7 +7,13 @@ import { AcademyService } from './academy.service';
 import { AcademyCourseSteps } from './academy-course-steps';
 import { AcademyAssets } from './academy-assets.service';
 import { AcademyAdminNav, AcademyMessage } from './academy-shared';
-import { AcademyAsset, AcademyLesson, courseMediaLessons } from './academy.models';
+import {
+  AcademyAsset,
+  AcademyLesson,
+  AcademyMediaValidation,
+  courseMediaLessons,
+  readMediaValidation,
+} from './academy.models';
 import { AcademyImage } from './academy-image';
 @Component({
   host: {
@@ -133,7 +139,7 @@ export class AcademyContentEditor {
       [this.lesson?.videoId, this.videoUrl],
       [this.lesson?.captionId, this.captionUrl],
     ] as const) {
-      if (!id || !['READY', 'CAPTIONS_REVIEW'].includes(this.asset(id)?.status ?? '')) continue;
+      if (!id || !this.processed(id)) continue;
       try {
         const url = await this.files.url(id);
         if (this.disposed || generation !== this.generation) URL.revokeObjectURL(url);
@@ -233,7 +239,18 @@ export class AcademyContentEditor {
     return this.academy.state().assets.filter((a) => ids.has(a.id));
   }
   protected processed(id: string) {
-    return ['READY', 'CAPTIONS_REVIEW'].includes(this.asset(id)?.status ?? '');
+    const status = this.asset(id)?.status;
+    if (!status || status === 'FAILED' || status === 'REJECTED') return false;
+    if (status === 'SCAN_PENDING') return !this.checks().scan;
+    return status === 'READY' || status === 'CAPTIONS_REVIEW';
+  }
+  protected cleared(asset?: { status?: string }) {
+    const status = asset?.status;
+    if (!status || status === 'FAILED' || status === 'REJECTED') return false;
+    const flags = this.checks();
+    if (status === 'SCAN_PENDING') return !flags.scan;
+    if (status === 'CAPTIONS_REVIEW') return !(flags.captions || flags.accessibility);
+    return status === 'READY';
   }
   protected reviewed(item: AcademyLesson) {
     return (
@@ -364,7 +381,9 @@ export class AcademyContentEditor {
         lesson.captionId = id;
         await this.loadMedia();
         this.notice.set(
-          'Subtitles attached. Review the captions and transcript before approving accessibility.',
+          this.checks().captions || this.checks().accessibility
+            ? 'Subtitles attached. Review the captions and transcript before approving accessibility.'
+            : 'Subtitles attached.',
         );
       }
     } catch (e) {
@@ -408,7 +427,9 @@ export class AcademyContentEditor {
         await this.loadMedia();
         this.captionReview();
         this.notice.set(
-          'Draft captions created from the transcript. Review and edit timing in the subtitle file before approving accessibility.',
+          this.checks().captions || this.checks().accessibility
+            ? 'Draft captions created from the transcript. Review and edit timing in the subtitle file before approving accessibility.'
+            : 'Draft captions created from the transcript.',
         );
       }
     } catch (e) {
@@ -417,55 +438,86 @@ export class AcademyContentEditor {
       if (!this.disposed) this.busy.set(false);
     }
   }
+  protected checks(): AcademyMediaValidation {
+    return readMediaValidation(this.academy.api);
+  }
+  protected queueColumns() {
+    const flags = this.checks();
+    return 5 + Number(flags.format) + Number(flags.captions) + Number(flags.accessibility);
+  }
   protected pipeline() {
     const asset = this.asset(this.lesson?.videoId ?? '');
+    const flags = this.checks();
     const processed = !!asset && ['CAPTIONS_REVIEW', 'READY'].includes(asset.status ?? '');
     const reviewed =
       asset?.status === 'READY' && !!this.lesson?.captionId && !!this.lesson?.transcript.trim();
+    const saved = !!asset && JSON.stringify(this.course) === this.original;
     return [
       {
         title: 'Upload Complete',
         detail: asset?.name ?? 'Choose a training video to begin',
         done: !!asset,
         status: asset ? 'Received' : 'Pending',
+        icon: 'radio_button_unchecked',
+        review: false,
       },
-      {
-        title: 'Virus Scan',
-        detail: processed ? 'File scanning completed' : 'Waiting for upload',
-        done: processed,
-        status: processed ? 'Clean' : 'Pending',
-      },
-      {
-        title: 'Playback format',
-        detail: processed
-          ? 'Original file validated and available for playback'
-          : 'Waiting for file checks',
-        done: processed,
-        status: processed ? 'Ready' : 'Pending',
-      },
+      ...(flags.scan
+        ? [
+            {
+              title: 'Virus Scan',
+              detail: processed ? 'File scanning completed' : 'Waiting for upload',
+              done: processed,
+              status: processed ? 'Clean' : 'Pending',
+              icon: 'radio_button_unchecked',
+              review: false,
+            },
+          ]
+        : []),
+      ...(flags.format
+        ? [
+            {
+              title: 'Playback format',
+              detail: processed
+                ? 'Original file validated and available for playback'
+                : 'Waiting for file checks',
+              done: processed,
+              status: processed ? 'Ready' : 'Pending',
+              icon: 'radio_button_unchecked',
+              review: false,
+            },
+          ]
+        : []),
       {
         title: 'Preview Generation',
-        detail: processed
-          ? 'Original video available in the preview below'
-          : 'Waiting for processing',
+        detail: processed ? 'Original video available in the preview below' : 'Waiting for processing',
         done: processed,
         status: processed ? 'Available' : 'Pending',
+        icon: 'radio_button_unchecked',
+        review: false,
       },
-      {
-        title: 'Closed Captions (CC)',
-        detail: reviewed
-          ? 'Captions and transcript reviewed'
-          : this.lesson?.captionId
-            ? 'Subtitles attached; transcript review required'
-            : 'Attach subtitles and an approved transcript',
-        done: reviewed,
-        status: reviewed ? 'Reviewed' : 'Review needed',
-      },
+      ...(flags.captions || flags.accessibility
+        ? [
+            {
+              title: 'Closed Captions (CC)',
+              detail: reviewed
+                ? 'Captions and transcript reviewed'
+                : this.lesson?.captionId
+                  ? 'Subtitles attached; transcript review required'
+                  : 'Attach subtitles and an approved transcript',
+              done: reviewed,
+              status: reviewed ? 'Reviewed' : 'Review needed',
+              icon: 'closed_caption',
+              review: true,
+            },
+          ]
+        : []),
       {
         title: 'Versioning',
         detail: 'Save the draft to update the course media library',
-        done: !!asset && JSON.stringify(this.course) === this.original,
-        status: !!asset && JSON.stringify(this.course) === this.original ? 'Saved' : 'Pending',
+        done: saved,
+        status: saved ? 'Saved' : 'Pending',
+        icon: 'radio_button_unchecked',
+        review: false,
       },
     ];
   }

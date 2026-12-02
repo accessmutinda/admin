@@ -208,6 +208,20 @@ export interface AcademyQuestion {
   version: number;
   updatedAt: string;
 }
+export interface AcademyMediaValidation {
+  scan: boolean;
+  format: boolean;
+  captions: boolean;
+  accessibility: boolean;
+}
+export function emptyMediaValidation(): AcademyMediaValidation {
+  return { scan: false, format: false, captions: false, accessibility: false };
+}
+export function readMediaValidation(api: {
+  mediaValidation?: () => AcademyMediaValidation;
+}): AcademyMediaValidation {
+  return api.mediaValidation?.() ?? emptyMediaValidation();
+}
 export interface AcademySettings {
   demoFailure?: 'None' | 'HR filing' | 'Training record' | 'Compliance' | 'Rota refresh';
   passMark: number;

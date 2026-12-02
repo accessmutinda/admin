@@ -230,7 +230,8 @@ export class CareHeader {
     const nav = this.workspaceNav()?.nativeElement;
     const sizer = this.tabSizer()?.nativeElement;
     if (!nav || !sizer) return;
-    const width = nav.clientWidth;
+    // The bar shrinks around the tabs it shows, so measure the row it can grow into.
+    const width = Math.max(nav.clientWidth, nav.parentElement?.clientWidth ?? 0);
     const items = Array.from(sizer.querySelectorAll<HTMLElement>('[data-measure-tab]'));
     const moreWidth =
       sizer.querySelector<HTMLElement>('[data-measure-more]')?.getBoundingClientRect().width || 0;

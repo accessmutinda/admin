@@ -1,6 +1,3 @@
-@if (api?.loading()) {
-  <p role="status">Loading care plan…</p>
-}
 @if (api?.error()) {
   <p class="message error" role="alert">{{ api?.error() }}</p>
 }
@@ -17,13 +14,7 @@
       <cv-care-plan-identity-header
         [client]="c"
         [plan]="approvedPlan || (service.canEdit() ? plan : undefined)"
-        [photo]="
-          (service.canEdit()
-            ? plan?.details?.['aboutPhoto']
-            : approvedPlan?.details?.['aboutPhoto']) ??
-          c.file?.photo ??
-          ''
-        "
+        [photo]="displayedPhoto()"
         [canManage]="service.canEdit()"
         [canExport]="service.canEdit() && service.care.rota.can('export')"
         [canSave]="editable() && !editingAboutMe"
@@ -1478,6 +1469,8 @@
       </section>
     }
   </div>
+} @else if (api?.loading() || (api && !api.error())) {
+  <cv-brand-loader />
 } @else {
   <section class="plan-card">
     <h1>Service user unavailable</h1>

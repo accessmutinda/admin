@@ -7,7 +7,7 @@ import { CvSelect } from '../../../../shared/ui/select';
 import { londonDate } from '../../rota/rota.models';
 import { AcademyService } from './academy.service';
 import { AcademyCourseSteps } from './academy-course-steps';
-import { AcademyCourse, hasUnusedVideos } from './academy.models';
+import { AcademyCourse, hasUnusedVideos, readMediaValidation } from './academy.models';
 import { AcademyAdminNav, AcademyMessage } from './academy-shared';
 import { AcademyDate } from './academy-date';
 @Component({
@@ -196,15 +196,23 @@ export class AcademyPublishing {
       {
         title: 'Media & accessibility',
         icon: 'closed_caption',
-        detail: 'Referenced media, required readiness, captions and transcripts',
+        detail:
+          readMediaValidation(this.academy.api).captions ||
+          readMediaValidation(this.academy.api).accessibility
+            ? 'Referenced media, required readiness, captions and transcripts'
+            : 'Referenced media for this course',
         path: ['/manage/learning/content', c.id],
         issues: [
           this.media().some((id) => !this.academy.state().assets.some((a) => a.id === id))
             ? 'A referenced media asset is missing.'
             : '',
+          (readMediaValidation(this.academy.api).captions ||
+            readMediaValidation(this.academy.api).accessibility) &&
           c.lessons.some((l) => l.videoId && (!l.captionId || !l.transcript.trim()))
             ? 'Every video needs reviewed captions and a transcript.'
             : '',
+          (readMediaValidation(this.academy.api).scan ||
+            readMediaValidation(this.academy.api).accessibility) &&
           c.lessons.some(
             (l) =>
               l.mandatory !== false &&

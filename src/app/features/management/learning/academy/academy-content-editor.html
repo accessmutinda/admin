@@ -66,7 +66,11 @@
             </button></strong
           >
           <p>
-            MP4 / WebM · Up to 256 MB per file · File checks · Processing · Preview · Closed captions
+            MP4 / WebM · Up to 256 MB per file{{
+              checks().scan || checks().format || checks().captions || checks().accessibility
+                ? ' · File checks · Processing · Preview · Closed captions'
+                : ''
+            }}
           </p>
           <button
             class="academy-button choose-video"
@@ -82,10 +86,14 @@
         </div>
         <div class="section-header queue-heading">
           <h2>Upload Queue ({{ videos().length }} files)</h2>
-          <small class="auto-process"
-            ><span class="material-symbols-outlined" aria-hidden="true">check_circle</span
-            >Server scanning <span class="queue-demo">· Quarantined until clean</span></small
-          >
+          @if (checks().scan) {
+            <small class="auto-process"
+              ><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Server
+              scanning <span class="queue-demo">· Quarantined until clean</span></small
+            >
+          } @else {
+            <small class="auto-process">Stored with this course draft</small>
+          }
         </div>
         <div class="table-scroll">
           <table class="upload-table video-queue">
@@ -94,10 +102,16 @@
                 <th>Thumbnail</th>
                 <th>Filename</th>
                 <th>Duration</th>
-                <th>Playback format</th>
-                <th>Subtitles (CC)</th>
+                @if (checks().format) {
+                  <th>Playback format</th>
+                }
+                @if (checks().captions) {
+                  <th>Subtitles (CC)</th>
+                }
                 <th>File Size</th>
-                <th>Accessibility Checks</th>
+                @if (checks().accessibility) {
+                  <th>Accessibility Checks</th>
+                }
                 <th><span class="visually-hidden">Actions</span></th>
               </tr>
             </thead>
@@ -130,66 +144,72 @@
                     <span class="material-symbols-outlined" aria-hidden="true">schedule</span
                     >{{ duration(item.minutes) }}<small>Estimated</small>
                   </td>
-                  <td>
-                    <span
-                      class="media-status"
-                      [class.success]="processed(item.videoId)"
-                      [class.warning]="asset(item.videoId)?.status === 'FAILED'"
-                      ><span class="material-symbols-outlined" aria-hidden="true">{{
-                        asset(item.videoId)?.status === 'FAILED'
-                          ? 'warning'
-                          : processed(item.videoId)
-                            ? 'check_circle'
-                            : 'pending'
-                      }}</span
-                      ><span
-                        >{{
+                  @if (checks().format) {
+                    <td>
+                      <span
+                        class="media-status"
+                        [class.success]="processed(item.videoId)"
+                        [class.warning]="asset(item.videoId)?.status === 'FAILED'"
+                        ><span class="material-symbols-outlined" aria-hidden="true">{{
                           asset(item.videoId)?.status === 'FAILED'
-                            ? 'Failed'
+                            ? 'warning'
                             : processed(item.videoId)
-                              ? 'Processed'
-                              : 'Pending'
-                        }}<small>Server validation</small></span
-                      ></span
-                    >
-                  </td>
-                  <td>
-                    <span
-                      class="media-status"
-                      [class.success]="!!item.captionId"
-                      [class.warning]="!item.captionId"
-                      ><span class="material-symbols-outlined" aria-hidden="true">{{
-                        item.captionId ? 'check_circle' : 'warning'
-                      }}</span
-                      ><span
-                        >{{ item.captionId ? 'CC Attached' : 'Missing'
-                        }}<small>{{
-                          item.captionId
-                            ? reviewed(item)
-                              ? 'Reviewed'
-                              : 'Review required'
-                            : '(No subtitles)'
-                        }}</small></span
-                      ></span
-                    >
-                  </td>
+                              ? 'check_circle'
+                              : 'pending'
+                        }}</span
+                        ><span
+                          >{{
+                            asset(item.videoId)?.status === 'FAILED'
+                              ? 'Failed'
+                              : processed(item.videoId)
+                                ? 'Processed'
+                                : 'Pending'
+                          }}<small>Server validation</small></span
+                        ></span
+                      >
+                    </td>
+                  }
+                  @if (checks().captions) {
+                    <td>
+                      <span
+                        class="media-status"
+                        [class.success]="!!item.captionId"
+                        [class.warning]="!item.captionId"
+                        ><span class="material-symbols-outlined" aria-hidden="true">{{
+                          item.captionId ? 'check_circle' : 'warning'
+                        }}</span
+                        ><span
+                          >{{ item.captionId ? 'CC Attached' : 'Missing'
+                          }}<small>{{
+                            item.captionId
+                              ? reviewed(item)
+                                ? 'Reviewed'
+                                : 'Review required'
+                              : '(No subtitles)'
+                          }}</small></span
+                        ></span
+                      >
+                    </td>
+                  }
                   <td>{{ size(asset(item.videoId)?.size || 0) }}</td>
-                  <td>
-                    <span
-                      class="media-status"
-                      [class.success]="reviewed(item)"
-                      [class.warning]="!reviewed(item)"
-                      ><span class="material-symbols-outlined" aria-hidden="true">{{
-                        reviewed(item) ? 'check_circle' : 'warning'
-                      }}</span
-                      ><span
-                        >{{ reviewed(item) ? 'Reviewed' : 'Needs Attention'
-                        }}<small>{{
-                          reviewed(item) ? 'Captions / transcript' : 'Caption review'
-                        }}</small></span
-                      ></span
-                    >
-                  </td>
+                  @if (checks().accessibility) {
+                    <td>
+                      <span
+                        class="media-status"
+                        [class.success]="reviewed(item)"
+                        [class.warning]="!reviewed(item)"
+                        ><span class="material-symbols-outlined" aria-hidden="true">{{
+                          reviewed(item) ? 'check_circle' : 'warning'
+                        }}</span
+                        ><span
+                          >{{ reviewed(item) ? 'Reviewed' : 'Needs Attention'
+                          }}<small>{{
+                            reviewed(item) ? 'Captions / transcript' : 'Caption review'
+                          }}</small></span
+                        ></span
+                      >
+                    </td>
+                  }
                   <td>
                     <details class="row-menu">
                       <summary [attr.aria-label]="'Actions for ' + item.title">
@@ -214,7 +234,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8" class="empty-row">
+                  <td [attr.colspan]="queueColumns()" class="empty-row">
                     No videos uploaded. Choose files or drop them above to begin.
                   </td>
                 </tr>
@@ -232,8 +252,12 @@
           <div class="upload-confirmation">
             <span class="material-symbols-outlined" aria-hidden="true">check</span
             ><span
-              >{{ videos().length }} video file(s) in this course. Files are available for preview;
-              review captions before publishing.</span
+              >{{ videos().length }} video file(s) in this course.
+              {{
+                checks().captions || checks().accessibility
+                  ? 'Files are available for preview; review captions before publishing.'
+                  : 'Files are available for preview. Save the draft to keep them with this course.'
+              }}</span
             >
           </div>
         }
@@ -288,11 +312,11 @@
                   </td>
                   <td>{{ size(resource.size) }}</td>
                   <td>
-                    <span class="ready-pill" [class.not-ready]="resource.status !== 'READY'"
+                    <span class="ready-pill" [class.not-ready]="!cleared(resource)"
                       ><span class="material-symbols-outlined" aria-hidden="true">{{
-                        resource.status === 'READY' ? 'check_circle' : 'pending'
+                        cleared(resource) ? 'check_circle' : 'pending'
                       }}</span
-                      >{{ resource.status === 'READY' ? 'Ready' : 'Pending' }}</span
+                      >{{ cleared(resource) ? 'Ready' : 'Pending' }}</span
                     >
                   </td>
                   <td>
@@ -359,9 +383,9 @@
       }
       <ol class="processing-pipeline">
         @for (stage of pipeline(); track stage.title) {
-          <li [class.done]="stage.done" [class.review]="$index === 4 && !stage.done">
+          <li [class.done]="stage.done" [class.review]="stage.review && !stage.done">
             <span class="pipeline-marker material-symbols-outlined" aria-hidden="true">{{
-              stage.done ? 'check' : $index === 4 ? 'closed_caption' : 'radio_button_unchecked'
+              stage.done ? 'check' : stage.icon
             }}</span>
             <div>
               <strong>{{ stage.title }}</strong>
@@ -371,7 +395,11 @@
           </li>
         }
       </ol>
-      @if (lesson?.videoId && (!lesson?.captionId || asset(lesson!.videoId)?.status !== 'READY')) {
+      @if (
+        (checks().captions || checks().accessibility) &&
+        lesson?.videoId &&
+        (!lesson?.captionId || asset(lesson!.videoId)?.status !== 'READY')
+      ) {
         <section class="subtitles-warning">
           <h3>
             <span class="material-symbols-outlined" aria-hidden="true">warning</span
@@ -396,6 +424,7 @@
           </div>
         </section>
       }
+      @if (checks().accessibility) {
       <section class="accessibility-panel">
         <h3>
           <span class="material-symbols-outlined" aria-hidden="true">accessibility_new</span
@@ -410,9 +439,14 @@
           subtitles (CC), contrast, readable files and metadata.
         </p>
       </section>
+      }
       <p class="processing-note">
-        Media is stored and scanned on the server. Save the draft to retry pending scans. Captions and transcript require approval before
-        video publication.
+        @if (checks().scan || checks().captions || checks().accessibility) {
+          Media is stored and scanned on the server. Save the draft to retry pending scans. Captions
+          and transcript require approval before video publication.
+        } @else {
+          Media is stored with this course draft. Save to keep the uploaded files.
+        }
       </p>
     </aside>
   </div>
@@ -494,13 +528,15 @@
               </mat-select></label
             ><button class="academy-button" [disabled]="busy()" (click)="captionInput.click()">
               Upload subtitles (SRT / VTT)</button
-            ><button
-              class="academy-button"
-              [disabled]="busy() || !lesson.videoId"
-              (click)="approveVideo()"
-            >
-              Save &amp; approve captions / transcript
-            </button>
+            >@if (checks().captions || checks().accessibility) {
+              <button
+                class="academy-button"
+                [disabled]="busy() || !lesson.videoId"
+                (click)="approveVideo()"
+              >
+                Save &amp; approve captions / transcript
+              </button>
+            }
           </section>
         </div>
         <nav class="academy-tabs" aria-label="Lesson content sections">

@@ -273,12 +273,17 @@ export class ProfileVisits {
   private workspace = '';
   constructor() {
     effect(() => {
-      this.service.scope();
-      const id = this.client().id,
-        days = this.days(),
-        start = days[0],
-        end = days.at(-1)!;
-      if (this.service.can('view')) untracked(() => void this.service.load(start, end, id));
+      const scope = this.service.scope();
+      const id = this.client().id;
+      const days = this.days();
+      const start = days[0];
+      const end = days.at(-1)!;
+      // readable() is a boolean, so an access refresh with the same permissions
+      // does not tear down the schedule and block the allocation form.
+      const allowed = this.service.readable();
+      untracked(() => {
+        if (scope && allowed) void this.service.load(start, end, id);
+      });
     });
     effect(() => {
       this.service.scope();

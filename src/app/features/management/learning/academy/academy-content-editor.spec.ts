@@ -9,9 +9,16 @@ import type { AcademyAsset, AcademyCourse } from './academy.models';
 describe('Course video scan recovery', () => {
   let course: AcademyCourse;
   const assets = signal<AcademyAsset[]>([]);
+  const mediaValidation = signal({
+    scan: true,
+    format: true,
+    captions: true,
+    accessibility: true,
+  });
   let url: ReturnType<typeof vi.fn>;
   let process: ReturnType<typeof vi.fn>;
   beforeEach(() => {
+    mediaValidation.set({ scan: true, format: true, captions: true, accessibility: true });
     course = {
       id: 'course-one',
       code: 'SAFE-1',
@@ -69,7 +76,7 @@ describe('Course video scan recovery', () => {
             store: { companyId: () => 'company-one' },
             course: () => course,
             state: () => ({ assets: assets() }),
-            api: { mediaError: signal(''), process },
+            api: { mediaError: signal(''), process, mediaValidation },
             persistCourse: vi.fn(async (draft: AcademyCourse) => {
               course = structuredClone(draft);
               return null;
@@ -84,6 +91,14 @@ describe('Course video scan recovery', () => {
     await editor['loadMedia']();
     expect(url).not.toHaveBeenCalled();
     expect(editor['videoUrl']()).toBe('');
+  });
+  it('plays an already uploaded file when the validation flags are off', async () => {
+    mediaValidation.set({ scan: false, format: false, captions: false, accessibility: false });
+    const editor = TestBed.runInInjectionContext(() => new AcademyContentEditor());
+    await editor['loadMedia']();
+    expect(url).toHaveBeenCalledWith('video-one');
+    expect(editor['videoUrl']()).toBe('blob:scanned-video');
+    expect(editor['cleared'](assets()[0])).toBe(true);
   });
   it('loads video playback immediately after a successful scan retry and draft save', async () => {
     const editor = TestBed.runInInjectionContext(() => new AcademyContentEditor());

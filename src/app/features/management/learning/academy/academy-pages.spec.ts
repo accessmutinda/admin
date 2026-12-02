@@ -10,6 +10,7 @@ import { DEMO_USER } from '../../../../demo/business-fixtures';
 import { WorkspaceService } from '../../../../core/auth/workspace.service';
 import { ManagementStore } from '../../shared/management.store';
 import { ACADEMY_ADMIN_ROUTES, ACADEMY_STAFF_ROUTES } from './academy.routes';
+import { AcademyApi } from './academy-api.service';
 import { AcademyService } from './academy.service';
 import { AcademyAssets } from './academy-assets.service';
 import { londonDate } from '../../rota/rota.models';
@@ -728,7 +729,9 @@ describe('Academy administration and staff pages', () => {
     harness.detectChanges();
     expect(page.querySelectorAll('.video-queue tbody tr').length).toBe(2);
     expect(page.querySelector('.upload-failure')?.textContent).toContain('notes.txt');
-    expect(page.querySelector('.subtitles-warning')?.textContent).toContain('Missing Subtitles');
+    expect(page.querySelector('.subtitles-warning')).toBeNull();
+    expect(page.querySelector('.accessibility-panel')).toBeNull();
+    expect(page.textContent).not.toContain('Needs Attention');
     const resourceInput = page.querySelector<HTMLInputElement>(
       '[aria-label="Upload supporting resources"]',
     )!;
@@ -877,6 +880,12 @@ describe('Academy administration and staff pages', () => {
     course.lessons[0].videoId = 'caption-video';
     course.lessons[0].captionId = '';
     course.lessons[0].transcript = '';
+    TestBed.inject(AcademyApi).mediaValidation.set({
+      scan: true,
+      format: true,
+      captions: true,
+      accessibility: true,
+    });
     academy.saveAsset(
       {
         id: 'caption-video',

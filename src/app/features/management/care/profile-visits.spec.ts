@@ -29,12 +29,14 @@ describe('Service user visits and allocation', () => {
   let request: ReturnType<typeof vi.fn>,
     workspace: any,
     selected: ReturnType<typeof signal<any>>,
-    scope: ReturnType<typeof signal<string>>;
+    scope: ReturnType<typeof signal<string>>,
+    accessRevision: ReturnType<typeof signal<number>>;
   beforeEach(() => {
     workspace = rosterWorkspace();
     workspace.visits = [rosterVisit()];
     selected = signal(null);
     scope = signal('north:actor');
+    accessRevision = signal(0);
     const params = new BehaviorSubject(convertToParamMap({ id: 'client' })),
       query = new BehaviorSubject(convertToParamMap({}));
     request = vi.fn(async (path: string, body?: any, method?: string) =>
@@ -68,7 +70,12 @@ describe('Service user visits and allocation', () => {
             selected,
             detailPending: () => false,
             error: signal(''),
-            access: { can: () => true },
+            access: {
+              can: () => {
+                accessRevision();
+                return true;
+              },
+            },
             detail: vi.fn(async () =>
               selected.set({ ...workspace.clients[0], file: { details: {}, support: {} } }),
             ),
@@ -94,6 +101,21 @@ describe('Service user visits and allocation', () => {
     expect(
       request.mock.calls.filter((c) => c[0].includes('/service-users/client/visits?')).length,
     ).toBe(1);
+  });
+  it('keeps the visits workspace usable when access is refreshed with the same permissions', async () => {
+    const fixture = TestBed.createComponent(VisitPlanner);
+    await settle(fixture);
+    const visits = () =>
+      request.mock.calls.filter((c) => c[0].includes('/service-users/client/visits?')).length;
+    expect(visits()).toBe(1);
+    const profile = fixture.debugElement.query(By.directive(ProfileVisits))
+      .componentInstance as ProfileVisits;
+    accessRevision.set(1);
+    await settle(fixture);
+    expect(visits()).toBe(1);
+    expect(fixture.debugElement.query(By.directive(ProfileVisits)).componentInstance).toBe(profile);
+    expect(fixture.nativeElement.querySelector('[aria-label="Loading service user"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('textarea[name="notes"]')).not.toBeNull();
   });
   it('keeps the service user and schedule dates when handing drafts to Publishing', async () => {
     const fixture = TestBed.createComponent(VisitPlanner);
