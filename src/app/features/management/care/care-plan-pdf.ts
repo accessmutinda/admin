@@ -630,7 +630,7 @@ class CarePlanDocument {
         if (pending.some((lines) => lines.length)) this.contentPage();
       }
     });
-    this.y += 2;
+    this.y += 4;
   }
 
   private ensure(height: number) {
