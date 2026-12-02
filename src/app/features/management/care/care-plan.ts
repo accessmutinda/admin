@@ -50,6 +50,9 @@ import { DatePipe, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CarePlanService } from './care-plan.service';
 import { CarePlanApi } from './care-plan-api.service';
+import { ManagementStore } from '../shared/management.store';
+import { CompaniesApiService } from '../companies/companies-api.service';
+import type { CarePlanPdfBrand } from './care-plan-pdf';
 import {
   ABOUT_ME_FIELDS,
   BodyObservation,
@@ -99,6 +102,8 @@ export const CARE_PLAN_DEMO_REVIEW = new InjectionToken<boolean>('Care plan demo
 export class CarePlan implements OnDestroy {
   protected readonly service = inject(CarePlanService);
   protected readonly api = this.service.connected ? (this.service as unknown as CarePlanApi) : null;
+  private readonly workspaceStore = inject(ManagementStore);
+  private readonly companies = inject(CompaniesApiService);
   protected readonly demoReviewEnabled = !this.service.connected && inject(CARE_PLAN_DEMO_REVIEW);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -1366,81 +1371,78 @@ export class CarePlan implements OnDestroy {
   }
   protected async previewPdf() {
     if (!this.plan || !this.service.care.rota.can('export')) return;
-    if (this.api) {
-      try {
-        await this.api.download(this.id, this.plan.id);
-      } catch (error) {
-        this.error.set(error instanceof Error ? error.message : 'Care-plan export is unavailable.');
-      }
-      return;
-    }
     if (['Approved', 'Superseded'].includes(this.plan.status)) {
       await this.download();
       return;
     }
-    try {
-      const { createCarePlanPdf } = await import('./care-plan-pdf');
-      createCarePlanPdf(this.plan).save(`care-plan-draft-v${this.plan.version}.pdf`);
-    } catch {
-      this.error.set('The PDF could not be created. Please try again.');
-    }
+    await this.savePdf(this.plan, true);
   }
   protected async download(version?: PlanVersion) {
     const p = version || this.plan;
-    if (this.api && p) {
-      try {
-        await this.api.download(this.id, p.id);
-      } catch (error) {
-        this.error.set(error instanceof Error ? error.message : 'Care-plan export is unavailable.');
-      }
-      return;
-    }
     if (
       !p ||
       !['Approved', 'Superseded'].includes(p.status) ||
       !this.service.care.rota.can('export')
     )
       return;
+    await this.savePdf(p, false);
+  }
+  private async pdfBrand(): Promise<CarePlanPdfBrand> {
+    const company = this.workspaceStore.company();
+    const name = company?.name || 'Care provider';
+    if (!company?.id) return { name };
+    await this.companies.ensureBrandLogo(company.id);
+    const src = this.companies.brandLogo(company.id) || company.logo;
+    if (!src) return { name };
+    if (src.startsWith('data:image/')) return { name, logo: src };
     try {
-      const saved = [
-        ...(this.client()?.file?.documents || []),
-        ...(this.client()?.file?.documentArchive || []),
-      ].find((d) => d.id === `care-plan-pdf-${p.id}`);
-      if (saved) {
-        const link = document.createElement('a');
-        link.href = saved.data;
-        link.download = `LQCS-care-plan-${this.id}-v${p.version}.pdf`;
-        link.click();
-        return;
-      }
+      const blob = await fetch(src).then((response) => response.blob());
+      const logo = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      return logo.startsWith('data:image/') ? { name, logo } : { name };
+    } catch {
+      return { name };
+    }
+  }
+  private async savePdf(p: PlanVersion, draft: boolean) {
+    try {
       const { createCarePlanPdf } = await import('./care-plan-pdf');
-      const doc = createCarePlanPdf(p);
-      const documentId = `care-plan-pdf-${p.id}`;
-      if (!this.client()?.file?.documents?.some((d) => d.id === documentId)) {
-        const error = this.service.care.saveDocument(this.id, this.workspace, {
-          id: documentId,
-          name: `LQCS Care Plan v${p.version}`,
-          category: 'Care Plan',
-          version: p.version,
-          status: 'Current',
-          issueDate: p.approvedAt.slice(0, 10),
-          reviewDate: p.review,
-          description:
-            'Full approved care plan. Restricted management copy; use section disclosure controls for portal instructions.',
-          visibility: { staff: false, family: false, inspector: false },
-          data: doc.output('datauristring'),
-          mime: 'application/pdf',
-          size: doc.output('arraybuffer').byteLength,
-          at: new Date().toISOString(),
-          by: this.service.care.auth.currentUser()!.name,
-        });
-        if (error)
-          this.error.set(`PDF generated, but the document could not be registered: ${error}`);
+      const doc = createCarePlanPdf(p, await this.pdfBrand());
+      if (!draft && !this.api) {
+        const documentId = `care-plan-pdf-${p.id}`;
+        if (!this.client()?.file?.documents?.some((item) => item.id === documentId)) {
+          const company = this.workspaceStore.company()?.name || 'Care';
+          const error = this.service.care.saveDocument(this.id, this.workspace, {
+            id: documentId,
+            name: `${company} Care Plan v${p.version}`,
+            category: 'Care Plan',
+            version: p.version,
+            status: 'Current',
+            issueDate: p.approvedAt.slice(0, 10),
+            reviewDate: p.review,
+            description:
+              'Full approved care plan. Restricted management copy; use section disclosure controls for portal instructions.',
+            visibility: { staff: false, family: false, inspector: false },
+            data: doc.output('datauristring'),
+            mime: 'application/pdf',
+            size: doc.output('arraybuffer').byteLength,
+            at: new Date().toISOString(),
+            by: this.service.care.auth.currentUser()!.name,
+          });
+          if (error)
+            this.error.set(`PDF generated, but the document could not be registered: ${error}`);
+        }
       }
-      doc.save(`LQCS-care-plan-${this.id}-v${p.version}.pdf`);
+      doc.save(`${draft ? 'care-plan-draft' : 'care-plan'}-v${p.version}.pdf`);
     } catch {
       this.error.set(
-        'The PDF could not be generated. The approved version is retained; retry the download.',
+        draft
+          ? 'The PDF could not be created. Please try again.'
+          : 'The PDF could not be generated. The approved version is retained; retry the download.',
       );
     }
   }
