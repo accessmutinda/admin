@@ -397,6 +397,12 @@ export const ACADEMY_ADMIN_ROUTES: Routes = [
     loadComponent: () => import('./academy-content-editor').then((m) => m.AcademyContentEditor),
   },
   {
+    path: 'manage/:personId/preview',
+    canActivate: [assignmentsLoaded],
+    title: 'Staff learning preview · CareVerity',
+    loadComponent: () => import('./academy-staff-preview').then((m) => m.AcademyStaffPreview),
+  },
+  {
     path: 'manage',
     canActivate: [assignmentsLoaded, certificatesIfAvailable],
     canDeactivate: [leave],

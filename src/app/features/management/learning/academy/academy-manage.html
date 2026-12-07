@@ -197,8 +197,7 @@
             <td>
               <a
                 class="academy-button"
-                routerLink="/staff-portal/training"
-                [queryParams]="{ person: person.id }"
+                [routerLink]="['/manage/learning/manage', person.id, 'preview']"
                 >Preview learning</a
               >
             </td>
