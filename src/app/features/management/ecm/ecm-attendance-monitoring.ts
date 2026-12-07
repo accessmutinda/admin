@@ -29,6 +29,13 @@ export interface AttendanceLocation {
 }
 
 export interface WorkerMonitoring {
+  manualCorrection?: boolean;
+  originalAttendance?: {
+    checkInAt: string;
+    checkOutAt: string | null;
+    checkInLocation: AttendanceLocation | null;
+    checkOutLocation: AttendanceLocation | null;
+  };
   personId: string | null;
   name: string | null;
   checkInAt: string | null;

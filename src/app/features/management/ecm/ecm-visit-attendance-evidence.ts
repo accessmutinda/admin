@@ -47,10 +47,13 @@ export class EcmVisitAttendanceEvidence {
     () => this.visit()?.monitoring.workers[this.selectedWorker()] ?? null,
   );
   protected readonly locationKind = signal<'Check-in' | 'Check-out'>('Check-in');
+  protected readonly locationEvidence = computed(
+    () => this.worker()?.originalAttendance ?? this.worker(),
+  );
   protected readonly location = computed(() =>
     this.locationKind() === 'Check-in'
-      ? this.worker()?.checkInLocation
-      : this.worker()?.checkOutLocation,
+      ? this.locationEvidence()?.checkInLocation
+      : this.locationEvidence()?.checkOutLocation,
   );
   protected readonly hasCoordinates = hasAttendanceCoordinates;
   protected readonly offset = attendanceDifference;
@@ -80,13 +83,14 @@ export class EcmVisitAttendanceEvidence {
     (this.visit()?.evidence ?? []).filter((item) => item.action === 'Care note'),
   );
   protected readonly locationCount = computed(() =>
-    (this.visit()?.monitoring.workers ?? []).reduce(
-      (count, worker) =>
+    (this.visit()?.monitoring.workers ?? []).reduce((count, worker) => {
+      const evidence = worker.originalAttendance ?? worker;
+      return (
         count +
-        Number(hasAttendanceCoordinates(worker.checkInLocation)) +
-        Number(hasAttendanceCoordinates(worker.checkOutLocation)),
-      0,
-    ),
+        Number(hasAttendanceCoordinates(evidence.checkInLocation)) +
+        Number(hasAttendanceCoordinates(evidence.checkOutLocation))
+      );
+    }, 0),
   );
   protected readonly timeline = computed(() => {
     const visit = this.visit();
@@ -100,17 +104,43 @@ export class EcmVisitAttendanceEvidence {
     for (const item of visit.evidence ?? []) events.push({ ...item, icon: 'description' });
     visit.monitoring.workers.forEach((worker, index) => {
       const name = this.workerLabel(worker);
-      for (const [key, kind, instant, state, icon] of [
-        ['in', 'Check-in', worker.checkInAt, worker.checkInLocation, 'login'],
-        ['out', 'Check-out', worker.checkOutAt, worker.checkOutLocation, 'logout'],
+      const original = worker.originalAttendance;
+      for (const [kind, instant, gps, originalAt, originalGps, icon] of [
+        [
+          'Check-in',
+          worker.checkInAt,
+          worker.checkInLocation,
+          original?.checkInAt,
+          original?.checkInLocation,
+          'login',
+        ],
+        [
+          'Check-out',
+          worker.checkOutAt,
+          worker.checkOutLocation,
+          original?.checkOutAt,
+          original?.checkOutLocation,
+          'logout',
+        ],
       ] as const) {
+        if (originalAt) {
+          events.push({
+            id: `${index}-${kind}-original`,
+            at: originalAt,
+            actor: name,
+            action: 'Original ' + kind.toLowerCase(),
+            note: this.locationName(originalGps),
+            outcome: '',
+            icon,
+          });
+        }
         if (instant) {
           events.push({
-            id: `${index}-${key}`,
+            id: `${index}-${kind}`,
             at: instant,
             actor: name,
-            action: kind,
-            note: this.locationName(state),
+            action: worker.manualCorrection ? kind + ' · Manually verified' : kind,
+            note: worker.manualCorrection ? '' : this.locationName(gps),
             outcome: '',
             icon,
           });
@@ -208,12 +238,9 @@ export class EcmVisitAttendanceEvidence {
 
   protected chooseWorker(index: number): void {
     this.selectedWorker.set(index);
+    const evidence = this.locationEvidence();
     this.locationKind.set(
-      this.worker()?.checkInLocation
-        ? 'Check-in'
-        : this.worker()?.checkOutLocation
-          ? 'Check-out'
-          : 'Check-in',
+      !evidence?.checkInLocation && evidence?.checkOutLocation ? 'Check-out' : 'Check-in',
     );
   }
 

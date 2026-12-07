@@ -494,6 +494,23 @@ export class EcmApi {
       return (e as Error).message;
     }
   }
+  async correctAttendance(
+    id: string,
+    body: {
+      personId: string;
+      checkIn: string;
+      checkOut: string;
+      category: string;
+      note: string;
+      confirmed: boolean;
+    },
+  ) {
+    try {
+      return await this.mutate(`/visits/${id}/attendance-correction`, body, this.visitEtag(id));
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
   async record(id: string, input: Omit<EcmRecord, 'id' | 'visitId' | 'at' | 'user'>) {
     try {
       const body = {

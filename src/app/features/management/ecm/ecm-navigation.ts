@@ -1,29 +1,44 @@
-import { Component, computed, input } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { Component, computed, inject, input } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 
 @Component({
   selector: 'cv-ecm-navigation',
   imports: [RouterLink, RouterLinkActive],
   template: `
-    <nav class="tabs" aria-label="Live Visits views">
-      @for (view of visibleViews(); track view.path) {
+    <nav class="tabs" aria-label="Live ECM sections">
+      @for (group of visibleGroups(); track group.path) {
         <a
-          [routerLink]="view.path"
+          [routerLink]="group.path"
           [queryParams]="date() ? { date: date() } : undefined"
-          routerLinkActive="active"
-          [routerLinkActiveOptions]="{
-            paths: 'exact',
-            queryParams: 'ignored',
-            matrixParams: 'ignored',
-            fragment: 'ignored',
-          }"
-          ariaCurrentWhenActive="page"
+          [class.active]="activeGroup() === group"
+          [attr.aria-current]="activeGroup() === group ? 'true' : null"
         >
-          <span class="material-symbols-outlined" aria-hidden="true">{{ view.icon }}</span>
-          {{ view.label }}
+          <span class="material-symbols-outlined" aria-hidden="true">{{ group.icon }}</span
+          >{{ group.label }}
         </a>
       }
     </nav>
+    @if (activeGroup()?.views; as views) {
+      <nav class="tabs subviews" aria-label="Views in this section">
+        @for (view of views; track view.path) {
+          <a
+            [routerLink]="view.path"
+            [queryParams]="date() ? { date: date() } : undefined"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{
+              paths: 'exact',
+              queryParams: 'ignored',
+              matrixParams: 'ignored',
+              fragment: 'ignored',
+            }"
+            ariaCurrentWhenActive="page"
+            >{{ view.label }}</a
+          >
+        }
+      </nav>
+    }
   `,
   styles: `
     :host {
@@ -70,21 +85,57 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 export class EcmNavigation {
   readonly date = input<string>();
   readonly coordinator = input(true);
-  private readonly registerViews = [
-    { path: '/manage/ecm', label: 'Live Visits', icon: 'event_note' },
-    { path: '/manage/ecm/late-early-missed', label: 'Late, Early & Missed', icon: 'schedule' },
-    { path: '/manage/ecm/double-up-high-risk', label: 'Double-up & High Risk', icon: 'group' },
-    { path: '/manage/ecm/all-day-live-board', label: 'All-Day Live Board', icon: 'view_timeline' },
-  ];
-  private readonly coordinatorViews = [
-    { path: '/manage/ecm/geomap', label: 'Live GeoMap', icon: 'map' },
-    { path: '/manage/ecm/operations', label: 'Operational Monitoring', icon: 'monitor_heart' },
-    { path: '/manage/ecm/on-duty', label: 'On Duty', icon: 'work' },
-    { path: '/manage/ecm/staff-shift', label: 'Staff Live Shift', icon: 'route' },
-    { path: '/manage/ecm/on-the-road', label: 'On the Road', icon: 'directions_car' },
-    { path: '/manage/ecm/attendance-history', label: 'Attendance history', icon: 'history' },
-  ];
-  protected readonly visibleViews = computed(() =>
-    this.coordinator() ? [...this.registerViews, ...this.coordinatorViews] : this.registerViews,
+  private readonly router = inject(Router);
+  private readonly currentPath = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects.split(/[?#]/)[0]),
+    ),
+    { initialValue: this.router.url.split(/[?#]/)[0] },
   );
+  private readonly groups = [
+    {
+      path: '/manage/ecm',
+      label: 'Live Dashboard',
+      icon: 'event_note',
+      aliases: [
+        '/manage/ecm/late-early-missed',
+        '/manage/ecm/double-up-high-risk',
+        '/manage/ecm/all-day-live-board',
+      ],
+    },
+    {
+      path: '/manage/ecm/geomap',
+      label: 'Staff & GeoMap',
+      icon: 'map',
+      views: [
+        { path: '/manage/ecm/geomap', label: 'GeoMap' },
+        { path: '/manage/ecm/on-duty', label: 'On Duty' },
+        { path: '/manage/ecm/staff-shift', label: 'Staff shifts' },
+        { path: '/manage/ecm/on-the-road', label: 'Journeys' },
+      ],
+    },
+    {
+      path: '/manage/ecm/workflows',
+      label: 'Attendance & Follow-up',
+      icon: 'fact_check',
+      views: [
+        { path: '/manage/ecm/workflows', label: 'Corrections & follow-up' },
+        { path: '/manage/ecm/operations', label: 'Operational monitoring' },
+        { path: '/manage/ecm/attendance-history', label: 'Attendance history' },
+      ],
+    },
+  ];
+  protected readonly visibleGroups = computed(() =>
+    this.coordinator() ? this.groups : this.groups.slice(0, 1),
+  );
+  protected readonly activeGroup = computed(() => {
+    const path = this.currentPath();
+    return this.visibleGroups().find(
+      (group) =>
+        group.path === path ||
+        group.aliases?.includes(path) ||
+        group.views?.some((view) => view.path === path),
+    );
+  });
 }

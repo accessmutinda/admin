@@ -10,7 +10,7 @@
 </nav>
 <div class="page-heading">
   <div>
-    <h1>ECM workflows</h1>
+    <h1>Attendance & Follow-up</h1>
     <p>
       {{
         api
@@ -29,6 +29,7 @@
     permissionsTitle="Visits & Rota access"
   />
 } @else {
+  <cv-ecm-navigation [date]="date()" [coordinator]="service.rota.can('manage')" />
   <p class="workflow-context">
     {{
       api

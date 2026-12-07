@@ -145,6 +145,11 @@
   overflow-wrap: anywhere;
 }
 
+.attendance-tiles dd small {
+  display: block;
+  font-weight: 500;
+}
+
 .status-chip {
   display: inline-block;
   border-radius: 5px;

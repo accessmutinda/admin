@@ -214,9 +214,23 @@
                       <td [title]="time(visit.startsAt) + ' to ' + time(visit.endsAt)">
                         {{ clockTime(visit.startsAt) }}–{{ clockTime(visit.endsAt) }}
                       </td>
-                      <td [title]="time(worker.checkInAt)">{{ clockTime(worker.checkInAt) }}</td>
+                      <td [title]="time(worker.checkInAt)">
+                        {{ clockTime(worker.checkInAt) }}
+                        @if (worker.manualCorrection && worker.checkInAt) {
+                          <small>Manually verified</small>
+                        }
+                        @if (worker.originalAttendance; as original) {
+                          <small>Original check-in: {{ clockTime(original.checkInAt) }}</small>
+                        }
+                      </td>
                       <td [title]="time(worker.checkOutAt)">
                         {{ clockTime(worker.checkOutAt) }}
+                        @if (worker.manualCorrection && worker.checkOutAt) {
+                          <small>Manually verified</small>
+                        }
+                        @if (worker.originalAttendance; as original) {
+                          <small>Original check-out: {{ clockTime(original.checkOutAt) }}</small>
+                        }
                         @if (worker.checkOutAt && worker.actualMinutes != null) {
                           <small>{{ worker.actualMinutes }} min delivered</small>
                         }
@@ -240,10 +254,14 @@
                           *ngTemplateOutlet="
                             location;
                             context: {
-                              kind: 'Check-in',
+                              kind: worker.originalAttendance ? 'Original check-in' : 'Check-in',
                               worker: worker.name || 'Care worker',
-                              at: worker.checkInAt,
-                              evidence: worker.checkInLocation,
+                              at: worker.manualCorrection
+                                ? worker.originalAttendance?.checkInAt
+                                : worker.checkInAt,
+                              evidence: worker.manualCorrection
+                                ? worker.originalAttendance?.checkInLocation
+                                : worker.checkInLocation,
                             }
                           "
                         />
@@ -253,10 +271,14 @@
                           *ngTemplateOutlet="
                             location;
                             context: {
-                              kind: 'Check-out',
+                              kind: worker.originalAttendance ? 'Original check-out' : 'Check-out',
                               worker: worker.name || 'Care worker',
-                              at: worker.checkOutAt,
-                              evidence: worker.checkOutLocation,
+                              at: worker.manualCorrection
+                                ? worker.originalAttendance?.checkOutAt
+                                : worker.checkOutAt,
+                              evidence: worker.manualCorrection
+                                ? worker.originalAttendance?.checkOutLocation
+                                : worker.checkOutLocation,
                             }
                           "
                         />
@@ -367,6 +389,9 @@
   @if (!at) {
     <span>—</span>
   } @else if (evidence && hasCoordinates(evidence)) {
+    @if (kind.startsWith('Original')) {
+      <small>{{ kind }}</small>
+    }
     <button
       type="button"
       class="text-link attendance-map-link"
@@ -377,7 +402,9 @@
       >{{ locationLabel(evidence) }}
     </button>
   } @else {
-    <small>{{ locationLabel(evidence) }}</small>
+    <small
+      >{{ kind.startsWith('Original') ? kind + ' · ' : '' }}{{ locationLabel(evidence) }}</small
+    >
   }
 </ng-template>
 

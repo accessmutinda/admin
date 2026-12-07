@@ -182,6 +182,64 @@ describe('ECM attendance history', () => {
     expect(element.textContent).not.toContain('Recorded resident');
     expect(element.textContent).toContain('No published visits');
   });
+  it.each([false, true])(
+    'labels both corrected times and preserves original evidence (original: %s)',
+    async (original) => {
+      const visit = report.visits[0];
+      api.mockResolvedValue({
+        ...report,
+        visits: [
+          {
+            ...visit,
+            monitoring: {
+              ...visit.monitoring,
+              workers: [
+                {
+                  ...worker,
+                  checkInAt: '2026-11-30T08:08:00Z',
+                  checkOutAt: '2026-11-30T08:31:00Z',
+                  checkInLocation: null,
+                  checkOutLocation: null,
+                  manualCorrection: true,
+                  ...(original
+                    ? {
+                        originalAttendance: {
+                          checkInAt: worker.checkInAt,
+                          checkOutAt: '2026-11-30T08:29:00Z',
+                          checkInLocation: worker.checkInLocation,
+                          checkOutLocation: null,
+                        },
+                      }
+                    : {}),
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      const history = TestBed.createComponent(EcmAttendanceHistory);
+      await settle(history);
+      const cells = history.nativeElement.querySelectorAll('tbody td');
+      expect(cells[3].textContent).toContain('08:08');
+      expect(cells[4].textContent).toContain('08:31');
+      expect(cells[3].textContent).toContain('Manually verified');
+      expect(cells[4].textContent).toContain('Manually verified');
+      expect(cells[3].textContent.includes('Original check-in: 08:00')).toBe(original);
+      expect(cells[4].textContent.includes('Original check-out: 08:29')).toBe(original);
+
+      const evidence = TestBed.createComponent(EcmVisitAttendanceEvidence);
+      await settle(evidence);
+      const timeline = evidence.nativeElement.querySelector('#visit-timeline');
+      expect(timeline.textContent).toContain('Check-in · Manually verified');
+      expect(timeline.textContent).toContain('Check-out · Manually verified');
+      expect(timeline.textContent.includes('Original check-in')).toBe(original);
+      expect(timeline.textContent.includes('Original check-out')).toBe(original);
+      expect(timeline.textContent.includes('Within permitted distance')).toBe(original);
+      expect(timeline.textContent.includes('GPS missing')).toBe(original);
+    },
+  );
+
   it('loads single-visit evidence and switches between recorded carer outcomes', async () => {
     const fixture = TestBed.createComponent(EcmVisitAttendanceEvidence);
     await settle(fixture);

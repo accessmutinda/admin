@@ -1,5 +1,27 @@
 // Generated from backend OpenAPI.
 
+export type EcmAttendanceCorrectionWrite = {
+  personId: string;
+  checkIn: string;
+  checkOut: string;
+  category:
+    | 'Carer forgot to check in'
+    | 'Carer forgot to check out'
+    | 'No internet'
+    | 'Poor mobile signal or network failure'
+    | 'Phone battery died'
+    | 'Laptop or computer battery died'
+    | 'Device malfunction'
+    | 'Application not responding'
+    | 'GPS unavailable'
+    | 'Emergency situation'
+    | 'System outage'
+    | 'Attendance verified by coordinator'
+    | 'Other';
+  note: string;
+  confirmed: boolean;
+};
+
 export type EcmAttendanceWrite = {
   personId: string;
   at: string;

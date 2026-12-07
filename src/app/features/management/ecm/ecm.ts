@@ -96,8 +96,17 @@ export class Ecm {
   private readonly toast = inject(ToastService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
-  protected readonly view = (this.route.snapshot.data['ecmView'] ?? 'live') as EcmBoardView;
-  protected readonly viewText = boardViews[this.view];
+  protected readonly view = signal<EcmBoardView>(this.route.snapshot.data['ecmView'] ?? 'live');
+  protected readonly viewText = computed(() => boardViews[this.view()]);
+  protected readonly dashboardViews: { mode: EcmBoardView; label: string }[] = [
+    { mode: 'live', label: 'All visits' },
+    { mode: 'exceptions', label: 'Attendance exceptions' },
+    { mode: 'double-up', label: 'Double-up & high risk' },
+  ];
+  protected readonly timelineMode = signal(this.view() === 'timeline');
+  protected setDashboardView(mode: EcmBoardView): void {
+    this.view.set(mode);
+  }
   protected readonly now = signal(Date.now());
   protected readonly refreshed = signal(Date.now());
   protected readonly date = signal(this.initialDate());
@@ -166,6 +175,44 @@ export class Ecm {
     kind: 'Check in' as 'Check in' | 'Check out',
     note: '',
   };
+  protected readonly correctionReasons = [
+    'Carer forgot to check in',
+    'Carer forgot to check out',
+    'No internet',
+    'Poor mobile signal or network failure',
+    'Phone battery died',
+    'Laptop or computer battery died',
+    'Device malfunction',
+    'Application not responding',
+    'GPS unavailable',
+    'Emergency situation',
+    'System outage',
+    'Attendance verified by coordinator',
+    'Other',
+  ];
+  protected correction = {
+    personId: '',
+    checkIn: '',
+    checkOut: '',
+    category: '',
+    note: '',
+    confirmed: false,
+  };
+  protected setCorrectionWorker(personId: string): void {
+    const worker = this.visit()
+      ? this.live(this.visit()!).workers.find((item) => item.personId === personId)
+      : undefined;
+    const ukTime = (value: string | null | undefined) =>
+      value ? `${londonDate(new Date(value))}T${this.time(value)}` : '';
+    this.correction = {
+      personId,
+      checkIn: ukTime(worker?.checkInAt),
+      checkOut: ukTime(worker?.checkOutAt),
+      category: '',
+      note: '',
+      confirmed: false,
+    };
+  }
   protected cover = { staffIds: [] as string[], reason: '' };
   protected settings = structuredClone(this.service.data());
   protected styleCall = '';
@@ -240,12 +287,12 @@ export class Ecm {
   });
   protected readonly relevant = computed(() =>
     this.all().filter((row) =>
-      this.view === 'exceptions'
+      this.view() === 'exceptions'
         ? lateVisitStates.some((state) => visitHasState(row, state)) ||
           visitHasState(row, 'early') ||
           visitHasState(row, 'slightly-late') ||
           this.hasEscalation(row)
-        : this.view === 'double-up'
+        : this.view() === 'double-up'
           ? row.v.carers > 1 || this.isHighRisk(row)
           : true,
     ),
@@ -259,7 +306,7 @@ export class Ecm {
       tone,
       count: rows.filter((row) => this.matchesBand(row, key)).length,
     });
-    if (this.view === 'exceptions')
+    if (this.view() === 'exceptions')
       return [
         metric('early', 'Early', 'schedule', 'pink'),
         metric('slightly-late', 'Slightly late', 'schedule', 'amber'),
@@ -267,7 +314,7 @@ export class Ecm {
         metric('confirmed-missed', 'Confirmed missed', 'event_busy', 'red'),
         metric('escalated', 'Escalations raised', 'notification_important', 'purple'),
       ];
-    if (this.view === 'double-up')
+    if (this.view() === 'double-up')
       return [
         metric('critical', 'Critical', 'warning', 'red'),
         metric('incomplete', 'Incomplete double-up', 'group_off', 'amber'),
@@ -282,7 +329,7 @@ export class Ecm {
       metric('late', 'Late / missed', 'warning', 'red'),
       metric('completed', 'Completed', 'task_alt', 'teal'),
     ];
-    if (this.view === 'timeline') cards.splice(1, 0, cards.pop()!);
+    if (this.view() === 'timeline') cards.splice(1, 0, cards.pop()!);
     return cards;
   });
   protected readonly rows = computed(() =>
@@ -361,7 +408,9 @@ export class Ecm {
       case 'progress':
         return monitoringInProgress(row.monitoring);
       case 'late':
-        return isLate() && (this.view !== 'exceptions' || !visitHasState(row, 'confirmed-missed'));
+        return (
+          isLate() && (this.view() !== 'exceptions' || !visitHasState(row, 'confirmed-missed'))
+        );
       case 'critical':
         return (
           isLate() ||
@@ -691,6 +740,7 @@ export class Ecm {
     }
     if (kind === 'Reallocate visit')
       this.cover = { staffIds: [...(this.visit()?.staffIds ?? [])], reason: '' };
+    if (kind === 'Correct attendance') this.setCorrectionWorker(this.visit()?.staffIds[0] ?? '');
     if (kind === 'Record attendance')
       this.attendance = {
         personId: this.visit()?.staffIds[0] ?? '',
@@ -769,6 +819,26 @@ export class Ecm {
         'Temporary',
         this.cover.reason,
       );
+    if (this.modal() === 'Correct attendance' && this.api) {
+      const { checkIn, checkOut, ...details } = this.correction;
+      const [inDate, inTime] = checkIn.split('T');
+      const [outDate, outTime] = checkOut.split('T');
+      const start = londonInstant(inDate, inTime ?? '');
+      const end = londonInstant(outDate, outTime ?? '');
+      result =
+        start &&
+        end &&
+        details.personId &&
+        details.category &&
+        details.note.trim() &&
+        details.confirmed
+          ? this.api.correctAttendance(this.selected(), {
+              ...details,
+              checkIn: start,
+              checkOut: end,
+            })
+          : 'Enter both UK times, a reason and verification note, then confirm the correction.';
+    }
     if (this.modal() === 'Record attendance') {
       const [date, time] = this.attendance.at.split('T');
       const at = londonInstant(date, time ?? '');

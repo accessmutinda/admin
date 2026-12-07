@@ -37,6 +37,35 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
+.ecm-view-toolbar,
+.ecm-view-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ecm-view-toolbar {
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 0 10px 10px;
+}
+.ecm-view-group {
+  min-width: 0;
+  gap: 4px;
+}
+:host .ecm-view-group .button {
+  min-height: 34px;
+  margin: 0;
+  white-space: normal;
+}
+:host .ecm-view-group .button[aria-pressed='true'] {
+  border-color: var(--co-navy, #123352);
+  background: var(--co-navy, #123352);
+  color: #fff;
+}
+:host .ecm-view-group .button:focus-visible {
+  outline: 2px solid #0066ac;
+  outline-offset: 2px;
+}
 .ecm-board-filters {
   display: grid;
   align-items: end;
@@ -138,6 +167,7 @@
   }
 }
 @media (pointer: coarse) {
+  :host .ecm-view-group .button,
   .ecm-register-actions .button,
   .ecm-pager .button,
   .ecm-board-filters label > input,

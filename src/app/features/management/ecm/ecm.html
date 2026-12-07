@@ -12,16 +12,12 @@
 <div id="ecm-surface">
   <div class="page-heading">
     <div>
-      <h1>{{ viewText.title }}</h1>
-      <p>{{ viewText.description }}</p>
+      <h1>Live Dashboard</h1>
     </div>
     @if (service.rota.can('view')) {
       <div class="row ecm-heading-actions">
         <a class="button" routerLink="/manage/rota">Open rota</a>
         <a class="button" routerLink="/manage/clients">Client files</a>
-        <a class="button" routerLink="/manage/ecm/workflows">{{
-          api ? 'Attendance & follow-up' : 'Demo attendance & follow-up'
-        }}</a>
         <button class="button" (click)="tv.open()">
           <span class="material-symbols-outlined" aria-hidden="true">connected_tv</span>Wallboard
         </button>
@@ -92,7 +88,7 @@
     <section class="panel ecm-register" aria-labelledby="ecm-list-title">
       <div class="panel-toolbar">
         <div>
-          <h2 id="ecm-list-title">{{ viewText.register }}</h2>
+          <h2 id="ecm-list-title">{{ viewText().register }}</h2>
           <p>{{ rows().length }} of {{ relevant().length }} visits</p>
         </div>
         @if (canOpenEvidence()) {
@@ -112,12 +108,47 @@
         }
       </div>
 
+      <div class="ecm-view-toolbar">
+        <div class="ecm-view-group" role="group" aria-label="Dashboard category">
+          @for (item of dashboardViews; track item.mode) {
+            <button
+              class="button"
+              type="button"
+              [attr.aria-pressed]="
+                view() === item.mode || (view() === 'timeline' && item.mode === 'live')
+              "
+              (click)="setDashboardView(item.mode)"
+            >
+              {{ item.label }}
+            </button>
+          }
+        </div>
+        <div class="ecm-view-group" role="group" aria-label="Dashboard presentation">
+          <button
+            class="button"
+            type="button"
+            [attr.aria-pressed]="!timelineMode()"
+            (click)="timelineMode.set(false)"
+          >
+            Table
+          </button>
+          <button
+            class="button"
+            type="button"
+            [attr.aria-pressed]="timelineMode()"
+            (click)="timelineMode.set(true)"
+          >
+            Timeline
+          </button>
+        </div>
+      </div>
+
       <div class="ecm-board-filters" aria-label="Filter visits">
         <label
           >Date (UK)
           <input type="date" [ngModel]="date()" (ngModelChange)="date.set($event)" />
         </label>
-        @if (view !== 'double-up') {
+        @if (view() !== 'double-up') {
           <label
             >Care worker
             <mat-select
@@ -147,7 +178,7 @@
             }
           </mat-select>
         </label>
-        @if (view === 'live' || view === 'exceptions') {
+        @if (view() === 'live' || view() === 'timeline' || view() === 'exceptions') {
           <label
             >Call type
             <mat-select
@@ -163,7 +194,7 @@
             </mat-select>
           </label>
         }
-        @if (view === 'exceptions') {
+        @if (view() === 'exceptions') {
           <label
             >Exception
             <mat-select
@@ -194,7 +225,7 @@
             </mat-select>
           </label>
         } @else {
-          @if (view === 'double-up') {
+          @if (view() === 'double-up') {
             <label
               >Visit type
               <mat-select
@@ -237,7 +268,7 @@
               }
             </mat-select>
           </label>
-          @if (view === 'timeline') {
+          @if (timelineMode()) {
             <label
               >Geolocation
               <mat-select
@@ -279,7 +310,7 @@
         </label>
         <button class="ecm-clear" type="button" (click)="clear()">Clear filters</button>
       </div>
-      @if (view === 'live') {
+      @if (view() === 'live' || view() === 'timeline') {
         <div class="ecm-live-flags" aria-label="Additional visit filters">
           <label
             ><input type="checkbox" [ngModel]="high()" (ngModelChange)="high.set($event)" />
@@ -305,7 +336,7 @@
           </label>
         </div>
       }
-      @if (view === 'timeline') {
+      @if (timelineMode()) {
         <cv-ecm-live-timeline
           [rows]="rows()"
           [date]="date()"
@@ -313,7 +344,7 @@
           [timeframe]="timeframe()"
           (open)="openVisit($event)"
         />
-      } @else if (view === 'exceptions') {
+      } @else if (view() === 'exceptions') {
         <div
           class="table-wrap ecm-register-table"
           tabindex="0"
@@ -452,7 +483,7 @@
             }
           </table>
         </div>
-      } @else if (view === 'double-up') {
+      } @else if (view() === 'double-up') {
         <div
           class="table-wrap ecm-register-table"
           tabindex="0"
@@ -647,6 +678,9 @@
                     </td>
                     <td data-label="Check-in" class="ecm-event">
                       <strong>{{ worker.checkInAt ? time(worker.checkInAt) : '—' }}</strong>
+                      @if (worker.manualCorrection) {
+                        <small>Manually verified</small>
+                      }
                       @if (worker.arrival; as arrival) {
                         <span
                           class="ecm-status"
@@ -663,7 +697,7 @@
                             worker: worker.name || 'Care worker',
                             personId: worker.personId,
                             kind: 'Check-in',
-                            recorded: worker.checkInAt,
+                            recorded: worker.manualCorrection ? null : worker.checkInAt,
                           }
                         "
                       />
@@ -684,7 +718,7 @@
                             worker: worker.name || 'Care worker',
                             personId: worker.personId,
                             kind: 'Check-out',
-                            recorded: worker.checkOutAt,
+                            recorded: worker.manualCorrection ? null : worker.checkOutAt,
                           }
                         "
                       />
@@ -782,7 +816,7 @@
                 worker: worker.name || 'Care worker',
                 personId: worker.personId,
                 kind: 'Check-in',
-                recorded: worker.checkInAt,
+                recorded: worker.manualCorrection ? null : worker.checkInAt,
               }
             "
           />
@@ -795,7 +829,7 @@
                 worker: worker.name || 'Care worker',
                 personId: worker.personId,
                 kind: 'Check-out',
-                recorded: worker.checkOutAt,
+                recorded: worker.manualCorrection ? null : worker.checkOutAt,
               }
             "
           />
@@ -838,7 +872,7 @@
             </li>
           }
         </ul>
-        @if (view !== 'timeline') {
+        @if (!timelineMode()) {
           <nav class="ecm-pager" aria-label="Visit pages">
             <button
               type="button"
@@ -978,6 +1012,17 @@
                   </button>
                 }
                 @if (
+                  api?.can('approve') &&
+                  api?.can('manage') &&
+                  v.staffIds.length &&
+                  live(v).state !== 'confirmed-missed'
+                ) {
+                  <button class="button" (click)="open('Correct attendance')">
+                    Correct attendance
+                  </button>
+                }
+                @if (
+                  !api &&
                   service.rota.can('attendance') &&
                   live(v).state !== 'completed' &&
                   live(v).state !== 'confirmed-missed'
@@ -1252,6 +1297,74 @@
                   Availability and skills conflicts are retained in the audit. Required carer count,
                   hired status and attendance rules remain enforced.
                 </p>
+              }
+              @if (modal() === 'Correct attendance') {
+                @if (visit(); as v) {
+                  <p class="full-width">
+                    <strong>{{ v.clientName }} · {{ v.callName }}</strong> · {{ v.date }}
+                    {{ v.start }}–{{ v.end }}
+                  </p>
+                }
+                <label
+                  >Care worker<mat-select
+                    cvSelect
+                    name="correctionWorker"
+                    aria-label="Care worker"
+                    [ngModel]="correction.personId"
+                    (ngModelChange)="setCorrectionWorker($event)"
+                  >
+                    @for (id of visit()?.staffIds; track id) {
+                      <mat-option [value]="id">{{ name(id) }}</mat-option>
+                    }
+                  </mat-select></label
+                >
+                <label
+                  >Actual check-in (UK)<input
+                    type="datetime-local"
+                    name="correctionIn"
+                    [(ngModel)]="correction.checkIn"
+                    required
+                /></label>
+                <label
+                  >Actual check-out (UK)<input
+                    type="datetime-local"
+                    name="correctionOut"
+                    [(ngModel)]="correction.checkOut"
+                    required
+                /></label>
+                <label
+                  >Reason<mat-select
+                    cvSelect
+                    name="correctionReason"
+                    aria-label="Correction reason"
+                    [(ngModel)]="correction.category"
+                    required
+                  >
+                    @for (reason of correctionReasons; track reason) {
+                      <mat-option [value]="reason">{{ reason }}</mat-option>
+                    }
+                  </mat-select></label
+                >
+                <label class="full-width"
+                  >Verification note<textarea
+                    name="correctionNote"
+                    [(ngModel)]="correction.note"
+                    rows="3"
+                    maxlength="2000"
+                    required
+                  ></textarea>
+                </label>
+                <label class="full-width"
+                  ><span
+                    ><input
+                      type="checkbox"
+                      name="correctionConfirmed"
+                      [(ngModel)]="correction.confirmed"
+                      required
+                    />
+                    I confirm these times against the evidence recorded above</span
+                  ></label
+                >
               }
               @if (modal() === 'Record attendance') {
                 <p class="full-width">

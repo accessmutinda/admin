@@ -131,11 +131,27 @@
             <dl class="attendance-tiles">
               <div>
                 <dt>Actual check-in</dt>
-                <dd>{{ time(selected.checkInAt) }}</dd>
+                <dd>
+                  {{ time(selected.checkInAt) }}
+                  @if (selected.manualCorrection && selected.checkInAt) {
+                    <small>Manually verified</small>
+                  }
+                  @if (selected.originalAttendance; as original) {
+                    <small>Original check-in: {{ time(original.checkInAt) }}</small>
+                  }
+                </dd>
               </div>
               <div>
                 <dt>Actual check-out</dt>
-                <dd>{{ time(selected.checkOutAt) }}</dd>
+                <dd>
+                  {{ time(selected.checkOutAt) }}
+                  @if (selected.manualCorrection && selected.checkOutAt) {
+                    <small>Manually verified</small>
+                  }
+                  @if (selected.originalAttendance; as original) {
+                    <small>Original check-out: {{ time(original.checkOutAt) }}</small>
+                  }
+                </dd>
               </div>
               <div>
                 <dt>Planned start</dt>
@@ -197,7 +213,10 @@
           <header class="evidence-section-heading">
             <h2 id="visit-locations-title">Location Evidence</h2>
           </header>
-          @if (worker(); as selected) {
+          @if (worker()?.manualCorrection && !worker()?.originalAttendance) {
+            <p>Check-in and check-out were manually verified.</p>
+          } @else if (worker(); as selected) {
+            @let evidence = selected.originalAttendance ?? selected;
             <div class="location-choices" aria-label="Select attendance location">
               <button
                 type="button"
@@ -205,9 +224,11 @@
                 (click)="locationKind.set('Check-in')"
               >
                 <span class="material-symbols-outlined" aria-hidden="true">login</span>
-                <strong>Check-in</strong>
+                <strong>{{
+                  selected.originalAttendance ? 'Original check-in' : 'Check-in'
+                }}</strong>
                 <small>{{
-                  selected.checkInAt ? locationName(selected.checkInLocation) : 'Check-in missing'
+                  evidence.checkInAt ? locationName(evidence.checkInLocation) : 'Check-in missing'
                 }}</small>
               </button>
               <button
@@ -216,10 +237,12 @@
                 (click)="locationKind.set('Check-out')"
               >
                 <span class="material-symbols-outlined" aria-hidden="true">logout</span>
-                <strong>Check-out</strong>
+                <strong>{{
+                  selected.originalAttendance ? 'Original check-out' : 'Check-out'
+                }}</strong>
                 <small>{{
-                  selected.checkOutAt
-                    ? locationName(selected.checkOutLocation)
+                  evidence.checkOutAt
+                    ? locationName(evidence.checkOutLocation)
                     : 'Check-out missing'
                 }}</small>
               </button>

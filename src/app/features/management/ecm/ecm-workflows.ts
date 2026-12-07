@@ -7,6 +7,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { AccessRequired } from '../shared/access-required';
+import { EcmNavigation } from './ecm-navigation';
 import { EcmApi } from './ecm-api.service';
 import { EcmService } from './ecm.service';
 import { EcmOperations } from './ecm.operations';
@@ -18,6 +19,7 @@ import { liveVisit, EcmEscalation, ClientInvoice } from './ecm.models';
   selector: 'cv-ecm-workflows',
   imports: [
     ModuleDesign,
+    EcmNavigation,
     FormsModule,
     RouterLink,
     MatSelectModule,
