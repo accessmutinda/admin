@@ -513,17 +513,18 @@ describe('Course applicability options', () => {
   });
   it('reopens a newly saved draft and continues with its completed fields intact', async () => {
     audience.set({ roles: ['Care Worker'], branches: [] });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const editor = TestBed.runInInjectionContext(() => new AcademyCourseEditor());
     fill(editor);
     editor['draft'].policy!.retakeWaitHours = 0;
     editor['draft'].policy!.showFeedback = false;
-    await editor['save']();
+    await editor['saveDraft']();
     const id = saved!.id;
+    expect(navigate).toHaveBeenCalledWith(['/manage/learning/courses', id], { replaceUrl: true });
     Object.assign(TestBed.inject(ActivatedRoute).snapshot, {
       paramMap: convertToParamMap({ courseId: id }),
     });
     const reopened = TestBed.runInInjectionContext(() => new AcademyCourseEditor());
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     await reopened['saveContinue']();
     expect(reopened['error']()).toBe('');
     expect(saved).toMatchObject({

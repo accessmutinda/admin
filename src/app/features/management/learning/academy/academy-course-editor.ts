@@ -180,7 +180,12 @@ export class AcademyCourseEditor {
   private original = JSON.stringify(this.draft);
   protected readonly error = signal('');
   protected readonly notice = signal('');
-  protected async save(): Promise<boolean> {
+  protected async saveDraft(): Promise<void> {
+    if ((await this.save()) && this.isNew()) {
+      await this.router.navigate(['/manage/learning/courses', this.draft.id], { replaceUrl: true });
+    }
+  }
+  private async save(): Promise<boolean> {
     if (!this.canEdit() || this.academy.api.saving()) return false;
     this.notice.set('');
     this.error.set('');
