@@ -49,6 +49,17 @@
               ],
               "outputHashing": "all"
             },
+            "local": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.local.ts"
+                }
+              ]
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
@@ -62,6 +73,10 @@
           "configurations": {
             "production": {
               "buildTarget": "admin:build:production"
+            },
+            "local": {
+              "buildTarget": "admin:build:local",
+              "proxyConfig": "proxy.local.conf.json"
             },
             "development": {
               "buildTarget": "admin:build:development"
