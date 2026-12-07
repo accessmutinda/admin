@@ -65,6 +65,10 @@ export interface VisitRequirements {
   backupStaffId?: string;
 }
 export interface RotaCall extends VisitRequirements {
+  beginsOn?: string | null;
+  endsOn?: string | null;
+  suspendedFrom?: string | null;
+  suspendedThrough?: string | null;
   etag?: string;
   scheduleRecorded?: boolean;
   priority?: 'Standard' | 'High';

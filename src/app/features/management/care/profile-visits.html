@@ -301,8 +301,8 @@
           </div>
           <div class="form-row">
             <label
-              >Primary Carer<select name="primary" [(ngModel)]="form.primary" required>
-                <option value="">Select carer</option>
+              >Primary Carer<select name="primary" [(ngModel)]="form.primary">
+                <option value="">Leave unallocated</option>
                 @for (p of store.staff(); track p.id) {
                   <option [value]="p.id">{{ p.name }} ({{ initials(p.name) }})</option>
                 }
@@ -339,8 +339,8 @@
           >
           @if (form.doubleUp) {
             <label
-              >Second Carer<select name="second" [(ngModel)]="form.second" required>
-                <option value="">Select second carer</option>
+              >Second Carer<select name="second" [(ngModel)]="form.second">
+                <option value="">Leave this place unallocated</option>
                 @for (p of store.staff(); track p.id) {
                   <option [value]="p.id">{{ p.name }}</option>
                 }

@@ -144,143 +144,154 @@
                 </mat-select></label
               >
               <label
-                >Skills / Training<mat-select
+                >Call type<mat-select
                   cvSelect
-                  aria-label="Required training filter"
-                  [(ngModel)]="filterDraft.skill"
+                  aria-label="Filter call type"
+                  [ngModel]="callFilter()"
+                  (ngModelChange)="callFilter.set($event)"
                 >
-                  <mat-option value="">Any</mat-option>
-                  @for (course of courses; track course.id) {
-                    <mat-option [value]="course.id">{{ course.title }}</mat-option>
+                  <mat-option value="">All call types</mat-option>
+                  @for (call of callNames(); track call) {
+                    <mat-option [value]="call">{{ call }}</mat-option>
                   }
                 </mat-select></label
               >
               <label
-                >Medication Trained<mat-select
-                  cvSelect
-                  aria-label="Medication trained filter"
-                  [(ngModel)]="filterDraft.medication"
-                >
-                  <mat-option value="">All</mat-option><mat-option value="Yes">Yes</mat-option
-                  ><mat-option value="No">No</mat-option>
-                </mat-select></label
+                >Search<input
+                  [ngModel]="query()"
+                  (ngModelChange)="query.set($event)"
+                  placeholder="Name, call or address"
+              /></label>
+              <button class="care-button primary roster-apply" (click)="applyFilters()">
+                Apply filters
+              </button>
+              <button
+                class="care-button"
+                (click)="moreFilters.set(!moreFilters())"
+                [attr.aria-expanded]="moreFilters()"
               >
-              <label
-                >Driver<mat-select
-                  cvSelect
-                  aria-label="Driver filter"
-                  [(ngModel)]="filterDraft.driver"
-                >
-                  <mat-option value="">Any</mat-option><mat-option value="Yes">Yes</mat-option
-                  ><mat-option value="No">No</mat-option>
-                </mat-select></label
-              >
-              <label
-                >Gender Preference<mat-select
-                  cvSelect
-                  aria-label="Carer gender filter"
-                  [(ngModel)]="filterDraft.gender"
-                >
-                  <mat-option value="">Any</mat-option><mat-option value="Female">Female</mat-option
-                  ><mat-option value="Male">Male</mat-option>
-                </mat-select></label
-              >
+                More filters
+              </button>
+              <button class="care-button" (click)="clear()">Clear filters</button>
             </div>
-            <div class="care-fields roster-secondary-filters">
-              <label>
-                Staffing<mat-select
-                  cvSelect
-                  aria-label="Staffing requirement filter"
-                  [(ngModel)]="filterDraft.carers"
-                >
-                  <mat-option value="">All visits</mat-option>
-                  <mat-option [value]="1">Single carer (1:1)</mat-option>
-                  <mat-option [value]="2">Double-up (2:1)</mat-option>
-                </mat-select>
-              </label>
-              <label>
-                Postcode districts
-                <mat-select
-                  cvSelect
-                  multiple
-                  aria-label="Filter postcode districts"
-                  [(ngModel)]="filterDraft.postcodes"
-                  placeholder="All districts"
-                >
-                  @for (district of districts(); track district) {
-                    <mat-option [value]="district">{{ district }}</mat-option>
-                  }
-                </mat-select>
-              </label>
-              @for (filter of specialistFilters; track filter.key) {
+            @if (moreFilters()) {
+              <div class="care-fields planner-filters">
                 <label
-                  >{{ filter.label
-                  }}<mat-select
+                  >Skills / Training<mat-select
                     cvSelect
-                    [attr.aria-label]="filter.label + ' filter'"
-                    [(ngModel)]="filterDraft[filter.key]"
+                    aria-label="Required training filter"
+                    [(ngModel)]="filterDraft.skill"
+                  >
+                    <mat-option value="">Any</mat-option>
+                    @for (course of courses; track course.id) {
+                      <mat-option [value]="course.id">{{ course.title }}</mat-option>
+                    }
+                  </mat-select></label
+                >
+                <label
+                  >Medication Trained<mat-select
+                    cvSelect
+                    aria-label="Medication trained filter"
+                    [(ngModel)]="filterDraft.medication"
+                  >
+                    <mat-option value="">All</mat-option><mat-option value="Yes">Yes</mat-option
+                    ><mat-option value="No">No</mat-option>
+                  </mat-select></label
+                >
+                <label
+                  >Driver<mat-select
+                    cvSelect
+                    aria-label="Driver filter"
+                    [(ngModel)]="filterDraft.driver"
                   >
                     <mat-option value="">Any</mat-option><mat-option value="Yes">Yes</mat-option
                     ><mat-option value="No">No</mat-option>
                   </mat-select></label
                 >
-              }
-              <label
-                >Availability<mat-select
-                  cvSelect
-                  aria-label="Availability filter"
-                  [(ngModel)]="filterDraft.availability"
-                >
-                  <mat-option value="">All</mat-option
-                  ><mat-option value="Available">Available this week</mat-option>
-                </mat-select></label
-              >
-              <label class="roster-unallocated-only"
-                ><input type="checkbox" [(ngModel)]="filterDraft.unallocated" />Show unallocated
-                only</label
-              >
-              <button
-                class="care-button roster-more-filters"
-                (click)="moreFilters.set(!moreFilters())"
-                [attr.aria-expanded]="moreFilters()"
-              >
-                <span class="material-symbols-outlined" aria-hidden="true">filter_list</span>More
-                filters
-              </button>
-              <button class="care-button primary roster-apply" (click)="applyFilters()">
-                <span class="material-symbols-outlined" aria-hidden="true">search</span>Apply
-                Filters
-              </button>
-            </div>
-            @if (moreFilters()) {
-              <div class="roster-extra-filters">
                 <label
-                  >Search<input
-                    [ngModel]="query()"
-                    (ngModelChange)="query.set($event)"
-                    placeholder="Name, call or address"
-                /></label>
-                <label
-                  >Allocation<mat-select
+                  >Gender Preference<mat-select
                     cvSelect
-                    aria-label="Allocation filter"
-                    [ngModel]="allocationFilter()"
-                    (ngModelChange)="allocationFilter.set($event)"
+                    aria-label="Carer gender filter"
+                    [(ngModel)]="filterDraft.gender"
                   >
-                    @for (status of ['All', 'Allocated', 'Unallocated']; track status) {
-                      <mat-option [value]="status">{{ status }}</mat-option>
-                    }
+                    <mat-option value="">Any</mat-option
+                    ><mat-option value="Female">Female</mat-option
+                    ><mat-option value="Male">Male</mat-option>
                   </mat-select></label
                 >
-                <button class="care-button" (click)="clear()">Clear filters</button>
+                <label>
+                  Staffing<mat-select
+                    cvSelect
+                    aria-label="Staffing requirement filter"
+                    [(ngModel)]="filterDraft.carers"
+                  >
+                    <mat-option value="">All visits</mat-option>
+                    <mat-option [value]="1">Single carer (1:1)</mat-option>
+                    <mat-option [value]="2">Double-up (2:1)</mat-option>
+                  </mat-select>
+                </label>
+                <label>
+                  Postcode districts
+                  <mat-select
+                    cvSelect
+                    multiple
+                    aria-label="Filter postcode districts"
+                    [(ngModel)]="filterDraft.postcodes"
+                    placeholder="All districts"
+                  >
+                    @for (district of districts(); track district) {
+                      <mat-option [value]="district">{{ district }}</mat-option>
+                    }
+                  </mat-select>
+                </label>
+                @for (filter of specialistFilters; track filter.key) {
+                  <label
+                    >{{ filter.label
+                    }}<mat-select
+                      cvSelect
+                      [attr.aria-label]="filter.label + ' filter'"
+                      [(ngModel)]="filterDraft[filter.key]"
+                    >
+                      <mat-option value="">Any</mat-option><mat-option value="Yes">Yes</mat-option
+                      ><mat-option value="No">No</mat-option>
+                    </mat-select></label
+                  >
+                }
+                <label
+                  >Availability<mat-select
+                    cvSelect
+                    aria-label="Availability filter"
+                    [(ngModel)]="filterDraft.availability"
+                  >
+                    <mat-option value="">All</mat-option
+                    ><mat-option value="Available">Available this week</mat-option>
+                  </mat-select></label
+                >
               </div>
             }
           </section>
+          <div
+            class="care-actions roster-cover-controls"
+            role="group"
+            aria-label="Allocation status"
+          >
+            @for (option of allocationOptions; track option.value) {
+              <button
+                class="care-button"
+                [attr.aria-pressed]="allocationFilter() === option.value"
+                [class.primary]="allocationFilter() === option.value"
+                (click)="allocationFilter.set(option.value); selected.set([])"
+              >
+                {{ option.label }}
+              </button>
+            }
+          </div>
+
           <div class="care-grid planner-schedule-only">
             <section class="care-panel">
               <div class="care-toolbar roster-calendar-toolbar">
                 <div class="care-actions">
-                  @for (v of ['Week', 'List', 'Staff', 'Service user']; track v) {
+                  @for (v of ['Timeline', 'List', 'Staff']; track v) {
                     <button
                       class="care-button"
                       [attr.aria-pressed]="view() === v"
@@ -326,13 +337,10 @@
                         </th>
                         <th>Date / time</th>
                         <th>Service user / call</th>
-                        <th>Carers</th>
-                        <th>Staffing</th>
-                        <th>Time sensitive</th>
-                        <th>Flexible</th>
-                        <th>Location / task</th>
-                        <th>Mileage</th>
-                        <th>Status</th>
+                        <th>Allocated carers</th>
+                        <th>Required staffing</th>
+                        <th>Cover</th>
+                        <th>Publication</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
@@ -359,39 +367,23 @@
                               @if (packageIcon(v); as src) {
                                 <img class="visit-package-thumb" [src]="src" alt="" />
                               }
-                              {{ v.callName }}</small
-                            >
+                              {{ v.callName }}
+                              @if (clientReference(v.clientId); as ref) {
+                                · {{ ref }}
+                              }
+                            </small>
                           </td>
                           <td>
                             @for (id of v.staffIds; track id) {
                               <span>{{ name(id) }}<br /></span>
                             }
-                            @if (v.staffIds.length < v.carers) {
-                              <span class="care-tag" data-tone="red"
-                                >Needs {{ v.carers - v.staffIds.length }} carer(s)</span
-                              >
+                            @if (!v.staffIds.length) {
+                              —
                             }
                           </td>
-                          <td>
-                            {{ staffingLabel(v) }}<small>{{ v.allocation }}</small>
-                          </td>
-                          <td>
-                            {{
-                              v.timeSensitive ? 'Yes · ±' + (v.toleranceMinutes ?? 30) + 'm' : 'No'
-                            }}
-                          </td>
-                          <td>{{ v.flexible ? 'Yes' : 'No' }}</td>
-                          <td>
-                            {{ v.location || 'Home' }}<small>{{ v.taskType || v.tasks }}</small>
-                          </td>
-                          <td>{{ v.mileage ?? '—' }}</td>
-                          <td>
-                            <span
-                              class="care-tag"
-                              [attr.data-tone]="v.staffIds.length < v.carers ? 'red' : 'green'"
-                              >{{ status(v) }}</span
-                            >
-                          </td>
+                          <td>{{ staffingLabel(v) }}</td>
+                          <td>{{ staffingCount(v) }} · {{ coverLabel(v) }}</td>
+                          <td>{{ v.state }}</td>
                           <td>
                             @if (service.can('view')) {
                               <button class="care-button" (click)="edit(v)">
@@ -402,13 +394,59 @@
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="11" class="care-empty">
+                          <td colspan="8" class="care-empty">
                             No visits match these dates and filters.
                           </td>
                         </tr>
                       }
                     </tbody>
                   </table>
+                </div>
+              } @else if (view() === 'Timeline') {
+                <div class="roster-timeline" aria-label="Daily visit timeline">
+                  <h3>{{ anchor() | date: 'EEEE d MMMM' }}</h3>
+                  <div class="roster-timeline-row">
+                    <strong>Service user</strong>
+                    <div class="roster-timeline-hours">
+                      @for (hour of timelineHours; track hour) {
+                        <span>{{ hour }}</span>
+                      }
+                    </div>
+                  </div>
+                  @for (v of timelineVisits(); track v.id) {
+                    <div class="roster-timeline-row">
+                      <strong>{{ v.clientName }}</strong>
+                      <div class="roster-timeline-track">
+                        <span
+                          class="roster-timeline-marker"
+                          [style.inset-inline-start.%]="timelineStart(v)"
+                        ></span>
+                        <button
+                          class="care-button"
+                          (click)="edit(v)"
+                          [style.margin-inline-start.%]="timelineStart(v) * 0.65"
+                        >
+                          {{ v.start }}–{{ v.end }} · {{ v.callName }} · {{ staffingCount(v) }} ·
+                          {{ coverLabel(v) }}
+                          @for (id of v.staffIds; track id) {
+                            · {{ name(id) }}
+                          }
+                          ·
+                          {{
+                            service.can('edit')
+                              ? v.staffIds.length
+                                ? 'Change carer'
+                                : 'Allocate'
+                              : 'View'
+                          }}
+                        </button>
+                      </div>
+                    </div>
+                  } @empty {
+                    <p class="care-empty">
+                      No visits match this day. Use the schedule date to choose another day.
+                    </p>
+                  }
                 </div>
               } @else if (view() === 'Month') {
                 <div
@@ -561,7 +599,7 @@
                       }
                     }
                     @if (showUnallocated()) {
-                      <div class="planner-person planner-alert">Unallocated</div>
+                      <div class="planner-person planner-alert">Needs Cover</div>
                       @for (date of days(); track date) {
                         <div>
                           @for (v of dayVisits(date); track v.id) {
@@ -653,11 +691,11 @@
             <div class="care-toolbar">
               <h2>
                 <span class="material-symbols-outlined" aria-hidden="true">person_alert</span>
-                Unallocated Visits ({{ unallocated().length }})
+                Needs Cover ({{ unallocated().length }})
               </h2>
               <button
                 class="planner-text-button"
-                (click)="allocationFilter.set('Unallocated'); view.set('List')"
+                (click)="allocationFilter.set('Needs cover'); view.set('List')"
               >
                 View all
               </button>
@@ -839,31 +877,12 @@
                 </dl>
               } @else if (modal() === 'visit' && draft) {
                 <p class="care-wide">
-                  {{ draft.clientName }} · {{ draft.callName }} · {{ draft.carers }} carer(s)
-                  required.
+                  <strong>{{ draft.clientName }} · {{ draft.callName }}</strong
+                  ><br />
+                  {{ draft.date }} · {{ draft.start }}–{{ draft.end }} UK ·
+                  {{ staffingCount(draft) }} staffed
                 </p>
                 <label class="care-wide"
-                  >Date<input
-                    type="date"
-                    name="date"
-                    [(ngModel)]="draft.date"
-                    (ngModelChange)="refreshCandidates()"
-                    required /></label
-                ><label
-                  >Start (UK)<input
-                    type="time"
-                    name="start"
-                    [(ngModel)]="draft.start"
-                    (ngModelChange)="refreshCandidates()"
-                    required /></label
-                ><label
-                  >End (UK)<input
-                    type="time"
-                    name="end"
-                    [(ngModel)]="draft.end"
-                    (ngModelChange)="refreshCandidates()"
-                    required /></label
-                ><label class="care-wide"
                   >Carers<mat-select
                     cvSelect
                     multiple
@@ -880,75 +899,103 @@
                       >
                     }
                   </mat-select></label
-                ><label
-                  >Allocation type<mat-select
-                    cvSelect
-                    name="allocation"
-                    aria-label="Allocation type"
-                    [(ngModel)]="draft.allocation"
-                    (ngModelChange)="refreshCandidates()"
-                    ><mat-option value="Regular">Regular</mat-option
-                    ><mat-option value="Temporary">Temporary cover</mat-option></mat-select
-                  ></label
-                ><label
-                  >Location<mat-select
-                    cvSelect
-                    name="location"
-                    aria-label="Visit location"
-                    [(ngModel)]="draft.location"
-                    (ngModelChange)="refreshCandidates()"
-                    ><mat-option value="Home">Home</mat-option
-                    ><mat-option value="Community">Community</mat-option></mat-select
-                  ></label
-                ><label
-                  >Task category<input
-                    name="taskType"
-                    [(ngModel)]="draft.taskType"
-                    (ngModelChange)="refreshCandidates()" /></label
-                ><label
-                  >Mileage<input
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    name="mileage"
-                    [(ngModel)]="draft.mileage"
-                    (ngModelChange)="refreshCandidates()" /></label
-                ><label class="care-check"
-                  ><input
-                    type="checkbox"
-                    name="sensitive"
-                    [(ngModel)]="draft.timeSensitive"
-                    (ngModelChange)="refreshCandidates()"
-                  />Time-sensitive visit</label
-                ><label
-                  >Tolerance (minutes)<input
-                    type="number"
-                    min="0"
-                    max="120"
-                    name="tolerance"
-                    [(ngModel)]="draft.toleranceMinutes"
-                    (ngModelChange)="refreshCandidates()" /></label
-                ><label class="care-check"
-                  ><input
-                    type="checkbox"
-                    name="flexible"
-                    [(ngModel)]="draft.flexible"
-                    (ngModelChange)="refreshCandidates()"
-                  />Flexible visit</label
-                ><label class="care-check"
-                  ><input
-                    type="checkbox"
-                    name="driver"
-                    [(ngModel)]="draft.driverRequired"
-                    (ngModelChange)="refreshCandidates()"
-                  />Driver required</label
-                ><label class="care-wide"
-                  >Tasks & instructions<textarea
-                    name="tasks"
-                    [(ngModel)]="draft.tasks"
-                    (ngModelChange)="refreshCandidates()"
-                  ></textarea></label
-                ><label class="care-wide"
+                >
+                <details class="care-wide">
+                  <summary>Schedule, requirements and instructions</summary>
+                  <div class="care-fields">
+                    <label class="care-wide"
+                      >Date<input
+                        type="date"
+                        name="date"
+                        [(ngModel)]="draft.date"
+                        (ngModelChange)="refreshCandidates()"
+                        required /></label
+                    ><label
+                      >Start (UK)<input
+                        type="time"
+                        name="start"
+                        [(ngModel)]="draft.start"
+                        (ngModelChange)="refreshCandidates()"
+                        required /></label
+                    ><label
+                      >End (UK)<input
+                        type="time"
+                        name="end"
+                        [(ngModel)]="draft.end"
+                        (ngModelChange)="refreshCandidates()"
+                        required /></label
+                    ><label
+                      >Allocation type<mat-select
+                        cvSelect
+                        name="allocation"
+                        aria-label="Allocation type"
+                        [(ngModel)]="draft.allocation"
+                        (ngModelChange)="refreshCandidates()"
+                        ><mat-option value="Regular">Regular</mat-option
+                        ><mat-option value="Temporary">Temporary cover</mat-option></mat-select
+                      ></label
+                    ><label
+                      >Location<mat-select
+                        cvSelect
+                        name="location"
+                        aria-label="Visit location"
+                        [(ngModel)]="draft.location"
+                        (ngModelChange)="refreshCandidates()"
+                        ><mat-option value="Home">Home</mat-option
+                        ><mat-option value="Community">Community</mat-option></mat-select
+                      ></label
+                    ><label
+                      >Task category<input
+                        name="taskType"
+                        [(ngModel)]="draft.taskType"
+                        (ngModelChange)="refreshCandidates()" /></label
+                    ><label
+                      >Mileage<input
+                        type="number"
+                        min="0"
+                        step="0.1"
+                        name="mileage"
+                        [(ngModel)]="draft.mileage"
+                        (ngModelChange)="refreshCandidates()" /></label
+                    ><label class="care-check"
+                      ><input
+                        type="checkbox"
+                        name="sensitive"
+                        [(ngModel)]="draft.timeSensitive"
+                        (ngModelChange)="refreshCandidates()"
+                      />Time-sensitive visit</label
+                    ><label
+                      >Tolerance (minutes)<input
+                        type="number"
+                        min="0"
+                        max="120"
+                        name="tolerance"
+                        [(ngModel)]="draft.toleranceMinutes"
+                        (ngModelChange)="refreshCandidates()" /></label
+                    ><label class="care-check"
+                      ><input
+                        type="checkbox"
+                        name="flexible"
+                        [(ngModel)]="draft.flexible"
+                        (ngModelChange)="refreshCandidates()"
+                      />Flexible visit</label
+                    ><label class="care-check"
+                      ><input
+                        type="checkbox"
+                        name="driver"
+                        [(ngModel)]="draft.driverRequired"
+                        (ngModelChange)="refreshCandidates()"
+                      />Driver required</label
+                    ><label class="care-wide"
+                      >Tasks & instructions<textarea
+                        name="tasks"
+                        [(ngModel)]="draft.tasks"
+                        (ngModelChange)="refreshCandidates()"
+                      ></textarea>
+                    </label>
+                  </div>
+                </details>
+                <label class="care-wide"
                   >Change reason *<textarea name="reason" [(ngModel)]="reason" required></textarea>
                 </label>
               } @else if (modal() === 'plan') {
@@ -988,7 +1035,10 @@
                     [(ngModel)]="plan.from"
                     required /></label
                 ><label
-                  >End date<input name="to" type="date" [(ngModel)]="plan.to" required /></label
+                  >Schedule through (optional)<input
+                    name="to"
+                    type="date"
+                    [(ngModel)]="plan.to" /></label
                 ><label class="care-wide"
                   >Carers (blank uses regular package carers)<mat-select
                     cvSelect
@@ -1016,38 +1066,26 @@
                   availability rules apply. Existing visits are retained.
                 </p>
               } @else {
-                @if (modal() === 'auto') {
-                  <p class="care-wide">
-                    {{ plans.length }} visits can be fully allocated. {{ unfilled.length }} visits
-                    still need suitable staff.
-                  </p>
-                  @for (p of plans; track p.id) {
-                    <div class="care-wide">
-                      <strong>{{ previewName(p.id) }}</strong>
-                      <p>{{ preferredNames(p.staffIds.join(',')) }}</p>
-                    </div>
-                  }
-                  @for (id of unfilled; track id) {
-                    <p class="care-wide planner-alert">Needs cover: {{ previewName(id) }}</p>
-                  }
-                } @else {
-                  <p class="care-wide">
-                    {{ selected().length }} visits selected. Assign the same carers to each selected
-                    visit. All visits must pass validation together.
-                  </p>
-                  <label class="care-wide"
-                    >Carers<mat-select
-                      cvSelect
-                      multiple
-                      name="bulkStaff"
-                      aria-label="Bulk carers"
-                      [(ngModel)]="bulkStaff"
-                    >
-                      @for (p of store.staff(); track p.id) {
-                        <mat-option [value]="p.id">{{ p.name }}</mat-option>
-                      }
-                    </mat-select></label
-                  >
+                <p class="care-wide">
+                  {{ plans.length }} visits can be fully allocated. {{ unfilled.length }} need
+                  manual review.
+                </p>
+                @for (plan of plans; track plan.id) {
+                  <div class="care-wide">
+                    <strong>{{ previewName(plan.id) }}</strong>
+                    <p>{{ preferredNames(plan.staffIds.join(',')) }}</p>
+                    @for (message of explanations[plan.id]; track message) {
+                      <p>{{ message }}</p>
+                    }
+                  </div>
+                }
+                @for (id of unfilled; track id) {
+                  <div class="care-wide">
+                    <strong>Needs Cover · {{ previewName(id) }}</strong>
+                    @for (message of explanations[id]; track message) {
+                      <p>{{ message }}</p>
+                    }
+                  </div>
                 }
                 <label class="care-wide"
                   >Allocation reason *<textarea
@@ -1058,7 +1096,10 @@
                 </label>
               }
               @if ((modal() === 'visit' || modal() === 'view') && draft; as visit) {
-                <section class="care-wide planner-review" aria-label="Assigned carers and attendance">
+                <section
+                  class="care-wide planner-review"
+                  aria-label="Assigned carers and attendance"
+                >
                   <h3>{{ staffingLabel(visit) }}</h3>
                   @let canReadAttendance =
                     service.raw()?.attendance_available !== false &&
@@ -1177,7 +1218,9 @@
                               <span class="care-tag" data-tone="green">Available</span>
                             }
                             @if (suitable(candidate)) {
-                              <span class="care-tag" data-tone="green">Suitable for this visit</span>
+                              <span class="care-tag" data-tone="green"
+                                >Suitable for this visit</span
+                              >
                             }
                           </div>
                           @if (!suitable(candidate) && candidate.issues.length) {
@@ -1266,7 +1309,7 @@
                     ((modal() === 'auto' || modal() === 'bulk') && !plans.length)
                   "
                 >
-                  Confirm {{ modal() === 'visit' ? 'visit changes' : 'allocation' }}
+                  {{ modal() === 'visit' ? 'Save changes' : 'Confirm allocation' }}
                 </button>
               }
             </footer>

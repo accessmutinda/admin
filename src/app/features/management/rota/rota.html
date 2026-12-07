@@ -442,8 +442,9 @@
                   @if (c.priority === 'High') {
                     <span class="package-tag package-tag-amber">High priority</span>
                   }
-                  <span class="package-tag" [class.package-tag-active]="c.active">
-                    {{ c.active ? 'Active' : 'Inactive' }}
+                  @let status = packageStatus(c);
+                  <span class="package-tag" [class.package-tag-active]="status.active">
+                    {{ status.label }}
                   </span>
                   @if (service.can('edit')) {
                     <button
@@ -947,8 +948,9 @@
               <strong>{{ personName(id) }}</strong> · {{ v.allocation }}
               @if (v.state === 'Published' && service.raw()?.attendance_available !== false) {
                 @if (visitAttendance(v, id); as record) {
-                  <br />Check-in {{ ukStamp(record.start) }}
-                  <br />{{ record.end ? 'Check-out ' + ukStamp(record.end) : 'Awaiting check-out' }}
+                  <br />Check-in {{ ukStamp(record.start) }} <br />{{
+                    record.end ? 'Check-out ' + ukStamp(record.end) : 'Awaiting check-out'
+                  }}
                 } @else {
                   <br />No check-in recorded
                 }
@@ -1199,6 +1201,26 @@
               </mat-select>
             </label>
             <label>
+              Package start date
+              <input
+                type="date"
+                name="beginsOn"
+                [(ngModel)]="call.beginsOn"
+                [readonly]="callHadRecurrence"
+                [required]="!call.etag"
+              />
+            </label>
+            <label>
+              Package end date (optional)
+              <input
+                type="date"
+                name="endsOn"
+                [(ngModel)]="call.endsOn"
+                [min]="call.beginsOn ?? ''"
+                [readonly]="callHadRecurrence"
+              />
+            </label>
+            <label>
               Start time (UK)
               <input type="time" name="start" [(ngModel)]="call.start" required />
             </label>
@@ -1334,9 +1356,64 @@
                 type="checkbox"
                 name="active"
                 [(ngModel)]="call.active"
-                [disabled]="callWasActive && !service.can('archive')"
+                [disabled]="
+                  (callWasActive && !service.can('archive')) || (!!call.etag && !!call.beginsOn)
+                "
               />Active call package</label
             >
+            @if (callHadRecurrence && call.active && service.can('archive')) {
+              <details class="full-width">
+                <summary>End or suspend recurring care</summary>
+                <div class="call-check-row">
+                  <label
+                    >Action<select name="lifecycleAction" [(ngModel)]="lifecycle.action">
+                      <option value="close">End package</option>
+                      <option value="suspend">Suspend temporarily</option>
+                    </select></label
+                  >
+                  @if (lifecycle.action === 'suspend') {
+                    <label
+                      >Suspend from<input
+                        type="date"
+                        name="suspendFrom"
+                        [(ngModel)]="lifecycle.startsOn"
+                    /></label>
+                  }
+                  <label
+                    >{{ lifecycle.action === 'close' ? 'Last day of care' : 'Suspend through' }}
+                    <input type="date" name="lifecycleEnd" [(ngModel)]="lifecycle.endsOn" />
+                  </label>
+                  <label
+                    >Reason<select name="lifecycleReason" [(ngModel)]="lifecycle.category">
+                      <option value="">Select a reason</option>
+                      @for (reason of packageReasons; track reason) {
+                        <option [value]="reason">{{ reason }}</option>
+                      }
+                    </select></label
+                  >
+                  <label
+                    >Details<textarea
+                      name="lifecycleDetail"
+                      [(ngModel)]="lifecycle.detail"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                </div>
+                <p>
+                  Future visits in the affected period will be cancelled. Past visits and audit
+                  history are preserved.
+                </p>
+                <button
+                  class="button"
+                  type="button"
+                  [disabled]="service.saving()"
+                  (click)="saveLifecycle()"
+                >
+                  Confirm {{ lifecycle.action === 'close' ? 'closure' : 'suspension' }}
+                </button>
+              </details>
+            }
           } @else if (modal() === 'allocation') {
             @if (step() === 1) {
               <label class="full-width"
@@ -1609,12 +1686,20 @@
         <h2 mat-dialog-title>{{ package.name }}</h2>
         <p>{{ clientName(package.clientId) }}</p>
       </div>
-      <button type="button" class="package-details-close" mat-dialog-close aria-label="Close call package">
+      <button
+        type="button"
+        class="package-details-close"
+        mat-dialog-close
+        aria-label="Close call package"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">close</span>
       </button>
     </header>
     <mat-dialog-content>
-      <section class="package-details-instructions" aria-labelledby="call-package-instructions-title">
+      <section
+        class="package-details-instructions"
+        aria-labelledby="call-package-instructions-title"
+      >
         <h3 id="call-package-instructions-title">Care tasks / instructions</h3>
         <cv-call-instructions
           [text]="package.tasks || 'No instructions recorded.'"
@@ -1622,19 +1707,38 @@
         />
       </section>
       <dl class="package-details-grid">
-        <div><dt>Status</dt><dd>{{ package.active ? 'Active' : 'Inactive' }}</dd></div>
-        <div><dt>Priority</dt><dd>{{ package.priority || 'Not recorded' }}</dd></div>
+        <div>
+          <dt>Status</dt>
+          <dd>{{ packageStatus(package).label }}</dd>
+        </div>
+        <div>
+          <dt>Priority</dt>
+          <dd>{{ package.priority || 'Not recorded' }}</dd>
+        </div>
         @if (package.scheduleRecorded) {
           <div>
             <dt>Time (UK)</dt>
-            <dd>{{ package.start }}–{{ package.end }}{{ overnight(package) ? ' (+1 day)' : '' }}</dd>
+            <dd>
+              {{ package.start }}–{{ package.end }}{{ overnight(package) ? ' (+1 day)' : '' }}
+            </dd>
           </div>
-          <div><dt>Days</dt><dd>{{ days(package) }}</dd></div>
-          <div><dt>Carers required</dt><dd>{{ package.carers }}</dd></div>
-          <div><dt>Regular carers</dt><dd>{{ packageCarers(package.regularStaffIds) }}</dd></div>
+          <div>
+            <dt>Days</dt>
+            <dd>{{ days(package) }}</dd>
+          </div>
+          <div>
+            <dt>Carers required</dt>
+            <dd>{{ package.carers }}</dd>
+          </div>
+          <div>
+            <dt>Regular carers</dt>
+            <dd>{{ packageCarers(package.regularStaffIds) }}</dd>
+          </div>
           <div>
             <dt>Backup carer</dt>
-            <dd>{{ package.backupStaffId ? personName(package.backupStaffId) : 'Not allocated' }}</dd>
+            <dd>
+              {{ package.backupStaffId ? personName(package.backupStaffId) : 'Not allocated' }}
+            </dd>
           </div>
           <div>
             <dt>Required training</dt>
@@ -1646,11 +1750,19 @@
               }
             </dd>
           </div>
-          <div><dt>Location</dt><dd>{{ package.location || 'Not recorded' }}</dd></div>
-          <div><dt>Task category</dt><dd>{{ package.taskType || 'Not recorded' }}</dd></div>
+          <div>
+            <dt>Location</dt>
+            <dd>{{ package.location || 'Not recorded' }}</dd>
+          </div>
+          <div>
+            <dt>Task category</dt>
+            <dd>{{ package.taskType || 'Not recorded' }}</dd>
+          </div>
           <div>
             <dt>Travel time</dt>
-            <dd>{{ package.travelMinutes == null ? 'Not recorded' : package.travelMinutes + ' min' }}</dd>
+            <dd>
+              {{ package.travelMinutes == null ? 'Not recorded' : package.travelMinutes + ' min' }}
+            </dd>
           </div>
           <div>
             <dt>Mileage</dt>
@@ -1662,12 +1774,27 @@
           </div>
           <div>
             <dt>Timing tolerance</dt>
-            <dd>{{ package.toleranceMinutes == null ? 'Not recorded' : package.toleranceMinutes + ' min' }}</dd>
+            <dd>
+              {{
+                package.toleranceMinutes == null
+                  ? 'Not recorded'
+                  : package.toleranceMinutes + ' min'
+              }}
+            </dd>
           </div>
-          <div><dt>Flexible visit</dt><dd>{{ package.flexible ? 'Yes' : 'No' }}</dd></div>
-          <div><dt>Driver required</dt><dd>{{ package.driverRequired ? 'Yes' : 'No' }}</dd></div>
+          <div>
+            <dt>Flexible visit</dt>
+            <dd>{{ package.flexible ? 'Yes' : 'No' }}</dd>
+          </div>
+          <div>
+            <dt>Driver required</dt>
+            <dd>{{ package.driverRequired ? 'Yes' : 'No' }}</dd>
+          </div>
         } @else {
-          <div><dt>Schedule</dt><dd>Not recorded</dd></div>
+          <div>
+            <dt>Schedule</dt>
+            <dd>Not recorded</dd>
+          </div>
         }
       </dl>
     </mat-dialog-content>

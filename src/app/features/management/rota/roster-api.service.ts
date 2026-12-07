@@ -247,9 +247,7 @@ export class RosterApi {
   private callTypePath(): string {
     return `/companies/${this.records.companyId()}/ecm/call-types`;
   }
-  private rememberCallStyles(
-    styles: NonNullable<RosterWorkspace['ecm']>['styles'],
-  ): void {
+  private rememberCallStyles(styles: NonNullable<RosterWorkspace['ecm']>['styles']): void {
     const current = this.raw();
     if (!current?.ecm) return;
     this.raw.set({
@@ -691,6 +689,8 @@ export class RosterApi {
       {
         ...this.inputs(c),
         tasksHtml: c.tasksHtml,
+        beginsOn: c.beginsOn || undefined,
+        endsOn: c.beginsOn ? c.endsOn || null : undefined,
         clientId: c.clientId,
         name: c.name,
         icon: c.icon || '',
@@ -705,6 +705,13 @@ export class RosterApi {
       existing ? 'PATCH' : 'POST',
       c.etag,
     );
+  }
+  transitionPackage(
+    call: RotaCall,
+    action: 'close' | 'suspend',
+    body: { startsOn?: string; endsOn: string; category: string; detail: string },
+  ): Promise<string | null> {
+    return this.mutate('/call-packages/' + call.id + '/' + action, body, 'POST', call.etag);
   }
   async saveClient(c: RotaClient): Promise<string | null> {
     try {
@@ -869,7 +876,7 @@ export class RosterApi {
         this.candidateLoading.set(false);
     }
   }
-  async suggest(ids: string[], staffIds: string[]) {
+  async suggest(ids: string[], staffIds: string[] | null) {
     const scope = this.scope();
     const result = this.check(
       await this.request<RosterSuggestionRead>(
@@ -888,6 +895,7 @@ export class RosterApi {
     return {
       plans: result.plans.map((p) => ({ ...p, original: JSON.stringify({ etag: p.etag }) })),
       unfilled: result.unfilled,
+      explanations: result.explanations,
     };
   }
 }

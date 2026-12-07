@@ -7,7 +7,7 @@ import { MatSelectHarness } from '@angular/material/select/testing';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ServiceUsersApi } from '../clients/service-users-api.service';
 import { Rota } from './rota';
-import { londonDate } from './rota.models';
+import { addDays, londonDate } from './rota.models';
 import { rosterVisit, rosterWorkspace } from './roster.spec-fixtures';
 
 async function settle(fixture: any) {
@@ -159,6 +159,60 @@ describe('Connected rota screens', () => {
     TestBed.inject(MatDialog).closeAll();
   });
 
+  it('shows the same saved lifecycle status on call package cards and in their details', async () => {
+    TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
+    const today = londonDate();
+    const yesterday = addDays(today, -1);
+    const tomorrow = addDays(today, 1);
+    const cases = [
+      { name: 'Ongoing care', beginsOn: tomorrow, endsOn: null, label: 'Active – Ongoing' },
+      {
+        name: 'Date-limited care',
+        beginsOn: yesterday,
+        endsOn: today,
+        label: 'Active · Ends ' + today,
+      },
+      {
+        name: 'Suspended care',
+        beginsOn: yesterday,
+        endsOn: null,
+        suspendedFrom: today,
+        suspendedThrough: today,
+        label: 'Suspended',
+      },
+      { name: 'Ended care', beginsOn: addDays(today, -2), endsOn: yesterday, label: 'Ended' },
+    ];
+    const source = workspace.calls[0];
+    workspace.calls = cases.map(({ label, ...schedule }, index) => ({
+      ...source,
+      ...schedule,
+      id: 'lifecycle-' + index,
+    }));
+    const fixture = TestBed.createComponent(Rota);
+    await settle(fixture);
+    (fixture.componentInstance as any).packageClient.set('client');
+    await settle(fixture);
+
+    const cards = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.rota-call'),
+    );
+    for (const { name, label } of cases) {
+      const card = cards.find((item) => item.querySelector('h4')?.textContent?.trim() === name)!;
+      expect(card.querySelector('.package-tag')?.textContent?.trim()).toBe(label);
+      card.querySelector<HTMLButtonElement>('.call-package-more')!.click();
+      await settle(fixture);
+      const dialog = TestBed.inject(MatDialog).openDialogs.at(-1)!;
+      expect(
+        document
+          .getElementById(dialog.id)
+          ?.querySelector('.package-details-grid dd')
+          ?.textContent?.trim(),
+      ).toBe(label);
+      dialog.close();
+      await settle(fixture);
+    }
+  });
+
   it('sends rich and plain instructions when saving a new call package', async () => {
     TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
     const fixture = TestBed.createComponent(Rota);
@@ -175,8 +229,8 @@ describe('Connected rota screens', () => {
     field.innerHTML = '<p><strong>Offer a drink</strong></p>';
     field.dispatchEvent(new Event('input'));
     await editor.save();
-    const post = request.mock.calls.find(([path, , method]) =>
-      path.endsWith('/call-packages') && method === 'POST'
+    const post = request.mock.calls.find(
+      ([path, , method]) => path.endsWith('/call-packages') && method === 'POST',
     );
     expect(post?.[1]).toMatchObject({
       clientId: 'client',
@@ -309,7 +363,9 @@ describe('Connected rota screens', () => {
     await settle(fixture);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.package-add-call')).toBeNull();
-    const search = root.querySelector<HTMLInputElement>('input[aria-label="Search service users"]')!;
+    const search = root.querySelector<HTMLInputElement>(
+      'input[aria-label="Search service users"]',
+    )!;
     search.value = ' SU-1 ';
     search.dispatchEvent(new Event('input'));
     await settle(fixture);
@@ -318,13 +374,17 @@ describe('Connected rota screens', () => {
     person.click();
     await settle(fixture);
     expect(person.getAttribute('aria-pressed')).toBe('true');
-    expect(root.querySelector('#selected-call-packages-title')?.textContent?.trim()).toBe('Recorded person');
+    expect(root.querySelector('#selected-call-packages-title')?.textContent?.trim()).toBe(
+      'Recorded person',
+    );
     expect(root.querySelector('.rota-call-list')?.textContent).toContain('Recorded instructions');
     expect(root.querySelector('.rota-workflows')).toBeNull();
     root.querySelector<HTMLButtonElement>('.package-add-call')!.click();
     await settle(fixture);
     expect((fixture.componentInstance as any).call.clientId).toBe('client');
-    expect(root.querySelector('[role="dialog"] #rota-modal-title')?.textContent?.trim()).toBe('Call package');
+    expect(root.querySelector('[role="dialog"] #rota-modal-title')?.textContent?.trim()).toBe(
+      'Call package',
+    );
   });
   it('shows an open check-in independently of the second carer in visit history', async () => {
     TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'history' };
@@ -415,8 +475,8 @@ describe('Connected rota screens', () => {
     ).not.toBeNull();
     expect(request.mock.calls.some((c) => c[0].endsWith('/call-packages/call'))).toBe(true);
     await editor.save();
-    const saved = request.mock.calls.find(([path, , method]) =>
-      path.endsWith('/call-packages/call') && method === 'PATCH'
+    const saved = request.mock.calls.find(
+      ([path, , method]) => path.endsWith('/call-packages/call') && method === 'PATCH',
     );
     expect(saved?.[1]).toMatchObject({ icon: 'tea.jpeg' });
   });

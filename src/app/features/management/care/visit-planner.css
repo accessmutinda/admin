@@ -249,17 +249,68 @@
   display: block;
 }
 
-
 .planner-review {
   padding: 12px;
   border: 1px solid var(--color-line);
   border-radius: 9px;
   background: var(--color-cloud);
 }
-.planner-review h3 { margin-top: 0; }
+.planner-review h3 {
+  margin-top: 0;
+}
 .planner-candidate-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+}
+
+.roster-cover-controls {
+  padding-block: 8px;
+  flex-wrap: wrap;
+}
+
+.roster-timeline {
+  padding: 8px;
+}
+
+.roster-timeline-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 20%) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--border);
+}
+
+.roster-timeline-hours {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  font-size: clamp(8px, 1vw, 12px);
+}
+
+.roster-timeline-track {
+  position: relative;
+  padding-block: 4px;
+  background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 12.5%);
+}
+
+.roster-timeline-track .care-button {
+  min-height: 32px;
+  white-space: normal;
+  text-align: start;
+}
+
+.roster-timeline-marker {
+  position: absolute;
+  inset-block: 0 auto;
+  width: 3px;
+  height: 5px;
+  background: var(--accent);
+}
+
+@media (max-width: 680px) {
+  .roster-timeline-track .care-button {
+    margin-inline-start: 0 !important;
+  }
 }

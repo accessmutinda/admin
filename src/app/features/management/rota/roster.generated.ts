@@ -7,6 +7,7 @@ export type RosterAllocationPlan = {
 };
 
 export type RosterAttendanceRead = {
+  manualCorrection?: boolean;
   personId: string;
   start: string;
   end: string | null;
@@ -63,12 +64,18 @@ export type RosterCallRead = {
   tasksHtml?: string;
   icon?: string;
   active: boolean;
+  beginsOn?: string | null;
+  endsOn?: string | null;
+  suspendedFrom?: string | null;
+  suspendedThrough?: string | null;
   scheduleRecorded: boolean;
   weekdays: number[];
   regularStaffIds: string[];
 };
 
 export type RosterCallWrite = {
+  beginsOn?: string;
+  endsOn?: string | null;
   carers: number;
   skills: string[];
   tasks: string;
@@ -120,6 +127,10 @@ export type RosterCallsRead = {
     name: string;
     tasksHtml?: string;
     active: boolean;
+    beginsOn?: string | null;
+    endsOn?: string | null;
+    suspendedFrom?: string | null;
+    suspendedThrough?: string | null;
     scheduleRecorded: boolean;
     weekdays: number[];
     regularStaffIds: string[];
@@ -290,6 +301,10 @@ export type RosterHistoryAuditPage = {
       name: string;
       tasksHtml?: string;
       active: boolean;
+      beginsOn?: string | null;
+      endsOn?: string | null;
+      suspendedFrom?: string | null;
+      suspendedThrough?: string | null;
       scheduleRecorded: boolean;
       weekdays: number[];
       regularStaffIds: string[];
@@ -523,6 +538,10 @@ export type RosterHistoryPage = {
       name: string;
       tasksHtml?: string;
       active: boolean;
+      beginsOn?: string | null;
+      endsOn?: string | null;
+      suspendedFrom?: string | null;
+      suspendedThrough?: string | null;
       scheduleRecorded: boolean;
       weekdays: number[];
       regularStaffIds: string[];
@@ -674,7 +693,8 @@ export type RosterOverviewQuery = {
   driver?: '' | 'Yes' | 'No';
   availability?: boolean;
   show_unallocated?: boolean;
-  allocation?: 'All' | 'Allocated' | 'Unallocated';
+  allocation?: 'All' | 'Allocated' | 'Unallocated' | 'Unstaffed' | 'Partial' | 'Needs cover';
+  call?: string;
   medication?: '' | 'Yes' | 'No';
   handling?: '' | 'Yes' | 'No';
   dementia?: '' | 'Yes' | 'No';
@@ -750,6 +770,10 @@ export type RosterOverviewRead = {
     name: string;
     tasksHtml?: string;
     active: boolean;
+    beginsOn?: string | null;
+    endsOn?: string | null;
+    suspendedFrom?: string | null;
+    suspendedThrough?: string | null;
     scheduleRecorded: boolean;
     weekdays: number[];
     regularStaffIds: string[];
@@ -887,6 +911,10 @@ export type RosterPackagePage = {
     name: string;
     tasksHtml?: string;
     active: boolean;
+    beginsOn?: string | null;
+    endsOn?: string | null;
+    suspendedFrom?: string | null;
+    suspendedThrough?: string | null;
     scheduleRecorded: boolean;
     weekdays: number[];
     regularStaffIds: string[];
@@ -960,6 +988,10 @@ export type RosterPackagePage = {
       name: string;
       tasksHtml?: string;
       active: boolean;
+      beginsOn?: string | null;
+      endsOn?: string | null;
+      suspendedFrom?: string | null;
+      suspendedThrough?: string | null;
       scheduleRecorded: boolean;
       weekdays: number[];
       regularStaffIds: string[];
@@ -1059,6 +1091,23 @@ export type RosterPublishingMetrics = {
   published: number;
 };
 
+export type RosterPackageTransition = {
+  startsOn?: string;
+  endsOn: string;
+  category:
+    | 'Hospitalised'
+    | 'Moved away'
+    | 'Moved into a care home'
+    | 'Deceased'
+    | 'Moved to live with family'
+    | 'Transferred to another care provider'
+    | 'Service user request'
+    | 'Safeguarding-related closure'
+    | 'Funding ended'
+    | 'Other';
+  detail?: string;
+};
+
 export type RosterPublishingQuery = {
   start?: string;
   end?: string;
@@ -1133,6 +1182,10 @@ export type RosterPublishingRead = {
     name: string;
     tasksHtml?: string;
     active: boolean;
+    beginsOn?: string | null;
+    endsOn?: string | null;
+    suspendedFrom?: string | null;
+    suspendedThrough?: string | null;
     scheduleRecorded: boolean;
     weekdays: number[];
     regularStaffIds: string[];
@@ -1284,6 +1337,11 @@ export type RosterSuggestedPlan = {
   staffIds: string[];
 };
 
+export type RosterSuggestionExplanation = {
+  id: string;
+  messages: string[];
+};
+
 export type RosterSuggestionRead = {
   company_id: string;
   plans: {
@@ -1292,6 +1350,7 @@ export type RosterSuggestionRead = {
     staffIds: string[];
   }[];
   unfilled: string[];
+  explanations: RosterSuggestionExplanation[];
 };
 
 export type RosterTrainingOption = {
@@ -1441,6 +1500,10 @@ export type RosterWorkspace = {
     name: string;
     tasksHtml?: string;
     active: boolean;
+    beginsOn?: string | null;
+    endsOn?: string | null;
+    suspendedFrom?: string | null;
+    suspendedThrough?: string | null;
     scheduleRecorded: boolean;
     weekdays: number[];
     regularStaffIds: string[];

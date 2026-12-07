@@ -196,6 +196,7 @@ export class Rota {
   private readonly selectedVersions = new Map<string, string>();
   private linkedReview = false;
   protected callWasActive = false;
+  protected callHadRecurrence = false;
   protected readonly weekdays = [
     { id: 1, name: 'Mon' },
     { id: 2, name: 'Tue' },
@@ -403,7 +404,9 @@ export class Rota {
     this.service
       .data()
       .clients.filter((c) =>
-        `${c.name} ${c.reference} ${c.postcode}`.toLowerCase().includes(this.query().trim().toLowerCase()),
+        `${c.name} ${c.reference} ${c.postcode}`
+          .toLowerCase()
+          .includes(this.query().trim().toLowerCase()),
       ),
   );
   protected readonly audit = computed(() =>
@@ -567,6 +570,8 @@ export class Rota {
     return {
       id: crypto.randomUUID(),
       clientId: this.packageClient(),
+      beginsOn: this.today,
+      endsOn: null,
       timeSensitive: false,
       toleranceMinutes: 30,
       flexible: false,
@@ -586,6 +591,74 @@ export class Rota {
       active: true,
       priority: 'Standard',
     };
+  }
+  protected readonly packageReasons = [
+    'Hospitalised',
+    'Moved away',
+    'Moved into a care home',
+    'Deceased',
+    'Moved to live with family',
+    'Transferred to another care provider',
+    'Service user request',
+    'Safeguarding-related closure',
+    'Funding ended',
+    'Other',
+  ];
+  protected lifecycle = this.blankLifecycle();
+  private blankLifecycle() {
+    return {
+      action: 'close' as 'close' | 'suspend',
+      startsOn: '',
+      endsOn: '',
+      category: '',
+      detail: '',
+    };
+  }
+  protected packageStatus(call: RotaCall): { label: string; active: boolean } {
+    if (!call.active) return { label: 'Inactive', active: false };
+    if (call.endsOn && call.endsOn < this.today) return { label: 'Ended', active: false };
+    if (
+      call.suspendedFrom &&
+      call.suspendedThrough &&
+      call.suspendedFrom <= this.today &&
+      this.today <= call.suspendedThrough
+    ) {
+      return { label: 'Suspended', active: false };
+    }
+    if (!call.endsOn) return { label: 'Active – Ongoing', active: true };
+    if (call.beginsOn && call.beginsOn > this.today) {
+      return { label: 'Scheduled', active: false };
+    }
+    return { label: 'Active · Ends ' + call.endsOn, active: true };
+  }
+  protected async saveLifecycle(): Promise<void> {
+    if (!this.service.can('archive') || !this.call.etag || this.service.saving()) return;
+    const scope = this.service.scope();
+    const generation = this.openGeneration;
+    const { action, startsOn, endsOn, category, detail } = this.lifecycle;
+    if (
+      !validVacancyDate(endsOn) ||
+      (action === 'suspend' && !validVacancyDate(startsOn)) ||
+      !category ||
+      (category === 'Other' && !detail.trim())
+    ) {
+      this.error.set('Enter the lifecycle dates and reason.');
+      return;
+    }
+    const error = await this.service.transitionPackage(this.call, action, {
+      startsOn: action === 'suspend' ? startsOn : undefined,
+      endsOn,
+      category,
+      detail,
+    });
+    if (scope !== this.service.scope() || generation !== this.openGeneration) return;
+    this.error.set(error ?? '');
+    if (!error) {
+      this.modal.set('');
+      this.toast.success(
+        action === 'close' ? 'Package closure recorded.' : 'Package suspension recorded.',
+      );
+    }
   }
   protected clientRecord() {
     return this.service.data().clients.find((c) => c.id === this.packageClient());
@@ -918,8 +991,10 @@ export class Rota {
         : this.blankClient();
     if (kind === 'call') {
       this.call = id ? this.call : this.blankCall();
+      this.lifecycle = this.blankLifecycle();
       this.call.icon = callIconFile(this.call.icon, this.call.name);
       this.callWasActive = !!id && this.call.active;
+      this.callHadRecurrence = !!id && !!this.call.beginsOn;
       this.callTypeChoice = this.call.name;
       this.callTypeName = '';
       this.callTypeError.set('');
@@ -994,6 +1069,10 @@ export class Rota {
     const kind = this.modal();
     if (kind === 'client') result = await this.service.saveClient(this.client);
     if (kind === 'call') {
+      if ((!this.call.etag || this.call.beginsOn) && !validVacancyDate(this.call.beginsOn ?? '')) {
+        this.error.set('Enter the package start date.');
+        return;
+      }
       this.applyOptionalEnd();
       result = await this.service.saveCall(this.call);
     }

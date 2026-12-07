@@ -79,6 +79,7 @@ export class VisitPlanner {
         this.preparing.set(false);
         this.plans = [];
         this.unfilled = [];
+        this.explanations = {};
         this.modal.set('');
         this.draft = null;
         this.selected.set([]);
@@ -104,6 +105,7 @@ export class VisitPlanner {
             availability: String(!!this.availabilityFilter()),
             show_unallocated: String(this.showUnallocated()),
             allocation: this.allocationFilter(),
+            call: this.callFilter(),
             search: this.query().trim(),
             ...this.trainingFilters(),
           }
@@ -184,8 +186,7 @@ export class VisitPlanner {
         this.filterDraft.staff = params.get('staff')!;
       }
       if (params.get('allocation') === 'Unallocated') {
-        this.allocationFilter.set('Unallocated');
-        this.filterDraft.unallocated = true;
+        this.allocationFilter.set('Needs cover');
         this.view.set('List');
       }
       if (validDate(params.get('from') ?? '')) this.anchor.set(params.get('from')!);
@@ -232,7 +233,7 @@ export class VisitPlanner {
   );
   protected readonly today = londonDate();
   protected readonly anchor = signal(this.today);
-  protected readonly view = signal('Week');
+  protected readonly view = signal('List');
   protected readonly query = signal('');
   protected readonly clientFilter = signal('');
   protected readonly staffFilter = signal('');
@@ -243,6 +244,39 @@ export class VisitPlanner {
   protected readonly driverFilter = signal('');
   protected readonly allocationFilter = signal('All');
   protected readonly showUnallocated = signal(true);
+  protected readonly callFilter = signal('');
+  protected readonly allocationOptions = [
+    { value: 'All', label: 'All Calls' },
+    { value: 'Unstaffed', label: 'Unallocated' },
+    { value: 'Partial', label: 'Partially Allocated' },
+    { value: 'Allocated', label: 'Fully Allocated' },
+    { value: 'Needs cover', label: 'Needs Cover' },
+  ];
+  protected readonly callNames = computed(() =>
+    [...new Set(this.service.data().visits.map((visit) => visit.callName))].sort(),
+  );
+  protected coverLabel(visit: RotaVisit): string {
+    if (!visit.staffIds.length) return 'Unallocated';
+    if (!visit.requirementsRecorded) return 'Requirements not recorded';
+    return visit.staffIds.length < visit.carers ? 'Partially allocated' : 'Fully allocated';
+  }
+  protected staffingCount(visit: RotaVisit): string {
+    return visit.requirementsRecorded ? `${visit.staffIds.length}/${visit.carers}` : '—';
+  }
+  protected clientReference(id: string): string {
+    return this.service.data().clients.find((client) => client.id === id)?.reference ?? '';
+  }
+  protected readonly timelineVisits = computed(() =>
+    this.visits().filter((visit) => visit.date === this.anchor()),
+  );
+  protected readonly timelineHours = Array.from(
+    { length: 8 },
+    (_, hour) => String(hour * 3).padStart(2, '0') + ':00',
+  );
+  protected timelineStart(visit: RotaVisit): number {
+    return (minutes(visit.start) / 1440) * 100;
+  }
+
   protected readonly referenceCareTypes = [
     { name: 'Personal care', background: '#cce8fc', color: '#208ed1' },
     { name: 'Medication', background: '#d1f2df', color: '#21a876' },
@@ -294,7 +328,6 @@ export class VisitPlanner {
     dementia: '',
     challenging: '',
     availability: '',
-    unallocated: false,
   };
   protected readonly specialistFilters = [
     { key: 'handling', label: 'Moving & Handling' },
@@ -311,8 +344,6 @@ export class VisitPlanner {
     this.skillFilter.set(filter.skill);
     this.genderFilter.set(filter.gender);
     this.driverFilter.set(filter.driver);
-    this.allocationFilter.set(filter.unallocated ? 'Unallocated' : 'All');
-    if (filter.unallocated) this.showUnallocated.set(true);
     this.availabilityFilter.set(filter.availability);
     this.trainingFilters.set({
       medication: filter.medication,
@@ -460,12 +491,8 @@ export class VisitPlanner {
                 (v.requirementsRecorded !== false &&
                   v.carers > 0 &&
                   v.staffIds.length === v.carers)) &&
-              (this.allocationFilter() === 'All' ||
-                (this.allocationFilter() === 'Unallocated'
-                  ? v.requirementsRecorded === false || v.staffIds.length < v.carers
-                  : v.requirementsRecorded !== false &&
-                    v.carers > 0 &&
-                    v.staffIds.length === v.carers)) &&
+              (!this.callFilter() || v.callName === this.callFilter()) &&
+              this.matchesCover(v) &&
               (!this.skillFilter() || v.skills.includes(this.skillFilter())) &&
               (!(
                 this.genderFilter() ||
@@ -481,6 +508,20 @@ export class VisitPlanner {
           .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
       : [];
   });
+  private matchesCover(visit: RotaVisit): boolean {
+    switch (this.allocationFilter()) {
+      case 'Unstaffed':
+        return !visit.staffIds.length;
+      case 'Partial':
+        return this.coverLabel(visit) === 'Partially allocated';
+      case 'Allocated':
+        return this.coverLabel(visit) === 'Fully allocated';
+      case 'Needs cover':
+        return !visit.requirementsRecorded || visit.staffIds.length < visit.carers;
+      default:
+        return true;
+    }
+  }
   protected readonly unallocated = computed(() =>
     this.visits().filter((v) => !v.requirementsRecorded || v.staffIds.length < v.carers),
   );
@@ -510,7 +551,7 @@ export class VisitPlanner {
         ring: this.percentage(this.allocated().length),
       },
       {
-        label: 'Unallocated Visits',
+        label: 'Needs Cover',
         value: this.unallocated().length,
         icon: 'warning',
         tone: 'red',
@@ -680,6 +721,7 @@ export class VisitPlanner {
       (
         {
           Week: 'Calendar View',
+          Timeline: 'Timeline',
           Month: 'Month View',
           List: 'List View',
           Staff: 'Staff View',
@@ -746,9 +788,9 @@ export class VisitPlanner {
     staffIds: [] as string[],
     allocation: 'Regular' as 'Regular' | 'Temporary',
   };
-  protected bulkStaff: string[] = [];
   protected plans: { id: string; staffIds: string[]; original: string }[] = [];
   protected unfilled: string[] = [];
+  protected explanations: Record<string, string[]> = {};
   private workspace = '';
   private sourceId = '';
   private original = '';
@@ -875,7 +917,6 @@ export class VisitPlanner {
       dementia: '',
       challenging: '',
       availability: '',
-      unallocated: false,
     };
     this.trainingFilters.set({});
     this.availabilityFilter.set('');
@@ -889,6 +930,7 @@ export class VisitPlanner {
     this.genderFilter.set('');
     this.driverFilter.set('');
     this.allocationFilter.set('All');
+    this.callFilter.set('');
     this.showUnallocated.set(true);
     this.staffPage.set(1);
   }
@@ -924,6 +966,7 @@ export class VisitPlanner {
     this.preparing.set(false);
     this.plans = [];
     this.unfilled = [];
+    this.explanations = {};
     this.workspace = this.store.companyId();
     this.sourceId = this.clientId();
     this.reason = '';
@@ -1050,7 +1093,7 @@ export class VisitPlanner {
       clientId: this.clientId() || this.clientFilter() || '',
       callIds: [],
       from: this.start(),
-      to: this.end(),
+      to: '',
       staffIds: [],
       allocation: 'Regular',
     };
@@ -1074,14 +1117,25 @@ export class VisitPlanner {
           .map((v) => v.id)
       : this.unallocated().map((v) => v.id);
     if (!ids.length) return;
+    if (ids.length > 200) {
+      this.error.set('Select up to 200 visits for an allocation preview.');
+      return;
+    }
     this.begin('auto');
     const generation = this.suggestionGeneration;
     const scope = this.service.scope();
     this.preparing.set(true);
     try {
+      const restrictStaff =
+        this.staffFilter() ||
+        this.genderFilter() ||
+        this.driverFilter() ||
+        this.availabilityFilter() ||
+        this.skillFilter() ||
+        Object.values(this.trainingFilters()).some(Boolean);
       const result = await this.service.suggest(
         ids,
-        this.staff().map((p) => p.id),
+        restrictStaff ? this.staff().map((p) => p.id) : null,
       );
       if (
         generation !== this.suggestionGeneration ||
@@ -1091,6 +1145,9 @@ export class VisitPlanner {
         return;
       this.plans = result.plans;
       this.unfilled = result.unfilled;
+      this.explanations = Object.fromEntries(
+        (result.explanations ?? []).map(({ id, messages }) => [id, messages]),
+      );
       this.reason =
         'Review allocation by staff suitability, nearby visits and existing commitments.';
     } catch (e) {
@@ -1101,12 +1158,7 @@ export class VisitPlanner {
     }
   }
   protected prepareBulk(): void {
-    if (!this.service.can('edit') || this.service.saving() || this.service.loading()) return;
-    const rows = this.visits().filter((v) => this.selected().includes(v.id));
-    if (!rows.length) return;
-    this.begin('bulk');
-    this.bulkStaff = [];
-    this.plans = rows.map((v) => ({ id: v.id, staffIds: [], original: JSON.stringify(v) }));
+    if (this.selected().length) void this.prepareAuto();
   }
   protected previewName(id: string): string {
     const v = this.service.data().visits.find((v) => v.id === id);
@@ -1117,10 +1169,10 @@ export class VisitPlanner {
     const action = this.modal();
     if (
       !this.service.can(action === 'plan' ? 'create' : 'edit') ||
-      !['plan', 'visit', 'bulk', 'auto'].includes(action)
+      !['plan', 'visit', 'auto'].includes(action)
     )
       return;
-    if (['auto', 'bulk'].includes(action) && !this.plans.length) return;
+    if (action === 'auto' && !this.plans.length) return;
     const scope = this.service.scope();
     const generation = this.editorGeneration;
     this.error.set('');
@@ -1148,9 +1200,10 @@ export class VisitPlanner {
       }
       if (
         !validDate(this.plan.from) ||
-        !validDate(this.plan.to) ||
-        this.plan.to < this.plan.from ||
-        Date.parse(this.plan.to) - Date.parse(this.plan.from) > 30 * 86400000
+        (!!this.plan.to &&
+          (!validDate(this.plan.to) ||
+            this.plan.to < this.plan.from ||
+            Date.parse(this.plan.to) - Date.parse(this.plan.from) > 30 * 86400000))
       ) {
         this.error.set('Choose a date range of up to 31 days.');
         return;
@@ -1159,13 +1212,11 @@ export class VisitPlanner {
         this.plan.clientId,
         this.plan.callIds,
         this.plan.from,
-        this.plan.to,
-        this.plan.staffIds.length ? this.plan.staffIds : null,
+        this.plan.to || null,
+        this.plan.staffIds,
         this.plan.allocation,
       );
     } else {
-      if (action === 'bulk')
-        this.plans = this.plans.map((p) => ({ ...p, staffIds: [...this.bulkStaff] }));
       error = await this.service.bulkAllocate(this.plans, this.workspace, this.reason);
     }
     if (scope !== this.service.scope() || generation !== this.editorGeneration) return;

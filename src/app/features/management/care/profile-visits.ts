@@ -351,11 +351,8 @@ export class ProfileVisits {
       this.error.set('The workspace or service user changed. Reopen the allocation form.');
       return;
     }
-    if (
-      !this.form.primary ||
-      (this.form.doubleUp && (!this.form.second || this.form.second === this.form.primary))
-    ) {
-      this.error.set('Choose a primary carer and a different second carer for double-up visits.');
+    if (this.form.doubleUp && this.form.primary && this.form.second === this.form.primary) {
+      this.error.set('Choose different carers for a double-up visit.');
       return;
     }
     const f = this.form;
@@ -364,7 +361,7 @@ export class ProfileVisits {
       f.callIds,
       f.from,
       f.to || null,
-      f.doubleUp ? [f.primary, f.second] : [f.primary],
+      (f.doubleUp ? [f.primary, f.second] : [f.primary]).filter(Boolean),
       f.temporary ? 'Temporary' : 'Regular',
       {
         weekdays: f.weekdays,
@@ -381,7 +378,7 @@ export class ProfileVisits {
     this.error.set(error ?? '');
     if (!error) {
       this.anchor.set(f.from);
-      this.notice.set('Allocation confirmed. Visits are saved as drafts for publishing.');
+      this.notice.set('Visits saved as drafts. Any open carer places remain in Needs Cover.');
       this.reset();
     }
   }
