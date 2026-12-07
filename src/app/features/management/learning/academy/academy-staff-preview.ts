@@ -1,13 +1,13 @@
-import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AcademyAssignmentsApi } from './academy-assignments-api.service';
+import { AcademyDate } from './academy-date';
 import { assignmentStatus, type AcademyAssignment } from './academy.models';
 
 @Component({
   selector: 'cv-academy-staff-preview',
-  imports: [DatePipe, RouterLink],
+  imports: [AcademyDate, RouterLink],
   host: { class: 'module-page academy-page' },
   templateUrl: './academy-staff-preview.html',
   styleUrl: './academy.css',

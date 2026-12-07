@@ -26,7 +26,7 @@
             @for (item of assignments(); track item.id) {
               <tr>
                 <th scope="row">{{ item.courseSnapshot?.title || 'Course title unavailable' }}</th>
-                <td>{{ (item.due | date: 'd MMM y' : 'UTC') || 'Not set' }}</td>
+                <td>{{ item.due ? (item.due | ukDate) : 'Not set' }}</td>
                 <td><span class="badge">{{ status(item) }}</span></td>
                 <td>{{ item.completedLessonIds.length }} of {{ item.courseSnapshot?.lessons?.length ?? '–' }}</td>
               </tr>

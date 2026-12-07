@@ -185,7 +185,8 @@
                 }
               </div>
             </td>
-            <td>{{ nextDue(person.id) || 'Not set' }}</td>
+            @let dueDate = nextDue(person.id);
+            <td>{{ dueDate ? (dueDate | ukDate) : 'Not set' }}</td>
             <td>
               <span
                 class="badge"

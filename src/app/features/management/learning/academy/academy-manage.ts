@@ -7,6 +7,7 @@ import { CvSelect } from '../../../../shared/ui/select';
 import { AssignmentStaff } from './academy-assignments-api.service';
 import { londonDate, addDays } from '../../rota/rota.models';
 import { AcademyAdminNav, AcademyMessage } from './academy-shared';
+import { AcademyDate } from './academy-date';
 import { AcademyService } from './academy.service';
 @Component({
   host: {
@@ -22,6 +23,7 @@ import { AcademyService } from './academy.service';
     MatSelectModule,
     CvSelect,
     AcademyAdminNav,
+    AcademyDate,
     AcademyMessage,
   ],
   templateUrl: './academy-manage.html',

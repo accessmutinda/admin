@@ -33,6 +33,7 @@ function setup(canReadAssignments: boolean) {
           id: 'current',
           company_id: 'north',
           personId: 'avery',
+          due: '2026-12-21',
           courseSnapshot: { title: 'Current training', lessons: [{ id: 'lesson' }] },
           completedLessonIds: [],
         },
@@ -80,6 +81,7 @@ describe('Staff learning preview', () => {
     const page = harness.routeNativeElement!;
     expect(page.textContent).toContain('Read-only preview for Avery Academy-QA');
     expect(page.textContent).toContain('Current training');
+    expect(page.textContent).toContain('21 Dec 2026');
     expect(page.textContent).toContain('0 of 1');
     expect(page.textContent).not.toContain('Other employee training');
     expect(page.textContent).not.toContain('Archived training');
