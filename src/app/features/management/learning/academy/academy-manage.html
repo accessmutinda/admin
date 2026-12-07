@@ -221,6 +221,8 @@
   </div>
 </section>
 @if (drawer()) {
+  @let staffCount = selectedStaff().length;
+  @let courseCount = selectedCourseIds().length;
   <div class="drawer-backdrop" (click)="close()"></div>
   <section
     class="drawer"
@@ -237,7 +239,7 @@
       </h2>
       <button class="academy-button" aria-label="Close assignment" (click)="close()">×</button>
     </div>
-    <p>{{ selectedStaff().length }} staff selected.</p>
+    <p>{{ staffCount }} staff selected.</p>
     <details>
       <summary>View selected staff</summary>
       @for (person of selectedStaff(); track person.id) {
@@ -246,9 +248,22 @@
     </details>
     <cv-academy-message [error]="error() || academy.assignmentApi.error()" />
     @if (drawer() !== 'extend') {
+      @let matches = courses();
       <h2>Courses to assign</h2>
-      <label class="field">Search courses<input type="search" [(ngModel)]="courseSearch" /></label>
-      @for (course of courses(); track course.id) {
+      @if (assignableCourses().length) {
+        <label class="field">Search courses<input type="search" [(ngModel)]="courseSearch" /></label>
+      }
+      <div class="muted" role="status">
+        @if (!assignableCourses().length) {
+          No published courses are available to assign.
+        } @else if (!matches.length) {
+          No published courses match your search.
+        }
+        @if (courseCount) {
+          {{ courseCount }} {{ courseCount === 1 ? 'course' : 'courses' }} selected.
+        }
+      </div>
+      @for (course of matches; track course.id) {
         <label class="check"
           ><input
             type="checkbox"
@@ -291,11 +306,15 @@
     </div>
     <div class="footer actions">
       <button class="academy-button" (click)="close()">Cancel</button
-      ><button class="academy-button primary" (click)="submit()">
+      ><button
+        class="academy-button primary"
+        [disabled]="!staffCount || (drawer() !== 'extend' && !courseCount)"
+        (click)="submit()"
+      >
         {{
           drawer() === 'extend'
             ? 'Extend deadlines'
-            : 'Assign to ' + selectedStaff().length + ' staff'
+            : 'Assign to ' + staffCount + ' staff'
         }}
       </button>
     </div>

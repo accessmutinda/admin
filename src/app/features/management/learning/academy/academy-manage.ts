@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { A11yModule } from '@angular/cdk/a11y';
@@ -48,15 +48,14 @@ export class AcademyManage {
   protected recurrence = 'All';
   protected page = 1;
   protected selected = new Set<string>(this.staffContext ? [this.staffContext] : []);
-  protected courseIds = new Set<string>(
+  protected readonly assignableCourses = computed(() =>
     this.academy.assignmentApi
       .courses()
-      .filter(
-        (c) =>
-          c.id === this.route.snapshot.queryParamMap.get('course') &&
-          c.status === 'Published' &&
-          c.active !== false,
-      )
+      .filter((course) => course.status === 'Published' && course.active !== false),
+  );
+  protected courseIds = new Set<string>(
+    this.assignableCourses()
+      .filter((c) => c.id === this.route.snapshot.queryParamMap.get('course'))
       .map((c) => c.id),
   );
   protected courseSearch = '';
@@ -181,32 +180,35 @@ export class AcademyManage {
     this.drawer.set(mode);
     if (mode === 'mandatory')
       this.courseIds = new Set(
-        this.academy.assignmentApi
-          .courses()
-          .filter((c) => c.status === 'Published' && c.mandatory)
+        this.assignableCourses()
+          .filter((c) => c.mandatory)
           .map((c) => c.id),
       );
   }
   protected courses() {
-    return this.academy.assignmentApi
-      .courses()
-      .filter(
-        (c) =>
-          c.status === 'Published' &&
-          c.title.toLowerCase().includes(this.courseSearch.toLowerCase()),
-      );
+    const query = this.courseSearch.trim().toLowerCase();
+    return this.assignableCourses().filter((c) => c.title.toLowerCase().includes(query));
+  }
+  protected selectedCourseIds() {
+    return this.assignableCourses()
+      .filter((c) => this.courseIds.has(c.id))
+      .map((c) => c.id);
   }
   protected toggleCourse(id: string) {
     this.courseIds.has(id) ? this.courseIds.delete(id) : this.courseIds.add(id);
   }
   protected async submit() {
     const ids = this.selectedStaff().map((p) => p.id);
+    const extend = this.drawer() === 'extend';
+    const courseIds = this.selectedCourseIds();
+    if (!ids.length || this.academy.assignmentApi.saving() || (!extend && !courseIds.length))
+      return;
     const error =
-      this.drawer() === 'extend'
+      extend
         ? await this.academy.assignmentApi.bulk(ids, 'extend', this.due, this.workspace)
         : await this.academy.assignmentApi.assign(
             ids,
-            [...this.courseIds],
+            courseIds,
             this.due,
             this.recurrenceMonths,
             this.message,
