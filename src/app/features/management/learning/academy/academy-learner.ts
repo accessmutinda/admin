@@ -124,6 +124,16 @@ export class AcademyLearner {
       !this.access.can('academy', 'learner', 'edit')
     );
   });
+  protected readonly assessmentPermissionReason = computed(() => {
+    if (!this.academy.resultsApi.canStart())
+      return 'Starting an assessment requires the Create Learner Workspace permission. Ask your training administrator for access.';
+    if (!this.academy.resultsApi.canAnswer())
+      return 'Answering an assessment requires the Edit Learner Workspace permission. Ask your training administrator for access.';
+    return '';
+  });
+  protected readonly canTakeAssessment = computed(
+    () => !this.preview() && !this.assessmentPermissionReason(),
+  );
   protected readonly lesson = computed(() => {
     const course = this.course();
     const index = course?.lessons.findIndex((l) => l.id === this.params().get('lessonId')) ?? -1;
@@ -587,12 +597,7 @@ export class AcademyLearner {
       : undefined;
   }
   protected async start(assignmentId: string, groupId = '') {
-    if (
-      this.preview() ||
-      !this.academy.resultsApi.canStart() ||
-      !this.academy.resultsApi.canAnswer()
-    )
-      return;
+    if (!this.canTakeAssessment()) return;
     const result = await this.academy.startAttempt(
       assignmentId,
       this.academy.store.companyId(),

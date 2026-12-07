@@ -211,6 +211,61 @@ describe('My learning staff-only records', () => {
     expect((ref.instance as any).person().id).toBe('worker');
     ref.destroy();
   });
+  it('explains why the completed lesson cannot start the final assessment without Create', async () => {
+    const original = request.getMockImplementation()!;
+    request.mockImplementation(async (path: string) =>
+      path.includes('/academy/learning?')
+        ? {
+            count: 1,
+            next: null,
+            results: [{ ...learning, assignment: { ...assignment, completedLessonIds: ['lesson'] } }],
+            meta: { company_id: 'north', person, dueSoonDays: 30 },
+          }
+        : original(path),
+    );
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route, {
+      paramMap: of(convertToParamMap({ courseId: 'course', lessonId: 'lesson' })),
+      data: of({ view: 'lesson' }),
+    });
+    const canCreate = signal(false);
+    vi.spyOn(TestBed.inject(CompanyAccessService), 'can').mockImplementation(
+      (module, section, action) =>
+        module !== 'academy' || section !== 'learner' || action !== 'create' || canCreate(),
+    );
+    await api.load();
+    const academy = child.get(AcademyService);
+    vi.spyOn(academy, 'assessmentAvailability').mockReturnValue({
+      reason: '',
+      readyAt: '',
+      remaining: 1,
+      runningId: '',
+      availableAt: '',
+      dueAt: '',
+      overdue: false,
+    });
+    const start = vi.spyOn(academy, 'startAttempt').mockResolvedValue({
+      id: '',
+      error: 'Test stops before navigation.',
+    });
+    const host = document.createElement('div');
+    const ref = createComponent(AcademyLearner, { environmentInjector: child, hostElement: host });
+    const final = () => host.querySelector<HTMLButtonElement>('.lesson-navigation .primary')!;
+    ref.changeDetectorRef.detectChanges();
+    expect(final().textContent).toContain('Final Assessment');
+    expect(final().disabled).toBe(true);
+    expect(host.querySelector('#assessment-permission')?.textContent).toContain('Create Learner Workspace');
+    final().click();
+    expect(start).not.toHaveBeenCalled();
+
+    canCreate.set(true);
+    ref.changeDetectorRef.detectChanges();
+    expect(final().disabled).toBe(false);
+    expect(host.querySelector('#assessment-permission')).toBeNull();
+    final().click();
+    expect(start).toHaveBeenCalledWith('assignment', 'north', '');
+    ref.destroy();
+  });
   it('renders assigned and eligible optional courses with working search and category filters', async () => {
     const original = request.getMockImplementation()!;
     request.mockImplementation(async (path: string) =>

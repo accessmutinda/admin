@@ -787,7 +787,12 @@
               } @else {
                 <button
                   class="academy-button primary"
-                  [disabled]="!unlocked() || preview()"
+                  [disabled]="!unlocked() || !canTakeAssessment()"
+                  [attr.aria-describedby]="
+                    unlocked() && !preview() && assessmentPermissionReason()
+                      ? 'assessment-permission'
+                      : null
+                  "
                   (click)="start(assignment()!.id)"
                 >
                   Final Assessment<span class="material-symbols-outlined" aria-hidden="true"
@@ -797,6 +802,9 @@
               }
             </div>
           </div>
+          @if (unlocked() && !preview() && assessmentPermissionReason(); as reason) {
+            <p class="notice" id="assessment-permission" role="status">{{ reason }}</p>
+          }
           <div class="learner-identity">
             <span class="learner-view-pill">Learner View</span
             ><strong>Learner: {{ person()?.name || 'Not linked' }} · Course: {{ c.title }}</strong>
@@ -1162,9 +1170,7 @@
                     <button
                       class="academy-button"
                       [disabled]="
-                        preview() ||
-                        !academy.resultsApi.canStart() ||
-                        !academy.resultsApi.canAnswer() ||
+                        !canTakeAssessment() ||
                         !!groupAvailability(group.id)?.reason ||
                         !!a.completedAt
                       "
@@ -1281,11 +1287,12 @@
                     <button
                       class="academy-button"
                       [disabled]="
-                        !unlocked() ||
-                        preview() ||
-                        !academy.resultsApi.canStart() ||
-                        !academy.resultsApi.canAnswer() ||
-                        !!a.completedAt
+                        !unlocked() || !canTakeAssessment() || !!a.completedAt
+                      "
+                      [attr.aria-describedby]="
+                        unlocked() && !preview() && assessmentPermissionReason()
+                          ? 'assessment-permission'
+                          : null
                       "
                       (click)="start(a.id)"
                     >
@@ -1293,9 +1300,11 @@
                         a.completedAt
                           ? 'Completed'
                           : unlocked()
-                            ? availability()?.runningId
-                              ? 'Resume assessment'
-                              : 'Start assessment'
+                            ? canTakeAssessment()
+                              ? availability()?.runningId
+                                ? 'Resume assessment'
+                                : 'Start assessment'
+                              : 'Unavailable'
                             : 'Locked'
                       }}
                     </button>
@@ -1358,7 +1367,9 @@
                     }}</span
                     >{{
                       unlocked()
-                        ? 'The final assessment is unlocked.'
+                        ? !preview() && assessmentPermissionReason()
+                          ? 'The course requirements are complete.'
+                          : 'The final assessment is unlocked.'
                         : availability()?.reason ||
                           'Complete your assigned learning to unlock the assessment.'
                     }}
@@ -1410,12 +1421,12 @@
                       ><small>Confirm your understanding of this course.</small
                       ><span
                         class="lesson-status"
-                        [class.done]="unlocked() || !!assignment()?.completedAt"
+                        [class.done]="!!assignment()?.completedAt || (unlocked() && canTakeAssessment())"
                         >{{
                           assignment()?.completedAt
                             ? 'Completed'
                             : unlocked()
-                              ? 'Unlocked'
+                              ? canTakeAssessment() ? 'Unlocked' : 'Unavailable'
                               : 'Locked'
                         }}</span
                       >
