@@ -359,6 +359,9 @@ export type ServiceUserOverview = {
     photo_id: string | null;
     primary_needs: string[];
     packages: {
+      weekdays?: number[];
+      start?: string;
+      end?: string;
       id: string;
       name: string;
       icon?: string;
@@ -523,6 +526,9 @@ export type ServiceUser = {
   photo_id: string | null;
   primary_needs: string[];
   packages: {
+    weekdays?: number[];
+    start?: string;
+    end?: string;
     id: string;
     name: string;
     icon?: string;
@@ -654,6 +660,9 @@ export type ServiceUserPage = {
     photo_id: string | null;
     primary_needs: string[];
     packages: {
+      weekdays?: number[];
+      start?: string;
+      end?: string;
       id: string;
       name: string;
       icon?: string;

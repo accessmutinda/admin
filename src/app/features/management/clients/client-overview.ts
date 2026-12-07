@@ -29,11 +29,7 @@ export class ClientOverview {
   protected readonly age = (dob: string) => age(dob, this.client().overview?.local_date);
   protected readonly calls = computed(() =>
     this.client().overview
-      ? this.client().overview!.record.packages.map((p) => ({
-          ...p,
-          weekdays: [] as number[],
-          start: '',
-        }))
+      ? this.client().overview!.record.packages
       : this.rota.data().calls.filter((c) => c.clientId === this.client().id && c.active),
   );
   protected readonly contact = computed(
@@ -215,12 +211,15 @@ export class ClientOverview {
                   ? 'verified_user'
                   : 'accessibility_new';
   }
-  protected frequency(days: number[]): string {
-    return days.length === 7
-      ? 'Daily'
-      : days.length
-        ? days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')
-        : 'Days not recorded';
+  protected frequency(days: number[] = []): string {
+    const daysInWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const scheduledDays = daysInWeek.filter((_, index) => days.includes((index + 1) % 7));
+    if (scheduledDays.length === 7) return 'Daily (Mon–Sun)';
+    return scheduledDays.join(', ') || 'Days not recorded';
+  }
+  protected plannedTimes(start?: string, end?: string): string {
+    if (!start || !end) return 'Planned times not recorded';
+    return `${start}–${end}${end < start ? ' (+1 day)' : ''}`;
   }
   protected readonly review = computed(() => {
     const date = this.file()?.sections['plan']?.['review'];
