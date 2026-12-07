@@ -652,7 +652,7 @@ export class AuthService {
       const token =
         typeof csrf.csrf_token === 'string' && csrf.csrf_token.trim()
           ? csrf.csrf_token
-          : new URL(API_BASE).origin === window.location.origin && cookie
+          : new URL(API_BASE, window.location.origin).origin === window.location.origin && cookie
             ? decodeURIComponent(cookie.slice('csrftoken='.length))
             : null;
       if (!token)
