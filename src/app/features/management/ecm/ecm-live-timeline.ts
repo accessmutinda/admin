@@ -9,8 +9,17 @@ import {
   viewChild,
 } from '@angular/core';
 import { londonDate, minutes } from '../rota/rota.models';
-import { EcmBoardRow, EcmBoardVisit, recordedLocations, visitRowTone } from './ecm-board-views';
-import { monitoringStates, WorkerMonitoring } from './ecm-attendance-monitoring';
+import {
+  EcmBoardRow,
+  EcmBoardVisit,
+  recordedWorkerLocations,
+  visitRowTone,
+} from './ecm-board-views';
+import {
+  arrivalOffsetLabel,
+  monitoringStates,
+  WorkerMonitoring,
+} from './ecm-attendance-monitoring';
 
 const windows: Record<string, [number, number]> = {
   all: [0, 24],
@@ -43,6 +52,7 @@ export class EcmLiveTimeline {
   protected readonly narrower = (value: number) => Math.max(96, value - 32);
   protected readonly wider = (value: number) => Math.min(192, value + 32);
   protected readonly monitoringStates = monitoringStates;
+  protected readonly arrivalLabel = arrivalOffsetLabel;
   protected readonly visitRowTone = visitRowTone;
   protected readonly hourWindow = computed(() => windows[this.timeframe()] ?? windows['all']);
   protected readonly hours = computed(() => {
@@ -61,13 +71,14 @@ export class EcmLiveTimeline {
   protected readonly groups = computed(() => {
     const [first, last] = this.hourWindow().map((hour) => hour * 60);
     const visibleMinutes = last - first;
-    const minimumCardMinutes = Math.ceil((104 / this.zoom()) * 60);
+    const minimumCardMinutes = Math.ceil((140 / this.zoom()) * 60);
     const groups = new Map<
       string,
       {
         id: string;
         name: string;
         lanes: number;
+        laneHeight: number;
         visits: { row: EcmBoardRow; left: number; width: number; lane: number }[];
       }
     >();
@@ -88,12 +99,19 @@ export class EcmLiveTimeline {
       const actualEnd = Math.min(finish, last);
       const graphicEnd = Math.min(last, Math.max(actualStart + minimumCardMinutes, actualEnd));
       const id = row.v.clientId;
-      const group = groups.get(id) ?? { id, name: row.v.clientName, lanes: 0, visits: [] };
+      const group = groups.get(id) ?? {
+        id,
+        name: row.v.clientName,
+        lanes: 0,
+        laneHeight: 116,
+        visits: [],
+      };
       const occupied = laneEnds.get(id) ?? [];
       let lane = occupied.findIndex((endsAt) => endsAt <= actualStart);
       if (lane === -1) lane = occupied.length;
       occupied[lane] = graphicEnd;
       group.lanes = occupied.length;
+      group.laneHeight = Math.max(group.laneHeight, 48 + row.monitoring.workers.length * 64);
       group.visits.push({
         row,
         left: (100 * (actualStart - first)) / visibleMinutes,
@@ -140,16 +158,22 @@ export class EcmLiveTimeline {
       v.callName,
       `planned ${v.start} to ${v.end}`,
       monitoringStates[monitoring.state].label,
-      ...monitoring.workers.map(
-        (worker) =>
-          `${this.workerName(worker)}, in ${this.actual(worker.checkInAt)}, out ${this.actual(worker.checkOutAt)}`,
-      ),
-      this.gpsLabel(row),
+      ...monitoring.workers.map((worker) => {
+        const arrival = this.arrivalLabel(worker.arrivalOffsetMinutes);
+        return [
+          this.workerName(worker),
+          `in ${this.actual(worker.checkInAt)}, out ${this.actual(worker.checkOutAt)}`,
+          ...(arrival && worker.arrival ? [`arrival ${arrival}`] : []),
+          this.attendanceSourceLabel(worker),
+        ].join(', ');
+      }),
     ].join('. ');
   }
 
-  protected gpsLabel(row: EcmBoardRow): string {
-    const locations = recordedLocations(row);
+  protected attendanceSourceLabel(worker: WorkerMonitoring): string {
+    if (worker.manualCorrection && (worker.checkInAt || worker.checkOutAt))
+      return 'Manually verified';
+    const locations = recordedWorkerLocations(worker);
     if (!locations.length) return 'GPS awaiting attendance';
     if (locations.some((value) => value?.state === 'outside-permitted-distance'))
       return 'GPS outside permitted distance';

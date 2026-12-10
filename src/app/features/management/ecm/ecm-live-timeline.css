@@ -103,7 +103,6 @@
   gap: 2px;
   padding: 5px 6px;
   min-width: 0;
-  max-height: 112px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--attendance-accent, #00528c) 32%, white);
   border-inline-start: 3px solid var(--attendance-accent, #00528c);
@@ -122,6 +121,15 @@
 }
 .timeline-times {
   font-variant-numeric: tabular-nums;
+}
+.timeline-status {
+  justify-self: start;
+  max-width: 100%;
+  padding-inline: 4px;
+  border-radius: 4px;
+  background: var(--attendance-surface);
+  color: var(--attendance-ink);
+  font-weight: 700;
 }
 .timeline-empty {
   padding: 20px;

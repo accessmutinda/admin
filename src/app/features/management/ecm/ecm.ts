@@ -48,6 +48,7 @@ import {
   AttendanceLocation,
   MonitoredVisit,
   MonitoringState,
+  arrivalOffsetLabel,
   hasAttendanceCoordinates,
   locationStates,
   monitoringInProgress,
@@ -556,11 +557,7 @@ export class Ecm {
       ? v.monitoring
       : visitMonitoring(v, this.now(), this.service.data(), (id) => this.name(id));
   }
-  protected arrivalLabel(offset: number | null): string {
-    if (offset === null) return '';
-    if (offset === 0) return 'On schedule';
-    return `${Math.abs(offset)} min ${offset < 0 ? 'early' : 'late'}`;
-  }
+  protected readonly arrivalLabel = arrivalOffsetLabel;
   protected signedArrival(offset: number | null): string {
     return offset === null ? '—' : `${offset > 0 ? '+' : ''}${offset} min`;
   }

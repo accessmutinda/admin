@@ -301,6 +301,9 @@
                           worker.checkInAt ? 'Arrival timing unavailable' : 'No check-in recorded'
                         }}</small>
                       }
+                      @if (worker.manualCorrection && (worker.checkInAt || worker.checkOutAt)) {
+                        <small>Manually verified</small>
+                      }
                     </td>
                     <td class="tv-actual">
                       <strong>{{ attendanceTime(worker.checkInAt) }}</strong>
