@@ -38,6 +38,7 @@ export type CompanyAccessContext = {
   platform: boolean;
   revision: number;
   enabled_modules: string[];
+  enabled_submodules?: string[];
   roles: {
     id: string;
     code: string;
