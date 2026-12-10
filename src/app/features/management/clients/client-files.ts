@@ -417,6 +417,13 @@ export class ClientFiles {
   protected readonly personalFields = PERSONAL_FIELDS;
   protected readonly fundingAdd = '__add_funding__';
   protected readonly fundingOptions = signal(['Local authority', 'Private', 'NHS']);
+  protected readonly branches = signal<{ id: string; name: string }[]>([]);
+  protected readonly branchError = signal('');
+  protected readonly branchRestricted = computed(() =>
+    Array.isArray(this.api.access.context()?.branch_ids),
+  );
+  protected readonly branchMatchesDraft = (branch: { id: string }) =>
+    branch.id === this.draft.branch_id;
   protected fundingChoice = 'Local authority';
   protected fundingName = '';
   protected readonly fundingBusy = signal(false);
@@ -590,6 +597,23 @@ export class ClientFiles {
     this.sourceWorkspace = this.api.companyId();
     this.profileScope = this.api.scope();
     this.original = create ? null : this.api.selected();
+    this.branches.set([]);
+    this.branchError.set('');
+    const draft = this.draft;
+    void this.api
+      .branchOptions()
+      .then((options) => {
+        if (draft !== this.draft) return;
+        this.branches.set(options);
+        if (create && this.branchRestricted() && options.length === 1)
+          draft.branch_id = options[0].id;
+      })
+      .catch((error: unknown) => {
+        if (draft === this.draft)
+          this.branchError.set(
+            error instanceof Error ? error.message : 'Branches are unavailable.',
+          );
+      });
     this.gpPractice = this.original?.overview?.primary_gp?.name ?? '';
     this.gpPhone = this.original?.overview?.primary_gp?.phone ?? '';
     this.loadSexuality();

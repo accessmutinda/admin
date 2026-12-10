@@ -33,6 +33,7 @@ export type ModuleConfigurationChange = {
 };
 
 export type CompanyAccessContext = {
+  branch_ids?: string[] | null;
   company_id: string;
   company_active: boolean;
   platform: boolean;

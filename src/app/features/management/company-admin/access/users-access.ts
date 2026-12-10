@@ -50,6 +50,7 @@ interface ApiMember {
   email: string;
   status: string;
   role_codes: string[];
+  branch_ids?: string[] | null;
   version: number;
   department?: string;
   last_login_at?: string;
@@ -60,6 +61,11 @@ interface ApiMember {
     subject: string;
   };
   mfa: { required: boolean; confirmed: boolean; override: string };
+}
+
+interface MembershipRegister {
+  results: ApiMember[];
+  branches?: { id: string; name: string }[];
 }
 
 @Component({
@@ -94,6 +100,7 @@ export class UsersAccess {
   protected readonly roles = signal<CompanyRole[]>([]);
   protected readonly configuration = signal<ModuleConfiguration | null>(null);
   protected readonly members = signal<ApiMember[]>([]);
+  private readonly branches = signal<MembershipRegister['branches']>(undefined);
   protected readonly invitations = signal<
     { id: string; email: string; role_code: string; state: string; delivery_state: string }[]
   >([]);
@@ -311,6 +318,7 @@ export class UsersAccess {
         this.page.set(1);
         this.roles.set([]);
         this.members.set([]);
+        this.branches.set(undefined);
         this.invitations.set([]);
         this.selectedId.set('');
         this.roleDetail.set(false);
@@ -356,11 +364,12 @@ export class UsersAccess {
       }
       if (this.access.core('company.memberships.read')) {
         const [members, invitations] = await Promise.all([
-          this.auth.api<{ results: ApiMember[] }>(`/companies/${id}/memberships`),
+          this.auth.api<MembershipRegister>(`/companies/${id}/memberships`),
           this.auth.api<{ results: any[] }>(`/companies/${id}/invitations`),
         ]);
         if (id === this.access.companyId()) {
           this.members.set(members.results);
+          this.branches.set(members.branches);
           this.invitations.set(invitations.results);
         }
       }
@@ -515,7 +524,14 @@ export class UsersAccess {
     const ref = this.dialog.open(CompanyUserDialog, {
       width: '440px',
       maxWidth: 'calc(100vw - 24px)',
-      data: { companyId: id, mode, member, initialRole },
+      data: {
+        companyId: id,
+        mode,
+        member,
+        initialRole,
+        branches: this.branches(),
+        branchIds: this.members().find((row) => row.id === member?.id)?.branch_ids,
+      },
     });
     this.closeDialog = () => ref.close();
     ref.afterClosed().subscribe((saved) => {
@@ -608,11 +624,12 @@ export class UsersAccess {
     if (!this.access.core('company.memberships.read')) return;
     try {
       const [members, invitations] = await Promise.all([
-        this.auth.api<{ results: ApiMember[] }>(`/companies/${id}/memberships`),
+        this.auth.api<MembershipRegister>(`/companies/${id}/memberships`),
         this.auth.api<{ results: any[] }>(`/companies/${id}/invitations`),
       ]);
       if (id === this.access.companyId()) {
         this.members.set(members.results);
+        this.branches.set(members.branches);
         this.invitations.set(invitations.results);
       }
     } catch (error) {

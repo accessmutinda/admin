@@ -487,7 +487,13 @@ export type ServiceUserOverviewPhotoWrite = {
   photo_id: string | null;
 };
 
+export type ServiceUserBranches = {
+  company_id: string;
+  results: { id: string; name: string }[];
+};
+
 export type ServiceUser = {
+  branch_id?: string | null;
   id: string;
   company_id: string;
   version: number;
@@ -575,6 +581,7 @@ export type ServiceUserSourceInput = {
 };
 
 export type ServiceUserWrite = {
+  branch_id?: string | null;
   name: string;
   reference: string;
   address: string;
