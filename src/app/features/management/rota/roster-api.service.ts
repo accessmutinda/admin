@@ -179,10 +179,13 @@ export class RosterApi {
     body?: unknown,
     method?: 'POST' | 'PATCH' | 'DELETE',
     headers?: Record<string, string>,
+    timeoutMs?: number,
   ): Promise<T> {
     const scope = this.scope();
     try {
-      return await this.auth.api<T>(path, body, method, headers);
+      return timeoutMs === undefined
+        ? await this.auth.api<T>(path, body, method, headers)
+        : await this.auth.api<T>(path, body, method, headers, 'json', timeoutMs);
     } catch (error) {
       if (
         scope === this.scope() &&
@@ -343,6 +346,10 @@ export class RosterApi {
                   : '') +
             '?' +
             query,
+          undefined,
+          undefined,
+          undefined,
+          publishing ? 45_000 : undefined,
         ),
         scope,
       );
@@ -606,7 +613,9 @@ export class RosterApi {
       if (JSON.stringify(period) === JSON.stringify(this.period))
         if (!(await this.refresh()))
           throw Error(
-            'The change was saved, but the schedule could not be reloaded. Refresh the page before editing again.',
+            period.publishing
+              ? 'The change was saved, but the schedule could not be reloaded. Select Retry loading visits to see the updated schedule.'
+              : 'The change was saved, but the schedule could not be reloaded. Refresh the page before editing again.',
           );
       if (!this.current(scope)) throw Error('The workspace changed. Reopen the roster.');
       this.intents.delete(intent);

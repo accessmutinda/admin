@@ -209,6 +209,11 @@ export class Rota {
   protected readonly query = signal('');
   protected readonly from = signal(this.today);
   protected readonly to = signal(addDays(this.today, 30));
+  private readonly schedulePeriod = computed(() => {
+    const from = this.section === 'history' ? this.from() : this.from() || addDays(this.to(), -30);
+    return { from, to: this.to() || addDays(from, 30) };
+  });
+  protected readonly publishingLoaded = computed(() => this.service.publishing() !== null);
   protected readonly clientFilter = signal('');
   protected readonly staffFilter = signal('');
   protected readonly stateFilter = signal('All');
@@ -420,9 +425,7 @@ export class Rota {
   constructor() {
     effect(() => {
       this.service.scope();
-      const from =
-          this.section === 'history' ? this.from() : this.from() || addDays(this.to(), -30),
-        to = this.to() || addDays(from, 30);
+      const { from, to } = this.schedulePeriod();
       const client = this.section === 'call-packages' ? this.packageClient() : '';
       const history =
         this.section === 'history'
@@ -438,7 +441,7 @@ export class Rota {
       untracked(() => {
         if (this.service.can('view')) {
           if (this.section === 'call-packages') {
-            void this.service.loadPackages(client);
+            void this.loadCallPackages(client);
             if (client) void this.service.records.detail(client);
           } else void this.loadPeriod(from, to, history);
         }
@@ -548,6 +551,23 @@ export class Rota {
           this.clientFilter.set(row.clientId);
         }
       }
+    }
+  }
+  protected retryPublishing(): void {
+    if (this.section !== 'publishing' || this.service.loading() || this.service.saving()) return;
+    const { from, to } = this.schedulePeriod();
+    void this.loadPeriod(from, to);
+  }
+  private openedNewCall = false;
+  private async loadCallPackages(client: string): Promise<void> {
+    if (
+      (await this.service.loadPackages(client)) &&
+      this.route.snapshot.queryParamMap.get('newCall') === 'true' &&
+      this.service.can('create') &&
+      !this.openedNewCall
+    ) {
+      this.openedNewCall = true;
+      await this.open('call');
     }
   }
   private blankClient(): RotaClient {
@@ -1069,6 +1089,10 @@ export class Rota {
     const kind = this.modal();
     if (kind === 'client') result = await this.service.saveClient(this.client);
     if (kind === 'call') {
+      if (!this.call.clientId) {
+        this.error.set('Choose a service user.');
+        return;
+      }
       if ((!this.call.etag || this.call.beginsOn) && !validVacancyDate(this.call.beginsOn ?? '')) {
         this.error.set('Enter the package start date.');
         return;
