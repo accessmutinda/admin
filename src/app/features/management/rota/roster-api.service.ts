@@ -25,6 +25,7 @@ import type {
   RosterHistoryPage,
   RosterHistoryAuditPage,
   RosterHistoryEvent,
+  RosterOneOffWrite,
 } from './roster.generated';
 
 @Injectable()
@@ -690,6 +691,11 @@ export class RosterApi {
       options: options ? { ...options, backupStaffId: options.backupStaffId || null } : {},
       reason: 'Plan visits and record allocation requirements',
     });
+  }
+  createOneOff(call: RosterOneOffWrite, company: string): Promise<string | null> {
+    if (company !== this.records.companyId())
+      return Promise.resolve('The workspace changed. Reopen the call form.');
+    return this.mutate('/visits', call);
   }
   async saveCall(c: RotaCall): Promise<string | null> {
     const existing = !!c.etag;

@@ -14,20 +14,21 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { A11yModule } from '@angular/cdk/a11y';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
 import { ModuleDesign } from '../shared/module-design';
 import { RosterApi } from '../rota/roster-api.service';
-import type { RosterCandidate, RosterRouteLeg } from '../rota/roster.generated';
+import type { RosterCandidate, RosterOneOffWrite, RosterRouteLeg } from '../rota/roster.generated';
 import { postcodeDistrict, postcodeDistrictOptions } from '../rota/postcode-districts';
 import {
   RotaVisit,
   addDays,
   londonDate,
   minutes,
+  validTime,
   visitWindow,
   completedVisit,
   visitAttendance,
@@ -44,6 +45,7 @@ import { csv, validDate, weekDates } from './care.models';
     ProfileVisits,
     DatePipe,
     FormsModule,
+    RouterLink,
     A11yModule,
     MatSelectModule,
     CvSelect,
@@ -63,6 +65,15 @@ export class VisitPlanner {
   @ViewChild(ProfileVisits) private profileVisits?: ProfileVisits;
   protected readonly now = signal(Date.now());
   protected readonly preparing = signal(false);
+  protected readonly bulkPreview = signal(false);
+  protected readonly confirmingSuggestions = signal(false);
+  protected suggestionScope: {
+    ids: string[];
+    from: string;
+    to: string;
+    staffIds: string[] | null;
+    workspace: string;
+  } | null = null;
   private suggestionGeneration = 0;
   private editorGeneration = 0;
   private pendingPlan: { scope: string; client: string } | null = null;
@@ -77,6 +88,8 @@ export class VisitPlanner {
         this.suggestionGeneration++;
         this.editorGeneration++;
         this.preparing.set(false);
+        this.suggestionScope = null;
+        this.confirmingSuggestions.set(false);
         this.plans = [];
         this.unfilled = [];
         this.explanations = {};
@@ -89,7 +102,7 @@ export class VisitPlanner {
     effect(() => {
       this.service.scope();
       const id = this.clientId();
-      const start = this.overviewView ? this.start() : addDays(this.start(), -7);
+      const start = this.start();
       const end =
         this.view() === 'Month' && !this.overviewView ? this.monthDays().at(-1)! : this.end();
       const filters = this.overviewView
@@ -149,7 +162,7 @@ export class VisitPlanner {
   ): Promise<void> {
     if (filters) for (const key of Object.keys(filters)) if (!filters[key]) delete filters[key];
     if (!(await this.service.load(start, end, '', false, filters, false, postcodes))) return;
-    const visible = new Set(this.visits().map((v) => v.id));
+    const visible = this.bulkEligibleIds();
     this.selected.update((ids) => ids.filter((id) => visible.has(id)));
     const id = this.route.snapshot.queryParamMap.get('visit');
     if (id && !this.modal()) {
@@ -234,6 +247,10 @@ export class VisitPlanner {
   protected readonly today = londonDate();
   protected readonly anchor = signal(this.today);
   protected readonly view = signal('List');
+  protected readonly scheduleLength = signal<'Day' | 'Week'>('Week');
+  protected readonly singleDay = computed(
+    () => this.view() === 'Timeline' || this.scheduleLength() === 'Day',
+  );
   protected readonly query = signal('');
   protected readonly clientFilter = signal('');
   protected readonly staffFilter = signal('');
@@ -256,6 +273,7 @@ export class VisitPlanner {
     [...new Set(this.service.data().visits.map((visit) => visit.callName))].sort(),
   );
   protected coverLabel(visit: RotaVisit): string {
+    if (visit.state === 'Cancelled') return '—';
     if (!visit.staffIds.length) return 'Unallocated';
     if (!visit.requirementsRecorded) return 'Requirements not recorded';
     return visit.staffIds.length < visit.carers ? 'Partially allocated' : 'Fully allocated';
@@ -263,18 +281,80 @@ export class VisitPlanner {
   protected staffingCount(visit: RotaVisit): string {
     return visit.requirementsRecorded ? `${visit.staffIds.length}/${visit.carers}` : '—';
   }
+  private readonly clientReferences = computed(
+    () => new Map(this.service.data().clients.map((client) => [client.id, client.reference])),
+  );
   protected clientReference(id: string): string {
-    return this.service.data().clients.find((client) => client.id === id)?.reference ?? '';
+    return this.clientReferences().get(id) ?? '';
   }
-  protected readonly timelineVisits = computed(() =>
-    this.visits().filter((visit) => visit.date === this.anchor()),
-  );
-  protected readonly timelineHours = Array.from(
-    { length: 8 },
-    (_, hour) => String(hour * 3).padStart(2, '0') + ':00',
-  );
-  protected timelineStart(visit: RotaVisit): number {
-    return (minutes(visit.start) / 1440) * 100;
+  private readonly timelineAppointments = computed(() => {
+    const day = this.anchor();
+    const previous = addDays(day, -1);
+    return this.visits().flatMap((visit) => {
+      if (visit.date === day) {
+        const start = minutes(visit.start);
+        return [{ visit, start, finish: Math.min(1440, start + this.duration(visit)) }];
+      }
+      if (visit.date === previous && visit.end < visit.start && visit.end !== '00:00') {
+        return [{ visit, start: 0, finish: minutes(visit.end) }];
+      }
+      return [];
+    });
+  });
+  private readonly timelineBounds = computed(() => {
+    const visits = this.timelineAppointments();
+    if (!visits.length) return [0, 1440];
+    const first = Math.floor(Math.min(...visits.map((visit) => visit.start)) / 180) * 180;
+    const last = Math.ceil(Math.max(...visits.map((visit) => visit.finish)) / 180) * 180;
+    return [first, last];
+  });
+  protected readonly timelineHours = computed(() => {
+    const [first, last] = this.timelineBounds();
+    return Array.from(
+      { length: (last - first) / 180 },
+      (_, index) => String(first / 60 + index * 3).padStart(2, '0') + ':00',
+    );
+  });
+  protected readonly timelineGroups = computed(() => {
+    const groups = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        lanes: number[];
+        cards: { visit: RotaVisit; start: number; length: number; left: number; lane: number }[];
+      }
+    >();
+    const [first, last] = this.timelineBounds();
+    const percent = (last - first) / 100;
+    const cardMinutes = (last - first) / 6;
+    for (const { visit, start, finish } of this.timelineAppointments()) {
+      const left = Math.min(start, last - cardMinutes);
+      const right = Math.max(finish, left + cardMinutes);
+      const group = groups.get(visit.clientId) ?? {
+        id: visit.clientId,
+        name: visit.clientName,
+        lanes: [],
+        cards: [],
+      };
+      let lane = group.lanes.findIndex((end) => end <= left);
+      if (lane === -1) lane = group.lanes.length;
+      group.lanes[lane] = right;
+      group.cards.push({
+        visit,
+        start: (start - first) / percent,
+        length: (finish - start) / percent,
+        left: (left - first) / percent,
+        lane,
+      });
+      groups.set(visit.clientId, group);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  });
+  protected allocationAction(visit: RotaVisit): string {
+    if (!this.service.can('edit') || !this.canReviewCover(visit)) return 'View';
+    if (!visit.staffIds.length) return 'Allocate';
+    return visit.staffIds.length < visit.carers ? 'Add carer' : 'Change carer';
   }
 
   protected readonly referenceCareTypes = [
@@ -289,7 +369,7 @@ export class VisitPlanner {
       ...new Set(
         this.service
           .data()
-          .clients.map((client) => client.address)
+          .visits.flatMap((visit) => [visit.location ?? '', visit.address])
           .filter(Boolean),
       ),
     ].sort(),
@@ -367,30 +447,9 @@ export class VisitPlanner {
         )
       : (person.progress[course] ?? 0) >= 100;
   }
-  protected readonly periodVisits = computed(() =>
-    this.service
-      .data()
-      .visits.filter(
-        (v) => v.state !== 'Cancelled' && v.date >= this.start() && v.date <= this.end(),
-      ),
-  );
-  protected readonly previousWeekVisits = computed(
-    () =>
-      this.service
-        .data()
-        .visits.filter(
-          (v) =>
-            v.state !== 'Cancelled' && v.date >= addDays(this.start(), -7) && v.date < this.start(),
-        ).length,
-  );
   protected percentage(value: number): number {
-    return this.visits().length ? Math.round((value / this.visits().length) * 100) : 0;
-  }
-  protected weeklyChange(): string {
-    const previous = this.previousWeekVisits();
-    return previous
-      ? Math.round(((this.periodVisits().length - previous) / previous) * 100) + '% vs last week'
-      : 'No visits last week';
+    const total = this.matchingVisits().filter((visit) => visit.state !== 'Cancelled').length;
+    return total ? Math.round((value / total) * 100) : 0;
   }
   protected readonly staffOnLeave = computed(
     () =>
@@ -420,14 +479,21 @@ export class VisitPlanner {
   }
   protected readonly start = computed(() => {
     const date = this.anchor();
+    if (this.view() !== 'Month' && this.singleDay()) return date;
     return this.view() === 'Month'
       ? date.slice(0, 7) + '-01'
       : addDays(date, -((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7));
   });
   protected readonly end = computed(() =>
-    this.view() === 'Month' ? addDays(this.nextMonth(this.start()), -1) : addDays(this.start(), 6),
+    this.view() === 'Month'
+      ? addDays(this.nextMonth(this.start()), -1)
+      : this.singleDay()
+        ? this.anchor()
+        : addDays(this.start(), 6),
   );
-  protected readonly days = computed(() => weekDates(this.start()));
+  protected readonly days = computed(() =>
+    this.singleDay() ? [this.anchor()] : weekDates(this.start()),
+  );
   protected readonly monthDays = computed(() => {
     const start = addDays(
       this.start(),
@@ -461,7 +527,7 @@ export class VisitPlanner {
               (p.progress[this.skillFilter()] ?? 0) >= 100)),
       ),
   );
-  protected readonly visits = computed(() => {
+  private readonly matchingVisits = computed(() => {
     if (this.overviewView) {
       const ids = new Set(this.service.overview()?.matching_visit_ids ?? []);
       return this.service.can('view')
@@ -476,15 +542,18 @@ export class VisitPlanner {
           .data()
           .visits.filter(
             (v) =>
-              v.state !== 'Cancelled' &&
-              v.date >= this.start() &&
+              (v.state !== 'Cancelled' || this.showCancelled()) &&
+              (v.date >= this.start() ||
+                (this.view() === 'Timeline' && v.date === addDays(this.anchor(), -1))) &&
               v.date <= this.end() &&
+              (this.view() !== 'Timeline' ||
+                v.date === this.anchor() ||
+                (v.date === addDays(this.anchor(), -1) && v.end !== '00:00' && v.end < v.start)) &&
               (!this.clientId() || v.clientId === this.clientId()) &&
               (!this.clientFilter() || v.clientId === this.clientFilter()) &&
               (!this.staffFilter() || v.staffIds.includes(this.staffFilter())) &&
               (!this.carersFilter() || v.carers === this.carersFilter()) &&
-              (!this.locationFilter() ||
-                v.address.toLowerCase().includes(this.locationFilter().toLowerCase())) &&
+              (!this.locationFilter() || [v.location, v.address].includes(this.locationFilter())) &&
               (!this.postcodeFilter().length ||
                 this.postcodeFilter().includes(this.clientDistricts().get(v.clientId) ?? '')) &&
               (this.showUnallocated() ||
@@ -492,7 +561,6 @@ export class VisitPlanner {
                   v.carers > 0 &&
                   v.staffIds.length === v.carers)) &&
               (!this.callFilter() || v.callName === this.callFilter()) &&
-              this.matchesCover(v) &&
               (!this.skillFilter() || v.skills.includes(this.skillFilter())) &&
               (!(
                 this.genderFilter() ||
@@ -501,45 +569,59 @@ export class VisitPlanner {
                 this.availabilityFilter()
               ) ||
                 v.staffIds.some((id) => this.staff().some((p) => p.id === id))) &&
-              `${v.clientName} ${v.callName} ${v.address} ${v.staffIds.map((id) => this.name(id)).join(' ')}`
+              `${v.clientName} ${this.clientReference(v.clientId)} ${v.callName} ${v.location} ${v.address} ${v.staffIds.map((id) => this.name(id)).join(' ')}`
                 .toLowerCase()
                 .includes(this.query().trim().toLowerCase()),
           )
           .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
       : [];
   });
-  private matchesCover(visit: RotaVisit): boolean {
-    switch (this.allocationFilter()) {
+  protected readonly showCancelled = signal(false);
+  protected readonly visits = computed(() =>
+    this.overviewView || this.allocationFilter() === 'All'
+      ? this.matchingVisits()
+      : this.matchingVisits().filter((visit) => this.matchesCover(visit, this.allocationFilter())),
+  );
+  private matchesCover(visit: RotaVisit, filter: string): boolean {
+    if (filter === 'All') return true;
+    if (visit.state === 'Cancelled') return false;
+    switch (filter) {
       case 'Unstaffed':
         return !visit.staffIds.length;
       case 'Partial':
         return this.coverLabel(visit) === 'Partially allocated';
       case 'Allocated':
         return this.coverLabel(visit) === 'Fully allocated';
-      case 'Needs cover':
-        return !visit.requirementsRecorded || visit.staffIds.length < visit.carers;
       default:
-        return true;
+        return !visit.requirementsRecorded || visit.staffIds.length < visit.carers;
     }
   }
-  protected readonly unallocated = computed(() =>
-    this.visits().filter((v) => !v.requirementsRecorded || v.staffIds.length < v.carers),
-  );
-  protected readonly allocated = computed(() =>
-    this.visits().filter(
-      (v) => v.requirementsRecorded && v.carers > 0 && v.staffIds.length === v.carers,
+  protected readonly coverCounts = computed(() =>
+    Object.fromEntries(
+      this.allocationOptions.map(({ value }) => [
+        value,
+        this.matchingVisits().filter((visit) => this.matchesCover(visit, value)).length,
+      ]),
     ),
   );
-  protected readonly doubleUps = computed(() => this.visits().filter((v) => v.carers === 2));
+  protected readonly unallocated = computed(() =>
+    this.matchingVisits().filter((v) => this.matchesCover(v, 'Needs cover')),
+  );
+  protected readonly allocated = computed(() =>
+    this.matchingVisits().filter((v) => this.matchesCover(v, 'Allocated')),
+  );
+  protected readonly doubleUps = computed(() =>
+    this.matchingVisits().filter((v) => v.state !== 'Cancelled' && v.carers === 2),
+  );
   protected readonly rosterStats = computed(() => {
     if (this.overviewView) return this.overviewStats();
     return [
       {
-        label: 'Total Weekly Visits',
-        value: this.visits().length,
+        label: 'Scheduled Visits',
+        value: this.matchingVisits().filter((visit) => visit.state !== 'Cancelled').length,
         icon: 'calendar_month',
         tone: 'blue',
-        detail: this.weeklyChange(),
+        detail: `${this.coverCounts()['Unstaffed']} unallocated · ${this.coverCounts()['Partial']} partial`,
         ring: -1,
       },
       {
@@ -625,10 +707,15 @@ export class VisitPlanner {
     this.visits().reduce((sum, v) => sum + this.duration(v) / 60, 0),
   );
   protected readonly staffOnRota = computed(
-    () => new Set(this.visits().flatMap((v) => v.staffIds)).size,
+    () =>
+      new Set(
+        this.matchingVisits()
+          .filter((v) => v.state !== 'Cancelled')
+          .flatMap((v) => v.staffIds),
+      ).size,
   );
   protected readonly late = computed(() =>
-    this.visits().filter(
+    this.matchingVisits().filter(
       (v) =>
         v.state === 'Published' &&
         ['Running late', 'Missed visit risk', 'Missed visit'].includes(
@@ -649,13 +736,20 @@ export class VisitPlanner {
   );
   protected readonly travelGaps = computed(() =>
     this.staff().filter((p) => {
-      const visits = this.visits().filter((v) => v.staffIds.includes(p.id));
-      return visits.some(
-        (v, i) =>
-          i > 0 &&
-          v.date === visits[i - 1].date &&
-          visitWindow(v)[0] - visitWindow(visits[i - 1])[1] > 60,
+      const visits = this.matchingVisits().filter(
+        (v) => v.state !== 'Cancelled' && v.staffIds.includes(p.id),
       );
+      return visits.some((visit, index) => {
+        const previous = visits[index - 1];
+        if (!previous || visit.date !== previous.date) return false;
+        if (previous.clientId === visit.clientId && previous.location === visit.location)
+          return false;
+        const recorded = [previous.travelMinutes, visit.travelMinutes].filter(
+          (value) => value != null,
+        );
+        const gap = visitWindow(visit)[0] - visitWindow(previous)[1];
+        return !recorded.length || gap < Math.max(...recorded);
+      });
     }),
   );
   protected readonly careTypes = computed(() => {
@@ -694,9 +788,9 @@ export class VisitPlanner {
       },
       {
         kind: 'travel',
-        label: 'Large travel gaps',
+        label: 'Travel to review',
         count: this.overviewView ? 0 : this.travelGaps().length,
-        description: 'Carers with gaps over 60 minutes',
+        description: 'Carers with missing or insufficient travel buffers',
         icon: 'commute',
         tone: 'amber',
       },
@@ -780,6 +874,7 @@ export class VisitPlanner {
   );
   protected draft: RotaVisit | null = null;
   protected reason = '';
+  protected oneOff: RosterOneOffWrite = { clientId: '', date: '', start: '', end: '', carers: 1 };
   protected plan = {
     clientId: '',
     callIds: [] as string[],
@@ -794,6 +889,17 @@ export class VisitPlanner {
   private workspace = '';
   private sourceId = '';
   private original = '';
+  private originalOneOff = '';
+  protected changePeriod(period: string): void {
+    if (period === 'Month') {
+      this.view.set('Month');
+    } else if (period === 'Day' || period === 'Week') {
+      this.scheduleLength.set(period);
+      if (this.view() === 'Month' || (this.view() === 'Timeline' && period === 'Week'))
+        this.view.set('List');
+    }
+    this.selected.set([]);
+  }
   protected nextMonth(date: string): string {
     const d = new Date(date + 'T12:00:00Z');
     d.setUTCMonth(d.getUTCMonth() + 1);
@@ -804,7 +910,7 @@ export class VisitPlanner {
       const d = new Date(this.start() + 'T12:00:00Z');
       d.setUTCMonth(d.getUTCMonth() + direction);
       this.anchor.set(d.toISOString().slice(0, 10));
-    } else this.anchor.set(addDays(this.anchor(), direction * 7));
+    } else this.anchor.set(addDays(this.anchor(), direction * (this.singleDay() ? 1 : 7)));
     this.selected.set([]);
   }
   protected changeDate(date: string): void {
@@ -856,11 +962,24 @@ export class VisitPlanner {
       )
       .reduce((sum, v) => sum + this.duration(v) / 60, 0);
   }
+  protected staffVisitGap(previous: RotaVisit, next: RotaVisit): string {
+    const gap = visitWindow(next)[0] - visitWindow(previous)[1];
+    if (gap < 0) return `Rota overlap · ${-gap} min`;
+    const changesLocation =
+      previous.clientId !== next.clientId || previous.location !== next.location;
+    const buffers = [previous.travelMinutes, next.travelMinutes].filter((value) => value != null);
+    const buffer = buffers.length ? Math.max(...buffers) : null;
+    if (!changesLocation) return `${gap} min gap`;
+    if (buffer === null) return `${gap} min gap · travel to review`;
+    return gap < buffer
+      ? `${gap} min gap · ${buffer} min travel buffer needed`
+      : `${gap} min gap · ${buffer} min travel buffer`;
+  }
   protected dayVisits(date: string, staffId = '', clientId = ''): RotaVisit[] {
     return this.visits().filter(
       (v) =>
         v.date === date &&
-        (!staffId || v.staffIds.includes(staffId)) &&
+        (!staffId || (v.state !== 'Cancelled' && v.staffIds.includes(staffId))) &&
         (!clientId || v.clientId === clientId),
     );
   }
@@ -897,10 +1016,17 @@ export class VisitPlanner {
   protected toggle(id: string): void {
     this.selected.update((ids) => (ids.includes(id) ? ids.filter((v) => v !== id) : [...ids, id]));
   }
+  protected readonly bulkEligible = computed(() =>
+    this.visits().filter(
+      (visit) => this.matchesCover(visit, 'Needs cover') && !visit.attendance.length,
+    ),
+  );
+  protected readonly bulkEligibleIds = computed(
+    () => new Set(this.bulkEligible().map((visit) => visit.id)),
+  );
   protected selectAll(): void {
-    this.selected.set(
-      this.selected().length === this.visits().length ? [] : this.visits().map((v) => v.id),
-    );
+    const eligible = this.bulkEligible();
+    this.selected.set(this.selected().length === eligible.length ? [] : eligible.map((v) => v.id));
   }
   protected clear(): void {
     this.filterDraft = {
@@ -921,6 +1047,7 @@ export class VisitPlanner {
     this.trainingFilters.set({});
     this.availabilityFilter.set('');
     this.query.set('');
+    this.selected.set([]);
     this.clientFilter.set('');
     this.staffFilter.set('');
     this.carersFilter.set('');
@@ -932,22 +1059,30 @@ export class VisitPlanner {
     this.allocationFilter.set('All');
     this.callFilter.set('');
     this.showUnallocated.set(true);
+    this.showCancelled.set(false);
     this.staffPage.set(1);
   }
   @HostListener('window:beforeunload', ['$event'])
   protected beforeUnload(event: BeforeUnloadEvent): void {
-    if (this.modal() && this.modal() !== 'view') {
+    const modal = this.modal();
+    if (modal && modal !== 'view' && (modal !== 'one-off' || this.oneOffChanged())) {
       event.preventDefault();
       event.returnValue = '';
     }
   }
+  private oneOffChanged(): boolean {
+    return JSON.stringify(this.oneOff) !== this.originalOneOff;
+  }
   canLeave(): boolean {
-    if (this.service.saving()) return false;
+    if (this.service.saving() || this.profileVisits?.canLeave() === false) return false;
+    const modal = this.modal();
+    if (modal === 'one-off')
+      return !this.oneOffChanged() || window.confirm('Discard the unsaved one-off call?');
     return (
-      (this.profileVisits?.canLeave() ?? true) &&
-      (!this.modal() ||
-        this.modal() === 'view' ||
-        window.confirm('Discard the unsaved allocation?'))
+      !modal ||
+      modal === 'view' ||
+      modal === 'auto' ||
+      window.confirm('Discard the unsaved allocation?')
     );
   }
   protected close(): void {
@@ -956,6 +1091,8 @@ export class VisitPlanner {
       this.suggestionGeneration++;
       this.editorGeneration++;
       this.preparing.set(false);
+      this.suggestionScope = null;
+      this.confirmingSuggestions.set(false);
       this.modal.set('');
       this.error.set('');
     }
@@ -964,6 +1101,8 @@ export class VisitPlanner {
     this.editorGeneration++;
     this.suggestionGeneration++;
     this.preparing.set(false);
+    this.suggestionScope = null;
+    this.confirmingSuggestions.set(false);
     this.plans = [];
     this.unfilled = [];
     this.explanations = {};
@@ -1098,12 +1237,28 @@ export class VisitPlanner {
       allocation: 'Regular',
     };
   }
+  protected createOneOff(trigger: HTMLButtonElement): void {
+    if (!this.service.can('create') || this.service.saving()) return;
+    this.pendingPlan = null;
+    this.oneOff = {
+      clientId: this.clientFilter(),
+      name: '',
+      date: this.anchor(),
+      start: '',
+      end: '',
+      carers: 1,
+    };
+    this.originalOneOff = JSON.stringify(this.oneOff);
+    // The dialog's focus trap restores the element focused before it opens.
+    trigger.focus();
+    this.begin('one-off');
+  }
   protected planCalls() {
     return this.service
       .data()
       .calls.filter((c) => c.clientId === this.plan.clientId && c.active && c.scheduleRecorded);
   }
-  protected async prepareAuto(): Promise<void> {
+  protected async prepareAuto(bulk = false): Promise<void> {
     if (
       !this.service.can('edit') ||
       this.service.saving() ||
@@ -1111,38 +1266,79 @@ export class VisitPlanner {
       this.preparing()
     )
       return;
-    const ids = this.selected().length
-      ? this.visits()
-          .filter((v) => this.selected().includes(v.id))
-          .map((v) => v.id)
-      : this.unallocated().map((v) => v.id);
+    const selected = this.selected();
+    if (bulk && !selected.length) return;
+    if (selected.some((id) => !this.bulkEligibleIds().has(id))) {
+      this.error.set(
+        'Some selected visits are no longer eligible. Review the selection and try again.',
+      );
+      return;
+    }
+    const ids = selected.length ? [...selected] : this.bulkEligible().map((visit) => visit.id);
     if (!ids.length) return;
     if (ids.length > 200) {
       this.error.set('Select up to 200 visits for an allocation preview.');
       return;
     }
     this.begin('auto');
+    this.bulkPreview.set(bulk);
+    const restrictStaff =
+      this.staffFilter() ||
+      this.genderFilter() ||
+      this.driverFilter() ||
+      this.availabilityFilter() ||
+      this.skillFilter() ||
+      Object.values(this.trainingFilters()).some(Boolean);
+    this.suggestionScope = {
+      ids,
+      from: this.start(),
+      to: this.end(),
+      staffIds: restrictStaff ? this.staff().map((person) => person.id) : null,
+      workspace: this.service.scope(),
+    };
+    if (!selected.length) {
+      this.confirmingSuggestions.set(true);
+      return;
+    }
+    await this.generateSuggestions();
+  }
+  protected async generateSuggestions(): Promise<void> {
+    const preview = this.suggestionScope;
+    if (
+      !preview ||
+      this.modal() !== 'auto' ||
+      !this.service.can('edit') ||
+      this.service.loading() ||
+      this.service.saving() ||
+      this.preparing() ||
+      preview.workspace !== this.service.scope()
+    )
+      return;
+    if (preview.ids.some((id) => !this.bulkEligibleIds().has(id))) {
+      this.error.set('The roster changed. Reopen suggestions and review the visit scope.');
+      return;
+    }
+    this.confirmingSuggestions.set(false);
     const generation = this.suggestionGeneration;
-    const scope = this.service.scope();
     this.preparing.set(true);
     try {
-      const restrictStaff =
-        this.staffFilter() ||
-        this.genderFilter() ||
-        this.driverFilter() ||
-        this.availabilityFilter() ||
-        this.skillFilter() ||
-        Object.values(this.trainingFilters()).some(Boolean);
-      const result = await this.service.suggest(
-        ids,
-        restrictStaff ? this.staff().map((p) => p.id) : null,
-      );
+      const result = await this.service.suggest(preview.ids, preview.staffIds);
       if (
         generation !== this.suggestionGeneration ||
-        scope !== this.service.scope() ||
+        preview.workspace !== this.service.scope() ||
         this.modal() !== 'auto'
       )
         return;
+      const returnedIds = [...result.plans.map((plan) => plan.id), ...result.unfilled];
+      const requestedIds = new Set(preview.ids);
+      if (
+        returnedIds.length !== requestedIds.size ||
+        new Set(returnedIds).size !== returnedIds.length ||
+        returnedIds.some((id) => !requestedIds.has(id))
+      )
+        throw new Error(
+          'The suggestions did not match the requested visits. Reopen the preview and try again.',
+        );
       this.plans = result.plans;
       this.unfilled = result.unfilled;
       this.explanations = Object.fromEntries(
@@ -1151,14 +1347,14 @@ export class VisitPlanner {
       this.reason =
         'Review allocation by staff suitability, nearby visits and existing commitments.';
     } catch (e) {
-      if (generation === this.suggestionGeneration && scope === this.service.scope())
+      if (generation === this.suggestionGeneration && preview.workspace === this.service.scope())
         this.error.set(e instanceof Error ? e.message : 'Suggestions are unavailable.');
     } finally {
       if (generation === this.suggestionGeneration) this.preparing.set(false);
     }
   }
   protected prepareBulk(): void {
-    if (this.selected().length) void this.prepareAuto();
+    if (this.selected().length) void this.prepareAuto(true);
   }
   protected previewName(id: string): string {
     const v = this.service.data().visits.find((v) => v.id === id);
@@ -1168,11 +1364,22 @@ export class VisitPlanner {
     if (this.service.saving() || this.preparing() || this.service.candidateLoading()) return;
     const action = this.modal();
     if (
-      !this.service.can(action === 'plan' ? 'create' : 'edit') ||
-      !['plan', 'visit', 'auto'].includes(action)
+      !this.service.can(action === 'plan' || action === 'one-off' ? 'create' : 'edit') ||
+      !['plan', 'one-off', 'visit', 'auto'].includes(action)
     )
       return;
-    if (action === 'auto' && !this.plans.length) return;
+    if (action === 'auto') {
+      if (this.confirmingSuggestions() || !this.plans.length) return;
+      const preview = this.suggestionScope;
+      if (
+        !preview ||
+        preview.workspace !== this.service.scope() ||
+        this.plans.some((plan) => !preview.ids.includes(plan.id))
+      ) {
+        this.error.set('The allocation plans do not match this preview. Reopen suggestions.');
+        return;
+      }
+    }
     const scope = this.service.scope();
     const generation = this.editorGeneration;
     this.error.set('');
@@ -1189,7 +1396,14 @@ export class VisitPlanner {
         this.original,
         this.reason,
       );
-    else if (action === 'plan') {
+    else if (action === 'one-off') {
+      const { clientId, date, start, end } = this.oneOff;
+      if (!clientId || !validDate(date) || !validTime(start) || !validTime(end)) {
+        this.error.set('Choose a service user, visit date, start and finish time.');
+        return;
+      }
+      error = await this.service.createOneOff(this.oneOff, this.workspace);
+    } else if (action === 'plan') {
       if (this.workspace !== this.store.companyId()) {
         this.error.set('Workspace changed. Reopen the planner.');
         return;
@@ -1227,7 +1441,13 @@ export class VisitPlanner {
     this.error.set('');
     this.modal.set('');
     this.selected.set([]);
-    this.notice.set('Visit allocations saved. Drafts require publishing before delivery.');
+    if (action === 'one-off') {
+      this.anchor.set(this.oneOff.date);
+      this.view.set('List');
+      if (this.allocationFilter() === 'Allocated' || this.allocationFilter() === 'Partial')
+        this.allocationFilter.set('All');
+      this.notice.set('One-off call saved as an unallocated draft.');
+    } else this.notice.set('Visit allocations saved. Drafts require publishing before delivery.');
   }
   protected exportRows(): unknown[][] {
     return [

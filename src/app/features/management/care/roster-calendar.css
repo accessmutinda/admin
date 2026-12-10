@@ -1,5 +1,5 @@
 .planner-workspace {
-  grid-template-columns: minmax(0, 1fr) 355px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   gap: 12px;
 }
 :host .planner-filter-panel {
@@ -144,6 +144,10 @@
 .planner-grid > .planner-person {
   padding: 7px 5px;
   gap: 8px;
+}
+.planner-grid.planner-grid-daily {
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  min-width: 0;
 }
 .planner-avatar {
   width: 30px;
@@ -308,7 +312,7 @@
     font-size: 9px;
   }
   .planner-workspace {
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1fr) 255px;
   }
   .care-stats .roster-stat-ring {
     width: 26px;
@@ -400,4 +404,81 @@
 
 :host .planner-filter-panel {
   margin-bottom: 6px;
+}
+
+.roster-filter-buttons {
+  display: contents;
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  :host .care-heading h1 {
+    font-size: 24px;
+  }
+  .care-heading > .care-actions {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    gap: 6px;
+  }
+  .care-heading .care-button,
+  .planner-period,
+  .roster-view-select {
+    min-height: 34px;
+    padding: 4px 8px;
+  }
+  .planner-period-navigation {
+    gap: 4px;
+  }
+  :host .care-stats {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+    --cv-metric-padding: 5px 7px;
+    --cv-metric-gap: 5px;
+    --cv-metric-icon: 20px;
+    --cv-metric-glyph: 15px;
+  }
+  :host .care-stats .roster-stat {
+    min-height: 0;
+  }
+  :host .care-stats .roster-stat small {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .roster-stat-ring {
+    display: none;
+  }
+  :host .planner-filter-panel {
+    padding: 6px 8px;
+  }
+  :host .planner-filter-panel .roster-basic-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr);
+    gap: 5px 8px;
+  }
+  .roster-filter-buttons {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .roster-filter-buttons .care-button,
+  .roster-cover-controls .care-button {
+    padding: 4px 8px;
+    min-height: 32px;
+  }
+  .roster-cover-controls {
+    padding-block: 4px;
+    gap: 5px;
+  }
+  @container (min-width: 850px) {
+    :host .planner-filter-panel .roster-basic-filters {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr) auto;
+    }
+    .roster-filter-buttons {
+      grid-column: auto;
+      flex-wrap: nowrap;
+    }
+  }
 }

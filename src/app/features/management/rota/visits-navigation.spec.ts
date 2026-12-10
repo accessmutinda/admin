@@ -144,15 +144,77 @@ describe('Visits & Rota navigation', () => {
     expect(TestBed.inject(Router).url).toBe('/manage/rota/overview');
     await settle(harness);
     const element = harness.routeNativeElement!;
-    expect(element.querySelector('.planner-grid')).not.toBeNull();
+    expect(element.querySelector('.planner-list')).not.toBeNull();
     expect(element.querySelector('.planner-filter-panel')).not.toBeNull();
     expect(element.querySelector('.planner-cover-panel')).not.toBeNull();
     expect(element.querySelector('.planner-issues-panel')).not.toBeNull();
-    expect(element.querySelector('.planner-quick-panel')).not.toBeNull();
+    expect(element.querySelector('.roster-calendar-toolbar')?.textContent).toContain(
+      'Suggest allocations',
+    );
     expect(element.querySelectorAll('.roster-stat')).toHaveLength(6);
     expect(element.querySelectorAll('h1')).toHaveLength(1);
-    expect(element.querySelectorAll('a[href]')).toHaveLength(0);
+    expect(
+      Array.from(element.querySelectorAll('button')).some(
+        (button) => button.textContent?.trim() === 'Create call',
+      ),
+    ).toBe(true);
   }, 20000);
+
+  it.each(['Escape', 'Cancel'])(
+    'closes pristine one-off calls and confirms edits before closing with %s',
+    async (action) => {
+      const harness = await RouterTestingHarness.create('/manage/rota/planner');
+      await settle(harness);
+      const page = harness.routeNativeElement!;
+      const create = Array.from(page.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Create call',
+      )!;
+      const dialog = () => page.querySelector<HTMLElement>('[role="dialog"]');
+      const close = () => {
+        const form = dialog()!;
+        if (action === 'Escape') {
+          form.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        } else {
+          Array.from(form.querySelectorAll('button'))
+            .find((button) => button.textContent?.trim() === 'Cancel')!
+            .click();
+        }
+        harness.detectChanges();
+      };
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      try {
+        create.click();
+        await settle(harness);
+        close();
+        expect(dialog()).toBeNull();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(create);
+
+        create.click();
+        await settle(harness);
+        const name = dialog()!.querySelector<HTMLInputElement>('input[name="oneOffName"]')!;
+        name.value = 'Edited one-off call';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        close();
+        expect(confirm).toHaveBeenCalledExactlyOnceWith('Discard the unsaved one-off call?');
+        expect(dialog()).not.toBeNull();
+
+        confirm.mockReturnValue(true);
+        close();
+        expect(dialog()).toBeNull();
+        expect(document.activeElement).toBe(create);
+        expect(TestBed.inject(AuthService).api).not.toHaveBeenCalledWith(
+          expect.stringMatching(/\/roster\/visits$/),
+          expect.anything(),
+          'POST',
+          expect.anything(),
+        );
+      } finally {
+        confirm.mockRestore();
+      }
+    },
+    20000,
+  );
 
   it('preserves client context when an existing call-package link is opened', async () => {
     const harness = await RouterTestingHarness.create();
@@ -184,7 +246,7 @@ describe('Visits & Rota navigation', () => {
       expect(element.querySelectorAll('.roster-stat, .metrics .metric')).toHaveLength(
         ['overview', 'planner'].includes(view) ? 6 : 4,
       );
-      expect(!!element.querySelector('.planner-grid')).toBe(['overview', 'planner'].includes(view));
+      expect(!!element.querySelector('.planner-list')).toBe(['overview', 'planner'].includes(view));
     }
   });
 
@@ -200,10 +262,11 @@ describe('Visits & Rota navigation', () => {
     const menu = element.querySelector('.visits-submenu')!;
     const links = Array.from(menu.querySelectorAll('a'));
     expect(links.map((link) => link.querySelector('span:last-child')?.textContent?.trim())).toEqual(
-      ['Overview', 'Call packages', 'Publishing', 'History & audit'],
+      ['Overview', 'Roster & Allocations', 'Call packages', 'Publishing', 'History & audit'],
     );
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/manage/rota/overview',
+      '/manage/rota/planner',
       '/manage/rota/call-packages',
       '/manage/rota/publishing',
       '/manage/rota/history',

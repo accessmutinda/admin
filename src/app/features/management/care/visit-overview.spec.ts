@@ -138,13 +138,13 @@ describe('Visits overview source integration', () => {
       component = fixture.componentInstance as any;
     component.filterDraft.carers = 2;
     component.filterDraft.postcodes = ['UB3', 'UB10'];
-    component.filterDraft.unallocated = true;
+    component.allocationFilter.set('Needs cover');
     component.applyFilters();
     await settle(fixture);
     const query = new URLSearchParams(request.mock.calls.at(-1)![0].split('?')[1]);
     expect(query.get('carers')).toBe('2');
     expect(query.get('postcodes')).toBe('UB3,UB10');
-    expect(query.get('allocation')).toBe('Unallocated');
+    expect(query.get('allocation')).toBe('Needs cover');
   });
   it('compares routes and adds the eligible recommendation only to the draft', async () => {
     const fixture = await openOverview(),
@@ -315,20 +315,21 @@ describe('Visits overview source integration', () => {
     actions.delete('edit');
     const fixture = await openOverview(),
       component = fixture.componentInstance as any;
-    expect(fixture.nativeElement.textContent).toContain('Add Visit');
+    expect(fixture.nativeElement.textContent).toContain('Plan visits');
     expect(fixture.nativeElement.textContent).not.toContain('Suggest allocations');
     await component.prepareAuto();
     expect(component.modal()).toBe('');
     actions.delete('create');
     accessRevision.update((v) => v + 1);
     await settle(fixture);
-    expect(fixture.nativeElement.textContent).not.toContain('Add Visit');
+    expect(fixture.nativeElement.textContent).not.toContain('Plan visits');
     component.create();
     expect(component.modal()).toBe('');
   });
   it('blocks saving while suggestions load and discards suggestions after closing', async () => {
     const fixture = await openOverview(),
       component = fixture.componentInstance as any;
+    component.selected.set(['visit']);
     let resolve!: (value: any) => void;
     request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     const pending = component.prepareAuto();
@@ -349,6 +350,72 @@ describe('Visits overview source integration', () => {
     expect(component.modal()).toBe('plan');
     expect(component.plans).toEqual([]);
     expect(component.preparing()).toBe(false);
+  });
+  it('previews and approves exactly the selected visit when other visits need cover', async () => {
+    workspace.visits = [
+      { ...rosterVisit(), id: 'lunch', callName: 'Lunch' },
+      { ...rosterVisit(), id: 'tea', callName: 'Tea' },
+      { ...rosterVisit(), id: 'bed', callName: 'Bed', start: '19:00', end: '19:30' },
+    ];
+    workspace.matching_visit_ids = ['lunch', 'tea', 'bed'];
+    const fixture = await openOverview();
+    const host: HTMLElement = fixture.nativeElement;
+    const bed = Array.from(host.querySelectorAll('tbody tr')).find((row) =>
+      row.textContent?.includes('Bed'),
+    )!;
+    bed.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    const plan = { id: 'bed', etag: '"v1"', staffIds: ['worker'] };
+    request.mockResolvedValueOnce({ company_id: 'north', plans: [plan], unfilled: [] });
+    Array.from(host.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Suggest allocations')!
+      .click();
+    await settle(fixture);
+    expect(request.mock.calls.find(([path]) => path.endsWith('/suggestions'))?.[1]).toEqual({
+      visits: [{ id: 'bed', etag: '"v1"' }],
+      staffIds: null,
+    });
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('19:00 · Recorded person · Bed');
+    expect(dialog.textContent).not.toMatch(/Lunch|Tea/);
+    request.mockResolvedValueOnce({ company_id: 'north', ids: ['bed'] });
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle(fixture);
+    const approval = request.mock.calls.find(([path]) => path.endsWith('/allocations'))?.[1];
+    expect(approval.plans).toEqual([plan]);
+  });
+  it('shows the filtered scope and count before requesting suggestions with no selection', async () => {
+    const fixture = await openOverview();
+    const component = fixture.componentInstance as any;
+    await component.prepareAuto();
+    await settle(fixture);
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(dialog.textContent).toContain('Confirm suggestion scope');
+    expect(dialog.textContent).toContain('1 visit');
+    expect(dialog.textContent).toContain('current roster filters');
+    expect(request.mock.calls.some(([path]) => path.endsWith('/suggestions'))).toBe(false);
+    request.mockResolvedValueOnce({ company_id: 'north', plans: [], unfilled: ['visit'] });
+    Array.from(dialog.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button) => button.textContent?.trim() === 'Generate suggestions')!
+      .click();
+    await settle(fixture);
+    expect(request.mock.calls.find(([path]) => path.endsWith('/suggestions'))?.[1].visits).toEqual([
+      { id: 'visit', etag: '"v1"' },
+    ]);
+    expect(dialog.textContent).toContain('Needs Cover ·');
+  });
+  it('rejects a suggestion response containing a visit outside the selected scope', async () => {
+    const fixture = await openOverview();
+    const component = fixture.componentInstance as any;
+    component.selected.set(['visit']);
+    request.mockResolvedValueOnce({
+      company_id: 'north',
+      plans: [{ id: 'unselected', etag: '"v1"', staffIds: ['worker'] }],
+      unfilled: [],
+    });
+    await component.prepareAuto();
+    expect(component.error()).toContain('did not match the requested visits');
+    await component.save();
+    expect(request.mock.calls.some(([path]) => path.endsWith('/allocations'))).toBe(false);
   });
   it('clears the rejected plan alert after retrying successfully in the same modal', async () => {
     const rejected = 'One carer is unavailable and another has no recorded availability.';

@@ -270,47 +270,175 @@
   flex-wrap: wrap;
 }
 
-.roster-timeline {
-  padding: 8px;
+.roster-timeline-grid {
+  min-inline-size: 55rem;
 }
 
 .roster-timeline-row {
   display: grid;
-  grid-template-columns: minmax(6rem, 20%) minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
+  grid-template-columns: 9rem minmax(0, 1fr);
   border-bottom: 1px solid var(--border);
+}
+
+.roster-timeline-person {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  padding: 10px;
+  overflow-wrap: anywhere;
+  background: var(--surface, white);
+  border-inline-end: 1px solid var(--border);
+}
+
+.roster-timeline-person small,
+.roster-timeline-card span {
+  display: block;
 }
 
 .roster-timeline-hours {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  font-size: clamp(8px, 1vw, 12px);
+  grid-template-columns: repeat(var(--ticks), minmax(0, 1fr));
+  font-size: 11px;
+  padding-block: 10px;
+}
+
+.roster-timeline-hours span {
+  padding-inline-start: 4px;
 }
 
 .roster-timeline-track {
   position: relative;
-  padding-block: 4px;
-  background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 12.5%);
+  --lane-height: 96px;
+  min-height: calc(var(--lanes) * var(--lane-height));
+  background: repeating-linear-gradient(
+    to right,
+    var(--border) 0 1px,
+    transparent 1px calc(100% / var(--ticks))
+  );
 }
 
-.roster-timeline-track .care-button {
-  min-height: 32px;
-  white-space: normal;
-  text-align: start;
-}
-
-.roster-timeline-marker {
+.roster-timeline-track .roster-timeline-card {
   position: absolute;
-  inset-block: 0 auto;
-  width: 3px;
-  height: 5px;
+  display: block;
+  inset-block-start: calc(var(--lane) * var(--lane-height) + 10px);
+  box-sizing: border-box;
+  inline-size: calc(100% / 6 - 4px);
+  max-height: calc(var(--lane-height) - 12px);
+  padding: 4px;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow: hidden;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.roster-timeline-card strong,
+.roster-timeline-card span {
+  display: block;
+}
+
+.roster-timeline-card .roster-timeline-workers {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-timeline-duration {
+  position: absolute;
+  inset-block-start: calc(var(--lane) * var(--lane-height) + 4px);
+  min-inline-size: 2px;
+  block-size: 3px;
   background: var(--accent);
 }
 
-@media (max-width: 680px) {
-  .roster-timeline-track .care-button {
-    margin-inline-start: 0 !important;
+.roster-timeline-card[data-cover='Unallocated'],
+.roster-cover[data-cover='Unallocated'] {
+  background: #fff2e9;
+  color: #7b3818;
+}
+
+.roster-timeline-card[data-cover='Partially allocated'],
+.roster-cover[data-cover='Partially allocated'] {
+  background: #f4ecff;
+  color: #5e3080;
+}
+
+.roster-cover {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #eaf1f7;
+}
+
+.planner-staff-gap {
+  display: block;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+
+:host .planner-filter-panel .roster-advanced-filters {
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--border);
+  margin-block-start: 10px;
+}
+
+:host .planner-filter-panel .roster-cancelled-filter {
+  flex-direction: row;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .planner-list {
+    display: block;
+    min-width: 0;
+  }
+
+  .planner-list tbody,
+  .planner-list thead {
+    display: block;
+  }
+
+  .planner-list tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border);
+    padding: 6px;
+  }
+
+  .planner-list thead tr {
+    display: block;
+  }
+
+  .planner-list thead th:not(:first-child) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .planner-list thead th:first-child::after {
+    content: 'Select all visits needing cover';
+    margin-inline-start: 8px;
+  }
+
+  .planner-list td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border: 0;
+  }
+
+  .planner-list td[data-label]:not([data-label='Selection'], [data-label='Action'])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .planner-list td[colspan] {
+    grid-column: 1 / -1;
   }
 }
