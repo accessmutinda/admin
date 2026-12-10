@@ -34,11 +34,21 @@
         Refresh every {{ connected ? '15 sec' : '3 min' }}
       </button>
       @if (!fullscreenActive()) {
-        <button (click)="fullscreen()" aria-label="Enter browser full screen">
+        <button
+          type="button"
+          (click)="fullscreen()"
+          [disabled]="fullscreenPending()"
+          aria-label="Enter browser full screen"
+        >
           <span class="material-symbols-outlined" aria-hidden="true">fullscreen</span>
         </button>
       }
-      <button (click)="exit()" aria-label="Exit TV mode">
+      <button
+        type="button"
+        (click)="exit()"
+        [disabled]="fullscreenPending()"
+        aria-label="Exit TV mode"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">close_fullscreen</span>
       </button>
     </div>

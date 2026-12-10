@@ -71,6 +71,7 @@ import { Logo } from '../../../shared/ui/logo';
   styleUrls: ['./ecm-wallboard.css', './ecm-wallboard-layout.css', './ecm-wallboard-register.css'],
 })
 export class EcmWallboard {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly service = inject(EcmService, { optional: true });
   protected readonly api = this.service?.connected ? (this.service as unknown as EcmApi) : null;
   private readonly store = inject(ManagementStore, { optional: true });
@@ -121,6 +122,7 @@ export class EcmWallboard {
   protected readonly urgentPage = signal(0);
   protected readonly paused = signal(false);
   protected readonly fullscreenActive = signal(!!document.fullscreenElement);
+  protected readonly fullscreenPending = signal(false);
   protected readonly fullscreenError = signal('');
   protected readonly riskFlags = RISK_FLAGS;
   protected readonly views = [
@@ -403,14 +405,16 @@ export class EcmWallboard {
         rotation = 0;
       }
     }, 1000);
-    const onFullscreen = () => this.fullscreenActive.set(!!document.fullscreenElement);
+    const onFullscreen = () => {
+      this.fullscreenActive.set(!!document.fullscreenElement);
+      if (this.fullscreenActive()) this.fullscreenError.set('');
+    };
     document.addEventListener('fullscreenchange', onFullscreen);
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       clearInterval(timer);
       this.geoGeneration++;
       document.removeEventListener('fullscreenchange', onFullscreen);
-      if (document.fullscreenElement && !this.transferringFullscreen)
-        void document.exitFullscreen().catch(() => undefined);
+      if (!this.transferringFullscreen) void this.leaveFullscreen();
     });
   }
   private rank(row: WallboardRow): number {
@@ -609,11 +613,29 @@ export class EcmWallboard {
     this.selectView('All visits');
   }
   protected async fullscreen(): Promise<void> {
+    if (this.fullscreenPending() || document.fullscreenElement) return;
+    // Request synchronously from the click while Chrome's user activation is available.
+    const target = document.documentElement;
+    this.fullscreenPending.set(true);
+    this.fullscreenError.set('');
     try {
-      await document.documentElement.requestFullscreen();
-      this.fullscreenError.set('');
-    } catch {
+      await target.requestFullscreen({ navigationUI: 'hide' });
+      if (this.destroyRef.destroyed && !this.transferringFullscreen) await this.leaveFullscreen();
+      else this.fullscreenActive.set(!!document.fullscreenElement);
+    } catch (error) {
+      console.warn('ECM wallboard fullscreen request was rejected.', error);
       this.fullscreenError.set('Browser full screen is unavailable. TV mode is still active.');
+    } finally {
+      this.fullscreenPending.set(false);
+    }
+  }
+
+  private async leaveFullscreen(): Promise<void> {
+    if (!document.fullscreenElement) return;
+    try {
+      await document.exitFullscreen();
+    } catch (error) {
+      console.warn('ECM wallboard could not exit fullscreen.', error);
     }
   }
   protected async startUnattended(): Promise<void> {
@@ -644,6 +666,7 @@ export class EcmWallboard {
   }
 
   protected async exit(): Promise<void> {
+    await this.leaveFullscreen();
     if (this.display) {
       this.display.end();
       await this.auth?.initialize();

@@ -70,6 +70,43 @@ describe('ECM TV wallboard', () => {
     vi.useRealTimers();
   });
 
+  it('makes one fullscreen request from the click and keeps the selected layout on denial', async () => {
+    const { fixture, board } = setup();
+    board.changeLayout('map');
+    fixture.detectChanges();
+    const root = document.documentElement;
+    const previous = Object.getOwnPropertyDescriptor(root, 'requestFullscreen');
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let deny!: (error: Error) => void;
+    const pending = new Promise<void>((_, reject) => (deny = reject));
+    const request = vi.fn(() => pending);
+    Object.defineProperty(root, 'requestFullscreen', { configurable: true, value: request });
+    try {
+      const button: HTMLButtonElement = fixture.nativeElement.querySelector(
+        '[aria-label="Enter browser full screen"]',
+      );
+      button.click();
+      expect(request).toHaveBeenCalledExactlyOnceWith({ navigationUI: 'hide' });
+      fixture.detectChanges();
+      expect(button.disabled).toBe(true);
+      await board.fullscreen();
+      expect(request).toHaveBeenCalledOnce();
+
+      deny(new TypeError('Disallowed by permissions policy'));
+      await pending.catch(() => undefined);
+      fixture.detectChanges();
+      expect(button.disabled).toBe(false);
+      expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Map & Attendance');
+      expect(fixture.nativeElement.querySelector('.tv-fullscreen-message').textContent).toContain(
+        'Browser full screen is unavailable. TV mode is still active.',
+      );
+    } finally {
+      warning.mockRestore();
+      if (previous) Object.defineProperty(root, 'requestFullscreen', previous);
+      else Reflect.deleteProperty(root, 'requestFullscreen');
+    }
+  });
+
   it('rotates through every visit, pauses, and resumes without scrolling', () => {
     const { fixture, board } = setup();
     const shown = new Set<string>();
