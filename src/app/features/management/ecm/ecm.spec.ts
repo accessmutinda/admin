@@ -9,12 +9,105 @@ import { WorkspaceService } from '../../../core/auth/workspace.service';
 import { DEMO_USER } from '../../../demo/business-fixtures';
 import { rosterVisit } from '../rota/roster.spec-fixtures';
 import { Ecm } from './ecm';
+import { EcmLiveTimeline } from './ecm-live-timeline';
+import { EcmBoardRow, recordedLocations } from './ecm-board-views';
 import {
+  AttendanceLocation,
   MonitoredVisit,
+  WorkerMonitoring,
   monitoringInProgress,
   monitoringNeedsAttention,
   visitMonitoring,
 } from './ecm-attendance-monitoring';
+
+describe('ECM timeline attendance provenance', () => {
+  const verified: AttendanceLocation = {
+    state: 'verified',
+    latitude: null,
+    longitude: null,
+    accuracyMetres: null,
+    distanceMetres: 5,
+    permittedMetres: 100,
+  };
+  const completed: WorkerMonitoring = {
+    personId: 'worker',
+    name: 'Care worker',
+    state: 'completed',
+    checkInAt: '2026-12-10T08:00:00Z',
+    checkOutAt: '2026-12-10T08:30:00Z',
+    arrival: 'on-time',
+    arrivalOffsetMinutes: 0,
+    actualMinutes: 30,
+    checkInLocation: verified,
+    checkOutLocation: verified,
+  };
+
+  it('renders and announces independent completion, arrival and source from each attendance record', () => {
+    const corrected: WorkerMonitoring = {
+      ...completed,
+      manualCorrection: true,
+      checkInAt: '2026-12-10T08:08:00Z',
+      arrival: 'slightly-late',
+      arrivalOffsetMinutes: 8,
+      checkInLocation: null,
+      checkOutLocation: null,
+      originalAttendance: {
+        checkInAt: completed.checkInAt!,
+        checkOutAt: completed.checkOutAt,
+        checkInLocation: null,
+        checkOutLocation: verified,
+      },
+    };
+    const row = (id: string, worker: WorkerMonitoring): EcmBoardRow => ({
+      v: { ...rosterVisit(), id, clientId: id, date: '2026-12-10' },
+      monitoring: { state: worker.state, plannedMinutes: 30, concerns: [], workers: [worker] },
+    });
+    const rows = [
+      row('corrected', corrected),
+      row('gps', completed),
+      row('gps-review', { ...completed, checkInLocation: null }),
+      row('missing', {
+        ...completed,
+        state: 'missing-check-in',
+        checkInAt: null,
+        checkOutAt: null,
+        arrival: null,
+        arrivalOffsetMinutes: null,
+        actualMinutes: null,
+        checkInLocation: null,
+        checkOutLocation: null,
+      }),
+    ];
+    const fixture = TestBed.createComponent(EcmLiveTimeline);
+    fixture.componentRef.setInput('rows', rows);
+    fixture.componentRef.setInput('date', '2026-12-10');
+    fixture.componentRef.setInput('now', Date.parse('2026-12-10T10:00:00Z'));
+    fixture.detectChanges();
+    const cards = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.timeline-card'),
+    );
+    const expected = [
+      ['Completed', '8 min late', 'Manually verified'],
+      ['Completed', 'On schedule', 'GPS verified'],
+      ['Completed', 'On schedule', 'GPS needs review'],
+      ['Missing check-in', 'GPS awaiting attendance'],
+    ];
+    expect(cards).toHaveLength(expected.length);
+    cards.forEach((card, index) => {
+      for (const label of expected[index]) {
+        expect(card.textContent).toContain(label);
+        expect(card.getAttribute('aria-label')).toContain(label);
+      }
+    });
+    expect(cards[0].textContent).not.toContain('GPS needs review');
+    expect(cards[0].getAttribute('aria-label')).not.toContain('GPS verified');
+    expect(cards[3].textContent).not.toMatch(/GPS needs review|On schedule|Confirmed missed/);
+    expect(recordedLocations(rows[0])).toEqual([]);
+    expect(recordedLocations(rows[1])).toEqual([verified, verified]);
+    expect(recordedLocations(rows[2])).toEqual([null, verified]);
+    expect(recordedLocations(rows[3])).toEqual([]);
+  });
+});
 
 describe('ECM date rollover', () => {
   beforeEach(() => {

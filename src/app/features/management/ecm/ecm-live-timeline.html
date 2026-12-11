@@ -46,7 +46,7 @@
             >{{ group.visits.length }} {{ group.visits.length === 1 ? 'visit' : 'visits' }}</small
           >
         </div>
-        <div class="timeline-track" [style.min-height.px]="group.lanes * 116 + 8">
+        <div class="timeline-track" [style.min-height.px]="group.lanes * group.laneHeight + 8">
           @if (clockPosition() !== null) {
             <span class="timeline-clock" [style.left.%]="clockPosition()" aria-hidden="true"></span>
           }
@@ -58,7 +58,7 @@
               [attr.data-status]="visitRowTone(card.row)"
               [style.left.%]="card.left"
               [style.width.%]="card.width"
-              [style.top.px]="4 + card.lane * 116"
+              [style.top.px]="4 + card.lane * group.laneHeight"
               [attr.aria-label]="label"
               [title]="label"
               (click)="open.emit(card.row.v)"
@@ -66,14 +66,25 @@
               <strong
                 >{{ card.row.v.start }}–{{ card.row.v.end }} · {{ card.row.v.callName }}</strong
               >
+              @let status = monitoringStates[card.row.monitoring.state];
+              <span class="timeline-status" [attr.data-status]="status.tone">{{
+                status.label
+              }}</span>
               @for (worker of card.row.monitoring.workers; track $index) {
                 <span>{{ workerName(worker) }}</span>
                 <span class="timeline-times"
                   >In {{ actual(worker.checkInAt) }} · Out {{ actual(worker.checkOutAt) }}</span
                 >
+                @if (worker.arrival && worker.arrivalOffsetMinutes !== null) {
+                  <span
+                    class="timeline-status"
+                    [attr.data-status]="monitoringStates[worker.arrival].tone"
+                  >
+                    {{ arrivalLabel(worker.arrivalOffsetMinutes) }}
+                  </span>
+                }
+                <span>{{ attendanceSourceLabel(worker) }}</span>
               }
-              <span>{{ monitoringStates[card.row.monitoring.state].label }}</span>
-              <span>{{ gpsLabel(card.row) }}</span>
             </button>
           }
         </div>

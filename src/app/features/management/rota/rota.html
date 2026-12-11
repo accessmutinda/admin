@@ -1,6 +1,20 @@
 <cv-module-design />
 @if (service.error()) {
-  <p class="co-error" role="alert">{{ service.error() }}</p>
+  @if (section === 'publishing' && service.can('view')) {
+    <div class="row">
+      <p class="co-error" role="alert">Could not load Publishing. {{ service.error() }}</p>
+      <button
+        type="button"
+        class="button"
+        (click)="retryPublishing()"
+        [disabled]="service.loading() || service.saving()"
+      >
+        Retry loading visits
+      </button>
+    </div>
+  } @else {
+    <p class="co-error" role="alert">{{ service.error() }}</p>
+  }
 }
 @if (
   (section === 'call-packages' || section === 'publishing' || section === 'history') &&
@@ -691,7 +705,9 @@
                     ? 'Draft review'
                     : tab() + ' visits'
             }}
-            <span class="count">{{ filtered().length }}</span>
+            @if (section !== 'publishing' || publishingLoaded()) {
+              <span class="count">{{ filtered().length }}</span>
+            }
           </h2>
           <p>
             {{
@@ -705,7 +721,11 @@
         </div>
         <div class="row">
           @if (service.can('export')) {
-            <button class="button" (click)="export()">
+            <button
+              class="button"
+              (click)="export()"
+              [disabled]="section === 'publishing' && !publishingLoaded()"
+            >
               <span class="material-symbols-outlined" aria-hidden="true">download</span>Export view
             </button>
           }
@@ -782,7 +802,7 @@
           ><strong>Select a carer</strong>
           <p>Use the carer filter above to see their published visit schedule.</p>
         </div>
-      } @else {
+      } @else if (section !== 'publishing' || publishingLoaded()) {
         <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable data table">
           <table class="rota-table data-columns" aria-label="Rota visits">
             <thead>
@@ -892,14 +912,16 @@
           </table>
         </div>
       }
-      <div class="panel-note">
-        {{ filtered().length }} matching visits · UK time (GMT/BST) ·
-        {{
-          service.raw()?.travelMinutes === null
-            ? 'Travel buffer not recorded'
-            : service.data().travelMinutes + ' min travel buffer'
-        }}
-      </div>
+      @if (section !== 'publishing' || publishingLoaded()) {
+        <div class="panel-note">
+          {{ filtered().length }} matching visits · UK time (GMT/BST) ·
+          {{
+            service.raw()?.travelMinutes === null
+              ? 'Travel buffer not recorded'
+              : service.data().travelMinutes + ' min travel buffer'
+          }}
+        </div>
+      }
     </section>
     @if (
       (tab() === 'Live board' || (section === 'history' && tab() === 'History')) &&
@@ -1121,6 +1143,26 @@
               /></label>
             }
           } @else if (modal() === 'call') {
+            @if (!call.etag) {
+              <label class="full-width">
+                Service user
+                <mat-select
+                  cvSelect
+                  name="callClient"
+                  aria-label="Call service user"
+                  required
+                  [(ngModel)]="call.clientId"
+                >
+                  @for (person of service.data().clients; track person.id) {
+                    @if (person.active) {
+                      <mat-option [value]="person.id"
+                        >{{ person.name }} · {{ person.reference }}</mat-option
+                      >
+                    }
+                  }
+                </mat-select>
+              </label>
+            }
             <label
               >Apply call-type defaults<mat-select
                 cvSelect
@@ -1325,7 +1367,7 @@
                 }
               </mat-select></label
             ><label class="full-width"
-              >Regular carers<mat-select
+              >Regular carers (optional)<mat-select
                 cvSelect
                 multiple
                 aria-label="Regular carers"

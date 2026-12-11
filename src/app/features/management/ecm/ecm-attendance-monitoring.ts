@@ -83,6 +83,12 @@ export const monitoringStates = {
   'timing-unavailable': { label: 'Timing unavailable', tone: 'red', rank: 0 },
 } as const satisfies Record<MonitoringState, { label: string; tone: string; rank: number }>;
 
+export function arrivalOffsetLabel(offset: number | null): string {
+  if (offset === null) return '';
+  if (offset === 0) return 'On schedule';
+  return `${Math.abs(offset)} min ${offset < 0 ? 'early' : 'late'}`;
+}
+
 export function monitoringNeedsAttention(monitoring: VisitMonitoring): boolean {
   return monitoring.concerns.length > 0 || monitoringStates[monitoring.state].rank <= 2;
 }

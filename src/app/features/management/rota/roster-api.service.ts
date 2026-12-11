@@ -25,6 +25,7 @@ import type {
   RosterHistoryPage,
   RosterHistoryAuditPage,
   RosterHistoryEvent,
+  RosterOneOffWrite,
 } from './roster.generated';
 
 @Injectable()
@@ -179,10 +180,13 @@ export class RosterApi {
     body?: unknown,
     method?: 'POST' | 'PATCH' | 'DELETE',
     headers?: Record<string, string>,
+    timeoutMs?: number,
   ): Promise<T> {
     const scope = this.scope();
     try {
-      return await this.auth.api<T>(path, body, method, headers);
+      return timeoutMs === undefined
+        ? await this.auth.api<T>(path, body, method, headers)
+        : await this.auth.api<T>(path, body, method, headers, 'json', timeoutMs);
     } catch (error) {
       if (
         scope === this.scope() &&
@@ -343,6 +347,10 @@ export class RosterApi {
                   : '') +
             '?' +
             query,
+          undefined,
+          undefined,
+          undefined,
+          publishing ? 45_000 : undefined,
         ),
         scope,
       );
@@ -606,7 +614,9 @@ export class RosterApi {
       if (JSON.stringify(period) === JSON.stringify(this.period))
         if (!(await this.refresh()))
           throw Error(
-            'The change was saved, but the schedule could not be reloaded. Refresh the page before editing again.',
+            period.publishing
+              ? 'The change was saved, but the schedule could not be reloaded. Select Retry loading visits to see the updated schedule.'
+              : 'The change was saved, but the schedule could not be reloaded. Refresh the page before editing again.',
           );
       if (!this.current(scope)) throw Error('The workspace changed. Reopen the roster.');
       this.intents.delete(intent);
@@ -681,6 +691,11 @@ export class RosterApi {
       options: options ? { ...options, backupStaffId: options.backupStaffId || null } : {},
       reason: 'Plan visits and record allocation requirements',
     });
+  }
+  createOneOff(call: RosterOneOffWrite, company: string): Promise<string | null> {
+    if (company !== this.records.companyId())
+      return Promise.resolve('The workspace changed. Reopen the call form.');
+    return this.mutate('/visits', call);
   }
   async saveCall(c: RotaCall): Promise<string | null> {
     const existing = !!c.etag;

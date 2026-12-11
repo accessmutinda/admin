@@ -561,6 +561,76 @@ describe('Connected rota screens', () => {
       'Current accepted medication training evidence is required.',
     );
   });
+  it('retries the default publishing range and distinguishes load failure from an empty result', async () => {
+    publishingVisits();
+    request.mockRejectedValueOnce(new Error('Connection temporarily unavailable'));
+    const fixture = TestBed.createComponent(Rota);
+    await settle(fixture);
+    const host: HTMLElement = fixture.nativeElement;
+    const editor = fixture.componentInstance as any;
+    const originalRequest = request.mock.calls[0][0];
+    const range = new URLSearchParams(originalRequest.split('?')[1]);
+    expect(range.get('start')).toBe(londonDate());
+    expect(range.get('end')).toBe(addDays(londonDate(), 30));
+    expect(host.querySelector('.rota-register .count')).toBeNull();
+    expect(host.textContent).not.toContain('No visits in this view');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Could not load Publishing',
+    );
+    editor.query.set('Morning');
+    editor.clientFilter.set('client');
+    editor.staffFilter.set('worker');
+    const retry = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Retry loading visits'),
+    )!;
+    retry.click();
+    await settle(fixture);
+    expect(request.mock.calls.at(-1)?.[0]).toBe(originalRequest);
+    expect(editor.query()).toBe('Morning');
+    expect(editor.clientFilter()).toBe('client');
+    expect(editor.staffFilter()).toBe('worker');
+    expect(host.textContent).not.toContain('Could not load Publishing');
+    expect(host.querySelector('.rota-register .count')?.textContent?.trim()).toBe('1');
+    editor.query.set('No matching visit');
+    await settle(fixture);
+    expect(host.textContent).toContain('No visits in this view');
+  });
+  it('only reloads visits when publication succeeded but the following read failed', async () => {
+    publishingVisits();
+    const normal = request.getMockImplementation()! as (
+      path: string,
+      body?: unknown,
+      method?: string,
+    ) => Promise<unknown>;
+    let failRead = false;
+    request.mockImplementation(async (path: string, body?: unknown, method?: string) => {
+      if (path.endsWith('/publish') && method === 'POST') {
+        workspace.visits[0] = { ...workspace.visits[0], state: 'Published', etag: '"v2"' };
+        workspace.reviews.ready = { etag: '"v2"', ready: false, issues: [] };
+        failRead = true;
+        return { company_id: 'north', ids: ['ready'] };
+      }
+      if (failRead && path.includes('/publishing?')) {
+        failRead = false;
+        throw new Error('Temporary refresh failure');
+      }
+      return normal(path, body, method);
+    });
+    const fixture = TestBed.createComponent(Rota);
+    await settle(fixture);
+    const editor = fixture.componentInstance as any;
+    editor.toggleVisit('ready');
+    await editor.publish();
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain('The change was saved');
+    expect(fixture.nativeElement.textContent).not.toContain('No visits in this view');
+    editor.retryPublishing();
+    await settle(fixture);
+    await editor.publish();
+    expect(request.mock.calls.filter(([path]) => path.endsWith('/publish'))).toHaveLength(1);
+    expect(editor.selectedIds()).toEqual([]);
+    expect(editor.filtered().some((visit: any) => visit.id === 'ready')).toBe(false);
+  });
   it('keeps reviewed ETags on publication and reloads stale drafts for a new review', async () => {
     publishingVisits();
     const fixture = TestBed.createComponent(Rota);

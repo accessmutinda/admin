@@ -26,6 +26,7 @@ export function rotaDefaults(_role: string): RotaAction[] {
   return ROTA_ACTIONS.map((action) => action.key);
 }
 export interface RotaClient {
+  branch_id?: string | null;
   overview?: import('../clients/service-users.generated').ServiceUserOverview;
   file?: import('../clients/client-file.models').ClientFile;
   riskFlags?: RiskFlag[];

@@ -428,7 +428,10 @@ import { FINANCE_AREAS } from '../payroll/finance/finance-navigation';
           [attr.inert]="navigationState.localDestination('management') ? '' : null"
         >
           @if (setupCompany(); as company) {
-            <cv-company-setup-banner [company]="company" />
+            <cv-company-setup-banner
+              [company]="company"
+              [compact]="isVisitSection('/manage/rota/planner') || isVisitSection('/manage/rota/overview')"
+            />
           }
           <router-outlet />
         </div>
@@ -582,13 +585,13 @@ export class ManagementLayout {
   protected readonly visitsExpanded = signal(this.router.url.startsWith('/manage/rota'));
   protected readonly visitsLinks = [
     { path: '/manage/rota/overview', label: 'Overview', icon: 'dashboard' },
+    { path: '/manage/rota/planner', label: 'Roster & Allocations', icon: 'calendar_month' },
     { path: '/manage/rota/call-packages', label: 'Call packages', icon: 'event_repeat' },
     { path: '/manage/rota/publishing', label: 'Publishing', icon: 'publish' },
     { path: '/manage/rota/history', label: 'History & audit', icon: 'history' },
   ];
   protected isVisitSection(path: string): boolean {
-    const current = this.router.url.split(/[?#]/)[0];
-    return current === path || (path.endsWith('/overview') && current === '/manage/rota/planner');
+    return this.router.url.split(/[?#]/)[0] === path;
   }
   protected readonly organisation = computed(() => [
     ...(this.auth.isSuperAdmin()

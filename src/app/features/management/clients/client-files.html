@@ -775,6 +775,32 @@
         </div>
         @if (!photoOnly()) {
           <div class="form-grid">
+            <label>
+              Branch
+              <mat-select
+                cvSelect
+                name="branch"
+                aria-label="Branch"
+                [(ngModel)]="draft.branch_id"
+                [disabled]="branchRestricted() && !!sourceId"
+                [canSelectNullableOptions]="true"
+              >
+                @if (!branchRestricted()) {
+                  <mat-option [value]="null">Unassigned</mat-option>
+                }
+                @if (draft.branch_id && !branches().some(branchMatchesDraft)) {
+                  <mat-option [value]="draft.branch_id" disabled>Assigned branch</mat-option>
+                }
+                @for (branch of branches(); track branch.id) {
+                  <mat-option [value]="branch.id">{{ branch.name }}</mat-option>
+                }
+              </mat-select>
+              @if (branchError() || fieldError('branch_id')) {
+                <small class="client-field-error">{{
+                  branchError() || fieldError('branch_id')
+                }}</small>
+              }
+            </label>
             <label
               >Full name *<input
                 name="name"

@@ -2,6 +2,7 @@ import {
   MonitoredVisit,
   VisitMonitoring,
   MonitoringState,
+  WorkerMonitoring,
   monitoringStates,
 } from './ecm-attendance-monitoring';
 
@@ -81,8 +82,13 @@ export function visitRowTone(row: EcmBoardRow) {
 }
 
 export function recordedLocations({ monitoring }: EcmBoardRow) {
-  return monitoring.workers.flatMap((worker) => [
+  return monitoring.workers.flatMap(recordedWorkerLocations);
+}
+
+export function recordedWorkerLocations(worker: WorkerMonitoring) {
+  if (worker.manualCorrection) return [];
+  return [
     ...(worker.checkInAt ? [worker.checkInLocation] : []),
     ...(worker.checkOutAt ? [worker.checkOutLocation] : []),
-  ]);
+  ];
 }

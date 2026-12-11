@@ -573,6 +573,7 @@ export class AuthService {
     method?: 'POST' | 'PATCH' | 'DELETE' | 'PUT',
     extraHeaders?: Record<string, string>,
     responseType: 'json' | 'blob' = 'json',
+    timeoutMs?: number,
   ): Promise<T> {
     if (this.access && Date.now() >= this.accessExpiresAt - 10000) {
       try {
@@ -583,7 +584,7 @@ export class AuthService {
       }
     }
     try {
-      return await this.request<T>(path, body, method, extraHeaders, responseType);
+      return await this.request<T>(path, body, method, extraHeaders, responseType, timeoutMs);
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -602,7 +603,7 @@ export class AuthService {
           throw refreshError;
         }
         try {
-          return await this.request<T>(path, body, method, extraHeaders, responseType);
+          return await this.request<T>(path, body, method, extraHeaders, responseType, timeoutMs);
         } catch (retryError) {
           if (retryError instanceof ApiError && retryError.status === 401) this.expire();
           throw retryError;
@@ -637,6 +638,7 @@ export class AuthService {
     method?: 'POST' | 'PATCH' | 'DELETE' | 'PUT',
     extraHeaders?: Record<string, string>,
     responseType: 'json' | 'blob' = 'json',
+    timeoutMs?: number,
   ): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -668,7 +670,8 @@ export class AuthService {
         credentials: 'include',
         ...(path === '/auth/logout' ? { keepalive: true } : {}),
         signal: AbortSignal.timeout(
-          multipart || binary ? 15 * 60_000 : responseType === 'blob' ? 5 * 60_000 : 15_000,
+          timeoutMs ??
+            (multipart || binary ? 15 * 60_000 : responseType === 'blob' ? 5 * 60_000 : 15_000),
         ),
         headers,
         cache: 'no-store',

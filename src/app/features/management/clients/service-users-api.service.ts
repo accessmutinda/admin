@@ -8,6 +8,7 @@ import type {
   ServiceUserSummary,
   ServiceUserFacets,
   ServiceUserWrite,
+  ServiceUserBranches,
   ServiceUserPhoto,
   ServiceUserOverview,
   ServiceUserDemographics,
@@ -49,6 +50,8 @@ export class ServiceUsersApi {
             platform: context.platform,
             revision: context.revision,
             modules: [...(context.enabled_modules ?? [])].sort(),
+            submodules: context.enabled_submodules ? [...context.enabled_submodules].sort() : null,
+            branches: context.branch_ids ? [...context.branch_ids].sort() : null,
             permissions: [...(context.permissions ?? [])].sort(),
             roles: (context.roles ?? []).map((role) => role.id).sort(),
           }
@@ -679,6 +682,13 @@ export class ServiceUsersApi {
     );
     return this.validate(value);
   }
+  async branchOptions(): Promise<ServiceUserBranches['results']> {
+    const scope = this.scope();
+    const value = await this.auth.api<ServiceUserBranches>(`${this.root()}/service-users/branches`);
+    if (!this.current(scope)) throw Error('The workspace changed. Reopen the form.');
+    return this.validate(value).results;
+  }
+
   async save(
     draft: RotaClient,
     original: DirectoryUser | null,
@@ -699,6 +709,9 @@ export class ServiceUsersApi {
       const details = { ...draft.file?.details };
       if (!details['dob']) delete details['dob'];
       const body: ServiceUserWrite = {
+        ...(draft.branch_id !== original?.branch_id && draft.branch_id !== undefined
+          ? { branch_id: draft.branch_id }
+          : {}),
         name: draft.name,
         reference: draft.reference,
         address: draft.address,

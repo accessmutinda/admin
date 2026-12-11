@@ -668,6 +668,15 @@ export type RosterMutation = {
   ids: string[];
 };
 
+export type RosterOneOffWrite = {
+  carers: number;
+  clientId: string;
+  date: string;
+  end: string;
+  name?: string;
+  start: string;
+};
+
 export type RosterOverviewAlert = {
   kind: string;
   count: number | null;

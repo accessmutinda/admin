@@ -26,26 +26,21 @@
     @if (!clientId()) {
       @if (!clientId()) {
         <div class="care-heading">
-          <div>
-            <h1>
-              <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
-              Roster & Allocations
-            </h1>
-            <p>
-              {{
-                clientId()
-                  ? 'Schedules, recurring calls and care continuity.'
-                  : 'Manage weekly visits, allocate staff and ensure safe, high-quality care delivery.'
-              }}
-            </p>
-          </div>
+          <h1>
+            <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+            Roster & Allocations
+          </h1>
           <div class="care-actions">
             <div class="planner-period-navigation" role="group" aria-label="Schedule period">
               <button class="care-button" (click)="move(-1)" aria-label="Previous period">‹</button>
               <label class="planner-period">
                 <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span
-                ><span class="planner-date-range"
-                  >{{ start() | date: 'EEE d MMM' }} – {{ end() | date: 'EEE d MMM yyyy' }}</span
+                ><span class="planner-date-range">
+                  @if (start() === end()) {
+                    {{ anchor() | date: 'EEE d MMM yyyy' }}
+                  } @else {
+                    {{ start() | date: 'EEE d MMM' }} – {{ end() | date: 'EEE d MMM yyyy' }}
+                  }</span
                 ><input
                   aria-label="Choose schedule date"
                   type="date"
@@ -56,19 +51,33 @@
             </div>
             <button class="care-button" (click)="anchor.set(today)">Today</button>
             <label class="roster-view-select"
-              >View
+              >Period
               <select
-                aria-label="Calendar period"
-                [ngModel]="view() === 'Month' ? 'Month' : 'Week'"
-                (ngModelChange)="view.set($event)"
+                aria-label="Schedule period length"
+                [ngModel]="view() === 'Month' ? 'Month' : singleDay() ? 'Day' : 'Week'"
+                (ngModelChange)="changePeriod($event)"
               >
+                <option value="Day">Day</option>
                 <option value="Week">Week</option>
                 <option value="Month">Month</option>
               </select>
             </label>
+<<<<<<< HEAD
             @if (service.can('create') && !overviewView) {
+=======
+            @if (service.can('create')) {
+              <button
+                #createCallButton
+                type="button"
+                class="care-button"
+                (click)="createOneOff(createCallButton)"
+                [disabled]="service.loading() || service.saving()"
+              >
+                Create call
+              </button>
+>>>>>>> 6fa759fae997d5c8cd8de793ef1e1ff630e07510
               <button class="care-button primary" [disabled]="service.saving()" (click)="create()">
-                <span class="material-symbols-outlined" aria-hidden="true">add</span>Add Visit
+                <span class="material-symbols-outlined" aria-hidden="true">add</span>Plan visits
               </button>
             }
           </div>
@@ -106,7 +115,7 @@
       <div class="planner-workspace">
         <div class="planner-main">
           <section class="care-panel planner-filter-panel" aria-label="Search and filter visits">
-            <div class="care-fields planner-filters">
+            <div class="care-fields planner-filters roster-basic-filters">
               <label
                 >Carer / Staff<mat-select
                   cvSelect
@@ -148,7 +157,7 @@
                   cvSelect
                   aria-label="Filter call type"
                   [ngModel]="callFilter()"
-                  (ngModelChange)="callFilter.set($event)"
+                  (ngModelChange)="callFilter.set($event); selected.set([])"
                 >
                   <mat-option value="">All call types</mat-option>
                   @for (call of callNames(); track call) {
@@ -159,23 +168,35 @@
               <label
                 >Search<input
                   [ngModel]="query()"
-                  (ngModelChange)="query.set($event)"
+                  (ngModelChange)="query.set($event); selected.set([])"
                   placeholder="Name, call or address"
               /></label>
-              <button class="care-button primary roster-apply" (click)="applyFilters()">
-                Apply filters
-              </button>
-              <button
-                class="care-button"
-                (click)="moreFilters.set(!moreFilters())"
-                [attr.aria-expanded]="moreFilters()"
-              >
-                More filters
-              </button>
-              <button class="care-button" (click)="clear()">Clear filters</button>
+              <div class="roster-filter-buttons">
+                <button class="care-button primary roster-apply" (click)="applyFilters()">
+                  Apply filters
+                </button>
+                <button
+                  class="care-button"
+                  (click)="moreFilters.set(!moreFilters())"
+                  [attr.aria-expanded]="moreFilters()"
+                >
+                  More filters
+                </button>
+                <button class="care-button" (click)="clear()">Clear filters</button>
+              </div>
             </div>
             @if (moreFilters()) {
-              <div class="care-fields planner-filters">
+              <div class="care-fields planner-filters roster-advanced-filters">
+                @if (!overviewView) {
+                  <label class="care-check roster-cancelled-filter">
+                    <input
+                      type="checkbox"
+                      [ngModel]="showCancelled()"
+                      (ngModelChange)="showCancelled.set($event); selected.set([])"
+                    />
+                    Include cancelled visits
+                  </label>
+                }
                 <label
                   >Skills / Training<mat-select
                     cvSelect
@@ -283,6 +304,9 @@
                 (click)="allocationFilter.set(option.value); selected.set([])"
               >
                 {{ option.label }}
+                @if (!overviewView) {
+                  ({{ coverCounts()[option.value] }})
+                }
               </button>
             }
           </div>
@@ -297,71 +321,90 @@
                       [attr.aria-pressed]="view() === v"
                       (click)="view.set(v); selected.set([])"
                     >
-                      @if (v === 'Week') {
-                        <span class="material-symbols-outlined" aria-hidden="true">event</span>
-                      }
                       {{ viewLabel(v) }}
                     </button>
                   }
                 </div>
-                <div class="roster-calendar-key">
-                  <label
-                    ><input
-                      type="checkbox"
-                      [ngModel]="showUnallocated()"
-                      (ngModelChange)="showUnallocated.set($event)"
-                    />Show unallocated visits</label
-                  >
-                  <div class="planner-legend" aria-label="Visit colour key">
-                    @for (style of referenceCareTypes; track style.name) {
-                      <span
-                        ><i [style.background]="style.background" aria-hidden="true"></i
-                        >{{ style.name }}</span
+                <div class="care-actions">
+                  @if (service.can('edit')) {
+                    <button
+                      class="care-button"
+                      (click)="prepareAuto()"
+                      [disabled]="
+                        !bulkEligible().length ||
+                        service.loading() ||
+                        service.saving() ||
+                        preparing()
+                      "
+                      [attr.aria-description]="
+                        selected().length
+                          ? 'Review suggestions for ' + selected().length + ' selected visits'
+                          : 'Review the scope before generating suggestions for the filtered roster'
+                      "
+                    >
+                      Suggest allocations
+                    </button>
+                    @if (view() === 'List') {
+                      <button
+                        class="care-button"
+                        (click)="prepareBulk()"
+                        [disabled]="
+                          !selected().length || service.loading() || service.saving() || preparing()
+                        "
                       >
+                        Bulk allocate
+                        @if (selected().length) {
+                          ({{ selected().length }})
+                        }
+                      </button>
                     }
-                  </div>
+                  }
                 </div>
               </div>
               @if (view() === 'List') {
                 <div class="care-scroll" tabindex="0" role="region" aria-label="Visit schedule">
-                  <table class="care-table planner-list">
-                    <thead>
-                      <tr>
-                        <th>
+                  <table class="care-table planner-list" role="table">
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th scope="col" role="columnheader">
                           <input
                             type="checkbox"
-                            aria-label="Select all visits"
-                            [checked]="!!visits().length && selected().length === visits().length"
+                            aria-label="Select all visits needing cover"
+                            [disabled]="!bulkEligible().length"
+                            [checked]="
+                              !!bulkEligible().length && selected().length === bulkEligible().length
+                            "
                             (change)="selectAll()"
                           />
                         </th>
-                        <th>Date / time</th>
-                        <th>Service user / call</th>
-                        <th>Allocated carers</th>
-                        <th>Required staffing</th>
-                        <th>Cover</th>
-                        <th>Publication</th>
-                        <th>Actions</th>
+                        <th scope="col" role="columnheader">Date / time</th>
+                        <th scope="col" role="columnheader">Service user / call</th>
+                        <th scope="col" role="columnheader">Allocated carers</th>
+                        <th scope="col" role="columnheader">Required staffing</th>
+                        <th scope="col" role="columnheader">Cover</th>
+                        <th scope="col" role="columnheader">Publication</th>
+                        <th scope="col" role="columnheader">Actions</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody role="rowgroup">
                       @for (v of visits(); track v.id) {
-                        <tr>
-                          <td>
+                        <tr role="row">
+                          <td role="cell" data-label="Selection">
                             <input
                               type="checkbox"
                               [attr.aria-label]="
                                 'Select ' + v.clientName + ' ' + v.date + ' ' + v.start
                               "
+                              [disabled]="!bulkEligibleIds().has(v.id)"
                               [checked]="selected().includes(v.id)"
                               (change)="toggle(v.id)"
                             />
                           </td>
-                          <td>
+                          <td role="cell" data-label="Date / time">
                             {{ v.date | date: 'EEE dd MMM'
                             }}<small>{{ v.start }} – {{ v.end }} · {{ duration(v) }}m</small>
                           </td>
-                          <td>
+                          <td role="cell" data-label="Service user / call">
                             {{ v.clientName
                             }}<small>
                               @if (packageIcon(v); as src) {
@@ -373,7 +416,7 @@
                               }
                             </small>
                           </td>
-                          <td>
+                          <td role="cell" data-label="Carers">
                             @for (id of v.staffIds; track id) {
                               <span>{{ name(id) }}<br /></span>
                             }
@@ -381,20 +424,29 @@
                               —
                             }
                           </td>
-                          <td>{{ staffingLabel(v) }}</td>
-                          <td>{{ staffingCount(v) }} · {{ coverLabel(v) }}</td>
-                          <td>{{ v.state }}</td>
-                          <td>
+                          <td role="cell" data-label="Staffing">{{ staffingLabel(v) }}</td>
+                          <td role="cell" data-label="Cover">
+                            @if (v.state !== 'Cancelled') {
+                              <strong class="roster-cover" [attr.data-cover]="coverLabel(v)">{{
+                                staffingCount(v)
+                              }}</strong>
+                              <small>{{ coverLabel(v) }}</small>
+                            } @else {
+                              —
+                            }
+                          </td>
+                          <td role="cell" data-label="Publication">{{ v.state }}</td>
+                          <td role="cell" data-label="Action">
                             @if (service.can('view')) {
                               <button class="care-button" (click)="edit(v)">
-                                {{ service.can('edit') ? 'View / Allocate' : 'View' }}
+                                {{ allocationAction(v) }}
                               </button>
                             }
                           </td>
                         </tr>
                       } @empty {
-                        <tr>
-                          <td colspan="8" class="care-empty">
+                        <tr role="row">
+                          <td role="cell" colspan="8" class="care-empty">
                             No visits match these dates and filters.
                           </td>
                         </tr>
@@ -403,51 +455,91 @@
                   </table>
                 </div>
               } @else if (view() === 'Timeline') {
-                <div class="roster-timeline" aria-label="Daily visit timeline">
-                  <h3>{{ anchor() | date: 'EEEE d MMMM' }}</h3>
-                  <div class="roster-timeline-row">
-                    <strong>Service user</strong>
-                    <div class="roster-timeline-hours">
-                      @for (hour of timelineHours; track hour) {
-                        <span>{{ hour }}</span>
+                @if (timelineGroups().length) {
+                  <div
+                    class="roster-timeline care-scroll"
+                    tabindex="0"
+                    role="region"
+                    [attr.aria-label]="'Visit timeline for ' + (anchor() | date: 'EEEE d MMMM')"
+                  >
+                    <div class="roster-timeline-grid" [style.--ticks]="timelineHours().length">
+                      <div class="roster-timeline-row">
+                        <strong class="roster-timeline-person">Service user</strong>
+                        <div class="roster-timeline-hours">
+                          @for (hour of timelineHours(); track hour) {
+                            <span>{{ hour }}</span>
+                          }
+                        </div>
+                      </div>
+                      @for (group of timelineGroups(); track group.id) {
+                        <div class="roster-timeline-row">
+                          <div class="roster-timeline-person">
+                            <strong>{{ group.name }}</strong>
+                            @if (clientReference(group.id); as reference) {
+                              <small>{{ reference }}</small>
+                            }
+                          </div>
+                          <div class="roster-timeline-track" [style.--lanes]="group.lanes.length">
+                            @for (card of group.cards; track card.visit.id) {
+                              @let visit = card.visit;
+                              <span
+                                class="roster-timeline-duration"
+                                aria-hidden="true"
+                                [style.inset-inline-start.%]="card.start"
+                                [style.inline-size.%]="card.length"
+                                [style.--lane]="card.lane"
+                              ></span>
+                              <button
+                                class="care-button roster-timeline-card"
+                                [style.inset-inline-start.%]="card.left"
+                                [style.--lane]="card.lane"
+                                [attr.data-cover]="coverLabel(visit)"
+                                [attr.aria-label]="
+                                  group.name +
+                                  ' · ' +
+                                  visit.callName +
+                                  ' · ' +
+                                  visit.start +
+                                  '–' +
+                                  visit.end +
+                                  ' · ' +
+                                  (visit.staffIds.length
+                                    ? preferredNames(visit.staffIds.join(',')) + ' · '
+                                    : '') +
+                                  coverLabel(visit) +
+                                  ' · ' +
+                                  allocationAction(visit)
+                                "
+                                (click)="edit(visit)"
+                              >
+                                <strong>{{ visit.start }}–{{ visit.end }}</strong>
+                                <span>{{ visit.callName }}</span>
+                                @if (visit.staffIds.length) {
+                                  <span
+                                    class="roster-timeline-workers"
+                                    [title]="preferredNames(visit.staffIds.join(','))"
+                                  >
+                                    {{ preferredNames(visit.staffIds.join(',')) }}
+                                  </span>
+                                }
+                                <span>
+                                  @if (visit.state === 'Cancelled') {
+                                    Cancelled
+                                  } @else {
+                                    {{ staffingCount(visit) }} · {{ coverLabel(visit) }}
+                                  }
+                                  · {{ allocationAction(visit) }}
+                                </span>
+                              </button>
+                            }
+                          </div>
+                        </div>
                       }
                     </div>
                   </div>
-                  @for (v of timelineVisits(); track v.id) {
-                    <div class="roster-timeline-row">
-                      <strong>{{ v.clientName }}</strong>
-                      <div class="roster-timeline-track">
-                        <span
-                          class="roster-timeline-marker"
-                          [style.inset-inline-start.%]="timelineStart(v)"
-                        ></span>
-                        <button
-                          class="care-button"
-                          (click)="edit(v)"
-                          [style.margin-inline-start.%]="timelineStart(v) * 0.65"
-                        >
-                          {{ v.start }}–{{ v.end }} · {{ v.callName }} · {{ staffingCount(v) }} ·
-                          {{ coverLabel(v) }}
-                          @for (id of v.staffIds; track id) {
-                            · {{ name(id) }}
-                          }
-                          ·
-                          {{
-                            service.can('edit')
-                              ? v.staffIds.length
-                                ? 'Change carer'
-                                : 'Allocate'
-                              : 'View'
-                          }}
-                        </button>
-                      </div>
-                    </div>
-                  } @empty {
-                    <p class="care-empty">
-                      No visits match this day. Use the schedule date to choose another day.
-                    </p>
-                  }
-                </div>
+                } @else {
+                  <p class="care-empty">No visits match this day.</p>
+                }
               } @else if (view() === 'Month') {
                 <div
                   class="planner-scroll"
@@ -492,9 +584,11 @@
                   class="planner-scroll"
                   tabindex="0"
                   role="region"
-                  aria-label="Weekly staff and service user calendar"
+                  [attr.aria-label]="
+                    singleDay() ? 'Daily staff schedule' : 'Weekly staff and service user calendar'
+                  "
                 >
-                  <div class="planner-grid">
+                  <div class="planner-grid" [class.planner-grid-daily]="singleDay()">
                     <div class="planner-day">
                       {{
                         view() === 'Service user'
@@ -563,7 +657,13 @@
                               store.data().leaves.some(leaveFor(p.id, date))
                             "
                           >
-                            @for (v of dayVisits(date, p.id); track v.id) {
+                            @let schedule = dayVisits(date, p.id);
+                            @for (v of schedule; track v.id) {
+                              @if ($index > 0) {
+                                <small class="planner-staff-gap">{{
+                                  staffVisitGap(schedule[$index - 1], v)
+                                }}</small>
+                              }
                               <button
                                 class="visit-card"
                                 [style.background]="background(v)"
@@ -591,7 +691,11 @@
                               <span class="care-note">{{
                                 store.data().leaves.some(leaveFor(p.id, date))
                                   ? 'Annual Leave'
-                                  : '—'
+                                  : p.hr?.availableDays?.includes(date)
+                                    ? 'Available'
+                                    : p.hr?.availabilityRecorded === true
+                                      ? 'No availability recorded for this day'
+                                      : 'Availability unknown'
                               }}</span>
                             }
                           </div>
@@ -603,14 +707,17 @@
                       @for (date of days(); track date) {
                         <div>
                           @for (v of dayVisits(date); track v.id) {
-                            @if (!v.requirementsRecorded || v.staffIds.length < v.carers) {
+                            @if (
+                              v.state !== 'Cancelled' &&
+                              (!v.requirementsRecorded || v.staffIds.length < v.carers)
+                            ) {
                               <button class="visit-card needs-cover" (click)="edit(v)">
                                 @if (packageIcon(v); as src) {
                                   <img class="visit-package-icon" [src]="src" alt="" />
                                 }
                                 <strong class="visit-time">{{ v.start }}</strong
                                 ><small class="visit-client">{{ v.clientName }}</small
-                                ><small>{{ v.callName }} · {{ status(v) }}</small>
+                                ><small>{{ v.callName }} · {{ staffingCount(v) }} staffed</small>
                               </button>
                             }
                           }
@@ -650,27 +757,6 @@
                     <button class="care-button" (click)="findAvailable()">
                       Review carers and routes
                     </button>
-                    @if (service.can('edit')) {
-                      <button
-                        class="care-button"
-                        (click)="prepareAuto()"
-                        [disabled]="
-                          !unallocated().length ||
-                          service.loading() ||
-                          service.saving() ||
-                          preparing()
-                        "
-                      >
-                        Suggest allocations</button
-                      ><button
-                        class="care-button"
-                        (click)="prepareBulk()"
-                        [disabled]="!selected().length || service.loading() || service.saving()"
-                      >
-                        Bulk Allocate
-                      </button>
-                    }
-
                     @if (service.can('export')) {
                       <button class="care-button" (click)="exportExcel()">Export Excel</button>
                       <button class="care-button" (click)="export()">Export CSV</button
@@ -678,10 +764,6 @@
                     }
                   </div>
                 </div>
-                <p class="care-note">
-                  Allocate multiple visits for bulk actions. Automatic suggestions require review
-                  before saving.
-                </p>
               </details>
             </section>
           </div>
@@ -695,7 +777,7 @@
               </h2>
               <button
                 class="planner-text-button"
-                (click)="allocationFilter.set('Needs cover'); view.set('List')"
+                (click)="allocationFilter.set('Needs cover'); selected.set([])"
               >
                 View all
               </button>
@@ -708,17 +790,10 @@
                   }
                   <small>{{ v.date | date: 'EEE d MMM' }} · {{ v.start }}–{{ v.end }}</small>
                   <strong>{{ v.clientName }}</strong
-                  ><small>{{ v.callName }} · {{ v.address }}</small>
+                  ><small>{{ v.callName }} · {{ staffingCount(v) }} staffed</small>
                 </div>
                 <button class="care-button" (click)="edit(v)">
                   {{ service.can('edit') ? 'Assign Staff' : 'Review' }}
-                </button>
-                <button
-                  class="roster-visit-menu"
-                  [attr.aria-label]="'Visit options for ' + v.clientName"
-                  (click)="edit(v)"
-                >
-                  ⋮
                 </button>
               </div>
             } @empty {
@@ -750,7 +825,6 @@
                 <span class="material-symbols-outlined" aria-hidden="true">assignment_late</span>
                 Alerts & Issues
               </h2>
-              <button class="planner-text-button" (click)="view.set('List')">View All</button>
             </div>
             @for (alert of alerts(); track alert.label) {
               <button
@@ -771,53 +845,6 @@
                 <b [attr.data-tone]="alert.tone">{{ alert.count }}</b>
               </button>
             }
-          </section>
-          <section class="care-panel planner-quick-panel">
-            <div class="care-toolbar">
-              <h2>
-                <span class="material-symbols-outlined" aria-hidden="true">bolt</span> Quick Actions
-              </h2>
-            </div>
-            <div class="planner-quick-grid">
-              @if (service.can('edit')) {
-                <button
-                  class="planner-quick"
-                  data-tone="blue"
-                  (click)="prepareAuto()"
-                  [disabled]="
-                    !unallocated().length || service.loading() || service.saving() || preparing()
-                  "
-                >
-                  <span class="material-symbols-outlined" aria-hidden="true">group_add</span
-                  ><span
-                    ><strong>Suggest allocations</strong><small>Review suitable carers</small></span
-                  >
-                </button>
-                <button
-                  class="planner-quick"
-                  data-tone="purple"
-                  (click)="selected().length ? prepareBulk() : view.set('List')"
-                >
-                  <span class="material-symbols-outlined" aria-hidden="true">date_range</span
-                  ><span
-                    ><strong>Bulk Allocate</strong><small>Allocate multiple visits</small></span
-                  >
-                </button>
-              }
-              <button class="planner-quick" data-tone="green" (click)="findAvailable()">
-                <span class="material-symbols-outlined" aria-hidden="true">person_search</span
-                ><span
-                  ><strong>Smart allocation</strong
-                  ><small>Compare eligible carers and travel</small></span
-                >
-              </button>
-              @if (service.can('export')) {
-                <button class="planner-quick" (click)="exportExcel()">
-                  <span class="material-symbols-outlined" aria-hidden="true">download</span
-                  ><span><strong>Export Rota</strong><small>PDF or Excel</small></span>
-                </button>
-              }
-            </div>
           </section>
         </aside>
       </div>
@@ -841,11 +868,17 @@
                   ? 'Visit details'
                   : modal() === 'visit'
                     ? 'Visit details & allocation'
-                    : modal() === 'plan'
-                      ? 'Plan recurring visits'
-                      : modal() === 'auto'
-                        ? 'Review automatic allocations'
-                        : 'Bulk allocate selected visits'
+                    : modal() === 'one-off'
+                      ? 'Create one-off call'
+                      : modal() === 'plan'
+                        ? 'Plan recurring visits'
+                        : modal() === 'auto'
+                          ? confirmingSuggestions()
+                            ? 'Confirm suggestion scope'
+                            : bulkPreview()
+                              ? 'Review bulk allocation'
+                              : 'Review suggested allocations'
+                          : 'Bulk allocate selected visits'
               }}
             </h2>
             <button class="care-button" aria-label="Close planner" (click)="close()">×</button>
@@ -998,6 +1031,63 @@
                 <label class="care-wide"
                   >Change reason *<textarea name="reason" [(ngModel)]="reason" required></textarea>
                 </label>
+              } @else if (modal() === 'one-off') {
+                <p class="care-note care-wide">
+                  This saves one dated visit as an unallocated draft.
+                </p>
+                <label class="care-wide">
+                  Service user
+                  <mat-select
+                    cvSelect
+                    name="oneOffClient"
+                    aria-label="Service user"
+                    [(ngModel)]="oneOff.clientId"
+                    required
+                  >
+                    @for (person of service.data().clients; track person.id) {
+                      @if (person.active) {
+                        <mat-option [value]="person.id"
+                          >{{ person.name }} · {{ person.reference }}</mat-option
+                        >
+                      }
+                    }
+                  </mat-select>
+                </label>
+                <label class="care-wide"
+                  >Call name (optional)
+                  <input name="oneOffName" [(ngModel)]="oneOff.name" maxlength="150" />
+                </label>
+                <label class="care-wide"
+                  >Visit date
+                  <input name="oneOffDate" type="date" [(ngModel)]="oneOff.date" required />
+                </label>
+                <label
+                  >Start (UK)
+                  <input name="oneOffStart" type="time" [(ngModel)]="oneOff.start" required />
+                </label>
+                <label
+                  >Finish (UK)
+                  <input name="oneOffEnd" type="time" [(ngModel)]="oneOff.end" required />
+                </label>
+                <label class="care-wide">
+                  Staffing requirement
+                  <mat-select
+                    cvSelect
+                    name="oneOffCarers"
+                    aria-label="Staffing requirement"
+                    [(ngModel)]="oneOff.carers"
+                    required
+                  >
+                    <mat-option [value]="1">Single carer (1:1)</mat-option>
+                    <mat-option [value]="2">Double-up (2:1)</mat-option>
+                  </mat-select>
+                </label>
+                <a
+                  class="care-wide"
+                  routerLink="/manage/rota/call-packages"
+                  [queryParams]="{ client: oneOff.clientId || null }"
+                  >Set up recurring calls in Call Packages</a
+                >
               } @else if (modal() === 'plan') {
                 <label class="care-wide"
                   >Service user<mat-select
@@ -1065,11 +1155,30 @@
                   Select up to 31 days. Package weekdays, double-up count, training, travel and
                   availability rules apply. Existing visits are retained.
                 </p>
-              } @else {
+              } @else if (confirmingSuggestions() && suggestionScope; as scope) {
                 <p class="care-wide">
-                  {{ plans.length }} visits can be fully allocated. {{ unfilled.length }} need
-                  manual review.
+                  No visits selected. Generate suggestions for
+                  <strong
+                    >{{ scope.ids.length }}
+                    {{ scope.ids.length === 1 ? 'visit' : 'visits' }}</strong
+                  >
+                  needing cover in the current roster filters
+                  @if (scope.from === scope.to) {
+                    on {{ scope.from | date: 'd MMM yyyy' }}.
+                  } @else {
+                    from {{ scope.from | date: 'd MMM yyyy' }} to
+                    {{ scope.to | date: 'd MMM yyyy' }}.
+                  }
                 </p>
+              } @else {
+                @if (preparing()) {
+                  <p class="care-wide" role="status">Checking staffing, availability and travel…</p>
+                } @else if (!error()) {
+                  <p class="care-wide" role="status">
+                    {{ plans.length }} visits can be fully allocated. {{ unfilled.length }} need
+                    manual review.
+                  </p>
+                }
                 @for (plan of plans; track plan.id) {
                   <div class="care-wide">
                     <strong>{{ previewName(plan.id) }}</strong>
@@ -1298,7 +1407,16 @@
             }
             <footer>
               <button class="care-button" type="button" (click)="close()">Cancel</button>
-              @if (modal() !== 'view') {
+              @if (confirmingSuggestions()) {
+                <button
+                  class="care-button primary"
+                  type="button"
+                  (click)="generateSuggestions()"
+                  [disabled]="service.loading() || service.saving()"
+                >
+                  Generate suggestions
+                </button>
+              } @else if (modal() !== 'view') {
                 <button
                   class="care-button primary"
                   type="submit"
@@ -1309,7 +1427,15 @@
                     ((modal() === 'auto' || modal() === 'bulk') && !plans.length)
                   "
                 >
-                  {{ modal() === 'visit' ? 'Save changes' : 'Confirm allocation' }}
+                  {{
+                    modal() === 'visit'
+                      ? 'Save changes'
+                      : modal() === 'one-off'
+                        ? 'Save unallocated call'
+                        : modal() === 'plan'
+                          ? 'Plan visits'
+                          : 'Approve allocations'
+                  }}
                 </button>
               }
             </footer>

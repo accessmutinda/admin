@@ -70,6 +70,43 @@ describe('ECM TV wallboard', () => {
     vi.useRealTimers();
   });
 
+  it('makes one fullscreen request from the click and keeps the selected layout on denial', async () => {
+    const { fixture, board } = setup();
+    board.changeLayout('map');
+    fixture.detectChanges();
+    const root = document.documentElement;
+    const previous = Object.getOwnPropertyDescriptor(root, 'requestFullscreen');
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let deny!: (error: Error) => void;
+    const pending = new Promise<void>((_, reject) => (deny = reject));
+    const request = vi.fn(() => pending);
+    Object.defineProperty(root, 'requestFullscreen', { configurable: true, value: request });
+    try {
+      const button: HTMLButtonElement = fixture.nativeElement.querySelector(
+        '[aria-label="Enter browser full screen"]',
+      );
+      button.click();
+      expect(request).toHaveBeenCalledExactlyOnceWith({ navigationUI: 'hide' });
+      fixture.detectChanges();
+      expect(button.disabled).toBe(true);
+      await board.fullscreen();
+      expect(request).toHaveBeenCalledOnce();
+
+      deny(new TypeError('Disallowed by permissions policy'));
+      await pending.catch(() => undefined);
+      fixture.detectChanges();
+      expect(button.disabled).toBe(false);
+      expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Map & Attendance');
+      expect(fixture.nativeElement.querySelector('.tv-fullscreen-message').textContent).toContain(
+        'Browser full screen is unavailable. TV mode is still active.',
+      );
+    } finally {
+      warning.mockRestore();
+      if (previous) Object.defineProperty(root, 'requestFullscreen', previous);
+      else Reflect.deleteProperty(root, 'requestFullscreen');
+    }
+  });
+
   it('rotates through every visit, pauses, and resumes without scrolling', () => {
     const { fixture, board } = setup();
     const shown = new Set<string>();
@@ -237,6 +274,70 @@ describe('ECM TV wallboard', () => {
     board.selectView('Confirmed missed');
     expect(board.rows()).toEqual([]);
     fixture.destroy();
+  });
+  it('shows manual verification independently of GPS and keeps awaiting check-in distinct', () => {
+    const verifiedLocation = {
+      latitude: null,
+      longitude: null,
+      accuracyMetres: 6,
+      state: 'verified' as const,
+      distanceMetres: 12,
+      permittedMetres: 100,
+    };
+    const recorded: WorkerMonitoring = {
+      personId: 'carer',
+      name: 'Care worker',
+      checkInAt: '2026-10-07T07:08:00Z',
+      checkOutAt: '2026-10-07T07:19:00Z',
+      arrivalOffsetMinutes: 8,
+      actualMinutes: 11,
+      arrival: 'slightly-late',
+      state: 'completed',
+      checkInLocation: verifiedLocation,
+      checkOutLocation: verifiedLocation,
+    };
+    const monitored = (id: string, worker: WorkerMonitoring): MonitoredVisit => ({
+      ...visit(id),
+      monitoring: { state: worker.state, plannedMinutes: 45, concerns: [], workers: [worker] },
+    });
+    data.set({
+      visits: [
+        monitored('manual', {
+          ...recorded,
+          manualCorrection: true,
+          checkInLocation: null,
+          checkOutLocation: null,
+        }),
+        monitored('gps', recorded),
+        monitored('awaiting', {
+          ...recorded,
+          state: 'missing-check-in',
+          arrival: null,
+          arrivalOffsetMinutes: null,
+          actualMinutes: null,
+          checkInAt: null,
+          checkOutAt: null,
+          checkInLocation: null,
+          checkOutLocation: null,
+        }),
+      ],
+      clients: [],
+    });
+
+    const { fixture } = setup();
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll('tbody.tv-visit-card tr'),
+    ) as HTMLElement[];
+    const row = (id: string) =>
+      rows.find((element) => element.textContent?.includes(`Client ${id}`))!;
+
+    expect(row('manual').textContent).toContain('Manually verified');
+    expect(row('manual').querySelectorAll('.tv-actual .tv-gps-warning')).toHaveLength(2);
+    expect(row('manual').textContent).toContain('GPS missing');
+    expect(row('gps').textContent).toContain('Within permitted distance · 12 m');
+    expect(row('gps').textContent).not.toContain('Manually verified');
+    expect(row('awaiting').textContent).toContain('No check-in recorded');
+    expect(row('awaiting').textContent).not.toMatch(/Manually verified|GPS missing/);
   });
   it('keeps attendance visible when the map is unavailable to the viewer', () => {
     const { fixture, board } = setup();

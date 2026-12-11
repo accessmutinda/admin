@@ -39,8 +39,17 @@ import { PackageHandoff } from './care-plan.models';
           : 'Simulated handoff only. These steps do not alter recurring calls or published allocations.'
       }}
     </p>
-    @if (error() || (connected() && api.error())) {
-      <p class="message error" role="alert">{{ error() || api.error() }}</p>
+    @if (connected() && api.handoffLoadError(); as loadError) {
+      <p class="message error" role="alert">{{ loadError }}</p>
+      @if (api.canRead() && !api.loading()) {
+        <button type="button" class="button" (click)="api.connect(clientId())">
+          Retry loading handoffs
+        </button>
+      }
+    } @else if (error()) {
+      <p class="message error" role="alert">{{ error() }}</p>
+    } @else if (connected() && !queueLoaded()) {
+      <p class="message" role="status">Loading care-package handoffs…</p>
     }
     @if (notice()) {
       <p class="message success" role="status">{{ notice() }}</p>
@@ -110,13 +119,15 @@ import { PackageHandoff } from './care-plan.models';
         }
       </article>
     } @empty {
-      <p>
-        {{
-          connected()
-            ? 'No authorised care-plan recommendations are awaiting a rota update.'
-            : 'No authorised recommendations yet. Save a package change in the care-plan review, then ask a different manager to authorise it.'
-        }}
-      </p>
+      @if (queueLoaded()) {
+        <p>
+          {{
+            connected()
+              ? 'No authorised care-plan recommendations are awaiting a rota update.'
+              : 'No authorised recommendations yet. Save a package change in the care-plan review, then ask a different manager to authorise it.'
+          }}
+        </p>
+      }
     }
   </section>`,
 })
@@ -147,20 +158,23 @@ export class CarePlanPackageHandoffs {
   protected notes: Record<string, string> = {};
   protected readonly error = signal('');
   protected readonly notice = signal('');
-  protected readonly rows = computed(() =>
-    this.connected()
-      ? this.api.handoffRows()
-      : this.service.care
-          .clients()
-          .filter((client) => !this.clientId() || client.id === this.clientId())
-          .flatMap((client) =>
-            (client.file?.carePlan?.packageHandoffs || []).map((handoff) => ({
-              client,
-              handoff,
-              revision: client.file!.carePlan!.revision,
-            })),
-          ),
+  protected readonly queueLoaded = computed(
+    () => !this.connected() || this.api.handoffsLoaded(this.clientId()),
   );
+  protected readonly rows = computed(() => {
+    if (!this.queueLoaded()) return [];
+    if (this.connected()) return this.api.handoffRows();
+    return this.service.care
+      .clients()
+      .filter((client) => !this.clientId() || client.id === this.clientId())
+      .flatMap((client) =>
+        (client.file?.carePlan?.packageHandoffs || []).map((handoff) => ({
+          client,
+          handoff,
+          revision: client.file!.carePlan!.revision,
+        })),
+      );
+  });
   protected async advance(clientId: string, handoff: PackageHandoff, revision: number) {
     this.notice.set('');
     const service = this.connected() ? this.api : this.service;

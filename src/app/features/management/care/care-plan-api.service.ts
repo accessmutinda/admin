@@ -22,6 +22,7 @@ export class CarePlanApi {
   readonly unavailable = signal<string[]>([]);
   private readonly denied = signal(false);
   private readonly target = signal<string | null>(null);
+  private readonly loaded = signal<{ id: string; scope: string } | null>(null);
   private readonly source = signal<CarePlanWorkspaceRead | null>(null);
   private readonly selectedClient = signal<RotaClient | null>(null);
   readonly registerRows = signal<any[]>([]);
@@ -84,6 +85,7 @@ export class CarePlanApi {
     });
   }
   private clear() {
+    this.loaded.set(null);
     this.source.set(null);
     this.selectedClient.set(null);
     this.registerRows.set([]);
@@ -108,6 +110,20 @@ export class CarePlanApi {
       this.records.allowed() &&
       this.records.access.can('care', 'planning', 'read')
     );
+  }
+  readonly handoffLoadError = computed(() => {
+    if (this.target() === null) return '';
+    if (
+      !this.records.access.can('care', 'planning', 'read') &&
+      this.records.access.submoduleEnabled('care', 'planning') === false
+    ) {
+      return 'The Care Planning submodule is disabled for this workspace.';
+    }
+    return this.error();
+  });
+  handoffsLoaded(id: string) {
+    const loaded = this.loaded();
+    return loaded?.id === id && loaded.scope === this.scope() && !this.loading() && this.canRead();
   }
   can(action: string) {
     return this.canRead() && this.records.access.can('care', 'planning', action);
@@ -238,6 +254,7 @@ export class CarePlanApi {
   }
   async load(id = this.target() || '', scope = this.scope()): Promise<void> {
     const generation = ++this.generation;
+    this.loaded.set(null);
     for (const url of this.urls) URL.revokeObjectURL(url);
     this.urls.clear();
     this.photoUrls.clear();
@@ -329,6 +346,7 @@ export class CarePlanApi {
         this.registerMetrics.set(metrics as any);
         void this.attachRegisterPhotos(rows, scope, generation);
       }
+      this.loaded.set({ id, scope });
     } catch (error) {
       if (!this.destroyed && scope === this.scope() && generation === this.generation) {
         this.source.set(null);

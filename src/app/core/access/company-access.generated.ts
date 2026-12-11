@@ -33,11 +33,13 @@ export type ModuleConfigurationChange = {
 };
 
 export type CompanyAccessContext = {
+  branch_ids?: string[] | null;
   company_id: string;
   company_active: boolean;
   platform: boolean;
   revision: number;
   enabled_modules: string[];
+  enabled_submodules?: string[];
   roles: {
     id: string;
     code: string;

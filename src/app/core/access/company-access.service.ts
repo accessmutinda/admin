@@ -357,6 +357,14 @@ export class CompanyAccessService {
     this.inFlight = { id, generation, promise };
     return promise;
   }
+  submoduleEnabled(module: string, submodule: string): boolean | undefined {
+    const context = this.context();
+    if (!context || context.company_id !== this.companyId()) return undefined;
+    const code = MODULE_CODES[module] ?? module;
+    return context.enabled_modules.includes(code) &&
+      context.enabled_submodules?.includes(`${code}.${submodule}`);
+  }
+
   can(module: string, submodule = '*', action = 'read'): boolean {
     if (this.auth.isSuperAdmin()) return true;
     const context = this.context();

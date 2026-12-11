@@ -20,18 +20,30 @@ const setupActions: Partial<Record<SetupAreaKey, string>> = {
   imports: [RouterLink],
   template: `
     @if (setupPending() || profileAction()) {
-      <section class="setup-banner" aria-label="Complete company setup">
+      <section class="setup-banner" [class.setup-compact]="compact()" aria-label="Complete company setup">
         <div class="setup-copy">
           @if (setupPending()) {
             <strong>{{ company().name }} · Setup Completion {{ completion() }}%</strong>
             <progress [value]="completion()" max="100" aria-label="Company setup completion"></progress>
-            @if (remaining().length) {
+            @if (!compact() && remaining().length) {
               <small>Remaining setup · {{ remaining().join(' · ') }}</small>
             }
           } @else {
             <strong>{{ company().name }} · Profile Completion{{ company().profileCompletion == null ? '' : ' ' + company().profileCompletion + '%' }}</strong>
           }
-          @if (profileAction(); as action) {
+          @if (compact()) {
+            @if (remaining().length || profileAction()) {
+              <details class="setup-details">
+                <summary>Setup details</summary>
+                @if (remaining().length) {
+                  <small>Remaining setup · {{ remaining().join(' · ') }}</small>
+                }
+                @if (profileAction(); as action) {
+                  <small>{{ action.guidance }}</small>
+                }
+              </details>
+            }
+          } @else if (profileAction(); as action) {
             <small>{{ action.guidance }}</small>
           }
         </div>
@@ -83,6 +95,27 @@ const setupActions: Partial<Record<SetupAreaKey, string>> = {
     small {
       flex-basis: 100%;
     }
+    .setup-compact {
+      align-items: flex-start;
+      gap: 6px 12px;
+      padding: 4px 8px;
+      margin-bottom: 8px;
+    }
+    .setup-compact .setup-copy {
+      gap: 4px 8px;
+      min-height: 30px;
+    }
+    .setup-details summary {
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .setup-details[open] {
+      flex-basis: 100%;
+    }
+    .setup-details small {
+      display: block;
+      margin-top: 4px;
+    }
     a {
       display: inline-flex;
       align-items: center;
@@ -120,6 +153,7 @@ const setupActions: Partial<Record<SetupAreaKey, string>> = {
 })
 export class CompanySetupBanner {
   readonly company = input.required<Company>();
+  readonly compact = input(false);
   protected readonly completion = computed(() => companySetupCompletion(this.company()));
   protected readonly setupPending = computed(() => this.completion() != null && this.completion()! < 100);
   protected readonly profileAction = computed(() => completeCompanyProfileAction(this.company()));

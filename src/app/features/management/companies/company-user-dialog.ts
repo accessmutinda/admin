@@ -16,6 +16,8 @@ export interface CompanyUserDialogData {
   mode: 'invite' | 'edit' | 'delete';
   initialRole?: string;
   member?: Member;
+  branches?: { id: string; name: string }[];
+  branchIds?: string[] | null;
 }
 @Component({
   selector: 'cv-company-user-dialog',
@@ -117,7 +119,35 @@ export interface CompanyUserDialogData {
                 <mat-option [value]="option">{{ option }}</mat-option>
               }
             </mat-select>
-            <p>Changes update this company's role and membership status.</p>
+            @if (data.branches) {
+              <label for="cm-user-branch-scope">Care records access</label>
+              <mat-select
+                cvSelect
+                id="cm-user-branch-scope"
+                name="branchScope"
+                aria-label="Care records access"
+                [(ngModel)]="branchRestricted"
+              >
+                <mat-option [value]="false">Company-wide</mat-option>
+                <mat-option [value]="true">Selected branches</mat-option>
+              </mat-select>
+              @if (branchRestricted) {
+                <label for="cm-user-branches">Authorised branches</label>
+                <mat-select
+                  cvSelect
+                  multiple
+                  id="cm-user-branches"
+                  name="branches"
+                  aria-label="Authorised branches"
+                  [(ngModel)]="branchIds"
+                >
+                  @for (branch of data.branches; track branch.id) {
+                    <mat-option [value]="branch.id">{{ branch.name }}</mat-option>
+                  }
+                </mat-select>
+                <small>An empty selection grants access to no branches.</small>
+              }
+            }
           } @else {
             <p class="cm-user-delivery-note">
               <span class="material-symbols-outlined" aria-hidden="true">info</span>Queues a company
@@ -173,6 +203,8 @@ export class CompanyUserDialog {
   protected email = '';
   protected role = '';
   protected status = this.data.member?.status === 'Active' ? 'Active' : 'Suspended';
+  protected branchRestricted = Array.isArray(this.data.branchIds);
+  protected branchIds = [...(this.data.branchIds ?? [])];
   private readonly invitationKey = crypto.randomUUID();
   constructor() {
     this.dialog.disableClose = false;
@@ -233,9 +265,18 @@ export class CompanyUserDialog {
         if (this.data.mode === 'delete') {
           await this.auth.api(`${base}/memberships/${member.id}/revoke`, {}, 'POST', headers);
         } else {
+          const branchIds = this.branchRestricted ? [...this.branchIds].sort() : null;
+          const previousBranches = this.data.branchIds ? [...this.data.branchIds].sort() : null;
           await this.auth.api(
             `${base}/memberships/${member.id}`,
-            { role_code: this.role, status: this.status.toLowerCase() },
+            {
+              role_code: this.role,
+              status: this.status.toLowerCase(),
+              ...(this.data.branches &&
+              JSON.stringify(branchIds) !== JSON.stringify(previousBranches)
+                ? { branch_ids: branchIds }
+                : {}),
+            },
             'PATCH',
             headers,
           );

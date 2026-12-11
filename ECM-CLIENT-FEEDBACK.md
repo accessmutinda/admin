@@ -1,6 +1,6 @@
 # ECM client feedback checklist
 
-All written requirements are accepted for correction. The ten referenced concepts were unavailable in the supplied attachment. Existing CareVerity branding and workspace navigation govern the implementation.
+The ten supplied roster and ECM concepts were reviewed against the written requirements. The implementation uses the existing CareVerity workspace, permissions and visit records.
 
 ## P0 · Care packages, visit generation and cover
 
@@ -10,13 +10,13 @@ All written requirements are accepted for correction. The ten referenced concept
 - [x] Show ongoing packages and support closure or temporary suspension with a reason. Preserve original visits and audit history.
 - [x] Reconcile all calls and distinguish zero, partial and full cover. Include partial cover in Needs Cover.
 - [x] Verify company isolation and PostgreSQL row security with a non-owner database role.
-- [ ] Add branch-scoped authorisation once the service-user record has an authoritative branch and the access catalogue supports branch grants.
+- [x] Assign an authoritative branch on the service-user profile. Set company-wide or selected-branch access on the coordinator’s membership and enforce that scope in the directory, roster, publishing, Live ECM, audit and exports.
 
 ## P1 · Staffing and publishing
 
-- [x] Explain suggestions using recorded eligibility, commitments, continuity, hours and available proximity data.
+- [x] Explain suggestions using recorded eligibility, commitments, continuity, hours and available proximity data. Check road estimates when the routing provider and authorised coordinates are available.
 - [x] Keep staffing controls in the main visit drawer and move scheduling and task fields under an expandable section.
-- [x] Preview bulk proposals per visit, explain unresolved calls and revalidate approvals before writing.
+- [x] Preview bulk proposals per visit, explain unresolved calls and revalidate availability, conflicts and available route estimates before committing the batch.
 - [x] Verify that publishing changes publication state independently of cover.
 - [ ] Validate road travel estimates against a configured routing provider with authorised location data.
 
@@ -33,9 +33,10 @@ All written requirements are accepted for correction. The ten referenced concept
 ## P2 · Roster presentation
 
 - [x] Keep date, service user, carer, call type, cover and location accessible. Collapse advanced filters.
-- [x] Read the same visit records in Timeline, List and Staff views. Retain monthly planning.
-- [x] Show staffing counts, publication state and allocation actions in the list.
-- [ ] Complete the responsive and keyboard acceptance sweep.
+- [x] Read the same visit records in the grouped daily Timeline and daily or weekly List and Staff views. Retain monthly planning and expose the roster directly in the sidebar.
+- [x] Show staffing counts, publication state and allocation actions in the list. Include cancelled records through the advanced filter.
+- [x] Confirm the List view fits a 390 px viewport and its cover filters respond to the keyboard.
+- [ ] Complete the broader device and accessibility acceptance sweep.
 
 ## Screen structure
 
@@ -66,13 +67,17 @@ Davis Mutuku coordinates engineering completion. The care coordinator and regist
 
 ## Test environment
 
-The local workspace uses an isolated PostgreSQL restore from the newest usable local CareVerity application database found. The restored data had no service users or visits. Fictional service users and carers were added for this run. The original source database was preserved.
+The 10 December 2026 run reused the existing local PostgreSQL QA database, `careverity_feedback`. The Angular frontend at `http://127.0.0.1:4200` uses the local API proxy to reach the Django backend at `http://127.0.0.1:6536`. The acceptance run used fictional service users and carers.
+
+The regression runs passed 216 frontend tests and nine focused backend tests. Browser verification covered the roster views, the cover queue, the create-call form, bulk preview, keyboard filtering and Live Dashboard navigation. The local database contains the monitoring template required by ECM.
 
 The application generates a 31-day initial planning window. Schedule `manage.py generate_roster_visits --company <workspace-id> --actor <authorised-service-principal-id>` daily for rolling production coverage. The command runs in the workspace scope and records its actor. The production schedule still needs configuration.
 
 Closure treats the end date as the last day of care. It cancels later visits, subject to existing attendance evidence. Suspension cancels future visits within the chosen inclusive period and preserves visits outside it.
 
-The local API run and PostgreSQL regression checks covered recurring creation, partial cover, suggestion approval, publishing, suspension, clock overlap and attendance correction. Use Alex Fielding (reference ECMQA-ef68f) on 7 December 2026 to review the published morning visit, corrected attendance and remaining draft calls. Routing estimates, branch authorisation and the full device review remain open.
+The local API run and PostgreSQL regression checks covered recurring creation, partial cover, suggestion approval, publishing, suspension, clock overlap and attendance correction. Use Alex Fielding (reference ECMQA-637e0) on 10 December 2026 to review the four scheduled calls, the published morning visit and its corrected attendance. Production routing estimates and the wider device review remain open.
+
+In CareVerity ECM QA, the East and West branch coordinators each see their assigned fictional service user, one draft and one published visit on 10 December 2026. The company-wide coordinator sees both branches. Existing service users without a branch assignment remain visible to company-wide users until an authorised administrator assigns a branch.
 
 ## Academy QA observations
 
