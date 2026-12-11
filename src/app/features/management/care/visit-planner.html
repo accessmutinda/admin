@@ -323,6 +323,17 @@
                 </div>
                 <div class="care-actions">
                   @if (service.can('edit')) {
+                    @let smartVisit =
+                      selected().length === 1 ? visitById(selected()[0]) : undefined;
+                    <a
+                      class="care-button"
+                      routerLink="/manage/rota/smart-allocation"
+                      [queryParams]="{
+                        date: smartVisit?.date || anchor(),
+                        visit: smartVisit?.id,
+                      }"
+                      >Smart Allocation</a
+                    >
                     <button
                       class="care-button"
                       (click)="prepareAuto()"
@@ -1237,6 +1248,17 @@
                 @if (canReviewCover(visit)) {
                   <section class="care-wide planner-review" aria-label="Cover candidates">
                     <h3>Smart allocation</h3>
+                    @if (
+                      service.can('edit') &&
+                      visit.staffIds.length < visit.carers &&
+                      !visit.attendance.length
+                    ) {
+                      <a
+                        routerLink="/manage/rota/smart-allocation"
+                        [queryParams]="{ date: visit.date, visit: visit.id }"
+                        >Open Smart Allocation for this visit</a
+                      >
+                    }
                     <p>
                       Review eligible carers and compare travel within the visit times shown above.
                     </p>

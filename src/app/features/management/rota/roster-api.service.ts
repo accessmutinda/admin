@@ -774,6 +774,20 @@ export class RosterApi {
       reason,
     });
   }
+  approveSuggestedVisit(
+    visit: RotaVisit,
+    staffIds: string[],
+    reason: string,
+  ): Promise<string | null> {
+    return this.mutate(
+      '/allocations',
+      { plans: [{ id: visit.id, staffIds, etag: visit.etag }], reason },
+      'POST',
+      undefined,
+      false,
+      true,
+    );
+  }
   async publish(ids: string[], versions?: Record<string, string>): Promise<string | null> {
     return this.mutate(
       '/publish',

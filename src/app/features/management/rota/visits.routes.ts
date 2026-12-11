@@ -37,6 +37,13 @@ export const VISITS_ROUTES: Routes = [
     canDeactivate: [(component: { canLeave: () => boolean }) => component.canLeave()],
     loadComponent: () => import('../care/visit-planner').then((m) => m.VisitPlanner),
   },
+  {
+    path: 'smart-allocation',
+    title: 'Smart Allocation · CareVerity',
+    data: { module: 'Care delivery', visitsWorkspace: true },
+    canDeactivate: [(component: { canLeave: () => boolean }) => component.canLeave()],
+    loadComponent: () => import('./smart-allocation').then((m) => m.SmartAllocation),
+  },
   ...['call-packages', 'publishing', 'history'].map((section) => ({
     path: section,
     data: { module: 'Care delivery', rotaSection: section, visitsWorkspace: true },

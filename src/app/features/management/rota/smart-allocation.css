@@ -1,0 +1,256 @@
+:host {
+  font-size: 13px;
+}
+
+.care-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.allocation-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  counter-reset: allocation-step;
+}
+
+.allocation-steps li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid #dfe8ef;
+  border-radius: 7px;
+  padding: 9px;
+  background: #f9fbfd;
+  font-weight: 700;
+}
+
+.allocation-steps li::before {
+  counter-increment: allocation-step;
+  content: counter(allocation-step);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  background: #e8eef5;
+  border-radius: 50%;
+}
+
+.allocation-steps li[aria-current] {
+  background: #eaf4fd;
+  border-color: #94bbeb;
+}
+
+.allocation-steps li[aria-current]::before {
+  background: #17569a;
+  color: #fff;
+}
+
+.allocation-workspace {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.allocation-workspace > .care-panel {
+  padding: 14px;
+}
+
+.visit-picker > label,
+.assignment form > label {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  font-weight: 700;
+}
+
+.visit-picker input,
+.visit-picker select,
+.assignment textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid #bbcddc;
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.visit-summary {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #e2ebf4;
+  border-radius: 7px;
+  background: #f5f9fd;
+  overflow-wrap: anywhere;
+}
+
+.visit-summary h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.visit-summary p {
+  margin: 4px 0;
+}
+
+.visit-summary dt {
+  font-weight: 700;
+}
+
+.visit-summary dd {
+  margin: 2px 0 10px;
+}
+
+.coverage,
+.candidate-rank {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 12px;
+  background: #e2edf9;
+}
+
+.recommendation,
+.allocation-notice,
+.allocation-error {
+  border-radius: 7px;
+  padding: 10px;
+}
+
+.recommendation {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.recommendation,
+.allocation-notice {
+  background: #e9f8ee;
+  border: 1px solid #b9dfc6;
+  color: #155536;
+}
+
+.allocation-error {
+  background: #fff1ee;
+  border: 1px solid #e4b6aa;
+  color: #842c1d;
+}
+
+.recommendation p {
+  margin: 4px 0 0;
+}
+
+.candidate-table {
+  margin-top: 8px;
+  overflow-x: auto;
+}
+
+.candidate-table table {
+  min-width: 600px;
+}
+
+.candidate-table th,
+.candidate-table td {
+  padding: 8px 7px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.candidate-table th[scope='row'] {
+  font-size: 13px;
+}
+
+.candidate-table td small,
+.candidate-table th small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+}
+
+.candidate-issues {
+  margin: 0;
+  padding-inline-start: 15px;
+}
+
+.top-candidate > * {
+  background: #f2faf5;
+}
+
+.picked-candidate > * {
+  background: #edf6ff;
+}
+
+.candidate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+}
+
+.candidate-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.candidate-rota {
+  color: #144f90;
+}
+
+.issue-text {
+  color: #842c1d;
+}
+
+.candidate-hint {
+  color: #536578;
+}
+
+.assignment {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #e3ebf0;
+}
+
+.assignment form {
+  width: 100%;
+}
+
+.assignment .care-actions {
+  justify-content: flex-end;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 1120px) {
+  .allocation-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 500px) {
+  .allocation-steps li {
+    flex-direction: column;
+    text-align: center;
+  }
+}

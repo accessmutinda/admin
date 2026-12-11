@@ -246,6 +246,9 @@ export class VisitPlanner {
   );
   protected readonly today = londonDate();
   protected readonly anchor = signal(this.today);
+  protected visitById(id: string): RotaVisit | undefined {
+    return this.service.data().visits.find((visit) => visit.id === id);
+  }
   protected readonly view = signal('List');
   protected readonly scheduleLength = signal<'Day' | 'Week'>('Week');
   protected readonly singleDay = computed(

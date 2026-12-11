@@ -586,6 +586,7 @@ export class ManagementLayout {
   protected readonly visitsLinks = [
     { path: '/manage/rota/overview', label: 'Overview', icon: 'dashboard' },
     { path: '/manage/rota/planner', label: 'Roster & Allocations', icon: 'calendar_month' },
+    { path: '/manage/rota/smart-allocation', label: 'Smart Allocation', icon: 'auto_awesome' },
     { path: '/manage/rota/call-packages', label: 'Call packages', icon: 'event_repeat' },
     { path: '/manage/rota/publishing', label: 'Publishing', icon: 'publish' },
     { path: '/manage/rota/history', label: 'History & audit', icon: 'history' },
