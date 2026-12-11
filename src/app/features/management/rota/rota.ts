@@ -558,15 +558,22 @@ export class Rota {
     const { from, to } = this.schedulePeriod();
     void this.loadPeriod(from, to);
   }
-  private openedNewCall = false;
+  private openedCallFromLink = false;
+  protected readonly linkedCall = this.route.snapshot.queryParamMap.get('callPackage');
   private async loadCallPackages(client: string): Promise<void> {
+    if (!(await this.service.loadPackages(client)) || this.openedCallFromLink) return;
     if (
-      (await this.service.loadPackages(client)) &&
-      this.route.snapshot.queryParamMap.get('newCall') === 'true' &&
-      this.service.can('create') &&
-      !this.openedNewCall
+      this.linkedCall &&
+      this.service.can('edit') &&
+      this.clientCalls(client).some((call) => call.id === this.linkedCall)
     ) {
-      this.openedNewCall = true;
+      this.openedCallFromLink = true;
+      await this.open('call', this.linkedCall);
+    } else if (
+      this.route.snapshot.queryParamMap.get('newCall') === 'true' &&
+      this.service.can('create')
+    ) {
+      this.openedCallFromLink = true;
       await this.open('call');
     }
   }
@@ -627,7 +634,7 @@ export class Rota {
   protected lifecycle = this.blankLifecycle();
   private blankLifecycle() {
     return {
-      action: 'close' as 'close' | 'suspend',
+      action: 'stop' as 'stop' | 'close' | 'suspend',
       startsOn: '',
       endsOn: '',
       category: '',
@@ -657,17 +664,18 @@ export class Rota {
     const generation = this.openGeneration;
     const { action, startsOn, endsOn, category, detail } = this.lifecycle;
     if (
-      !validVacancyDate(endsOn) ||
+      (action !== 'stop' && !validVacancyDate(endsOn)) ||
       (action === 'suspend' && !validVacancyDate(startsOn)) ||
       !category ||
       (category === 'Other' && !detail.trim())
     ) {
-      this.error.set('Enter the lifecycle dates and reason.');
+      this.error.set(action === 'stop' ? 'Select a reason to stop this call.' : 'Enter the dates and reason.');
       return;
     }
-    const error = await this.service.transitionPackage(this.call, action, {
+    const error = await this.service.transitionPackage(this.call, action === 'stop' ? 'close' : action, {
+      immediate: action === 'stop' ? true : undefined,
       startsOn: action === 'suspend' ? startsOn : undefined,
-      endsOn,
+      endsOn: action === 'stop' ? undefined : endsOn,
       category,
       detail,
     });
@@ -676,7 +684,11 @@ export class Rota {
     if (!error) {
       this.modal.set('');
       this.toast.success(
-        action === 'close' ? 'Package closure recorded.' : 'Package suspension recorded.',
+        action === 'stop'
+          ? 'Recurring call stopped.'
+          : action === 'close'
+            ? 'Package closure recorded.'
+            : 'Package suspension recorded.',
       );
     }
   }

@@ -1449,6 +1449,13 @@
               <p class="care-error" role="alert">{{ error() }}</p>
             }
             <footer>
+              @if (draft && (modal() === 'view' || modal() === 'visit') && canStopCall(draft)) {
+                <a
+                  class="care-button"
+                  routerLink="/manage/rota/call-packages"
+                  [queryParams]="{ client: draft.clientId, callPackage: draft.callId }"
+                >Manage recurring visits</a>
+              }
               <button class="care-button" type="button" (click)="close()">Cancel</button>
               @if (confirmingSuggestions()) {
                 <button

@@ -724,7 +724,7 @@ export class RosterApi {
   transitionPackage(
     call: RotaCall,
     action: 'close' | 'suspend',
-    body: { startsOn?: string; endsOn: string; category: string; detail: string },
+    body: { startsOn?: string; endsOn?: string; immediate?: boolean; category: string; detail: string },
   ): Promise<string | null> {
     return this.mutate('/call-packages/' + call.id + '/' + action, body, 'POST', call.etag);
   }

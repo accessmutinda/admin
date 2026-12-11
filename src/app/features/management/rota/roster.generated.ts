@@ -1102,7 +1102,8 @@ export type RosterPublishingMetrics = {
 
 export type RosterPackageTransition = {
   startsOn?: string;
-  endsOn: string;
+  endsOn?: string;
+  immediate?: boolean;
   category:
     | 'Hospitalised'
     | 'Moved away'

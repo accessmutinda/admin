@@ -1406,13 +1406,19 @@
                 "
               />Active call package</label
             >
-            @if (callHadRecurrence && call.active && service.can('archive')) {
-              <details class="full-width">
-                <summary>End or suspend recurring care</summary>
+            @if (
+              callHadRecurrence &&
+              call.active &&
+              (!call.endsOn || call.endsOn >= today) &&
+              service.can('archive')
+            ) {
+              <details class="full-width" [open]="linkedCall === call.id">
+                <summary>Stop or suspend recurring visits</summary>
                 <div class="call-check-row">
                   <label
                     >Action<select name="lifecycleAction" [(ngModel)]="lifecycle.action">
-                      <option value="close">End package</option>
+                      <option value="stop">Stop now</option>
+                      <option value="close">Schedule an end date</option>
                       <option value="suspend">Suspend temporarily</option>
                     </select></label
                   >
@@ -1424,10 +1430,12 @@
                         [(ngModel)]="lifecycle.startsOn"
                     /></label>
                   }
-                  <label
-                    >{{ lifecycle.action === 'close' ? 'Last day of care' : 'Suspend through' }}
-                    <input type="date" name="lifecycleEnd" [(ngModel)]="lifecycle.endsOn" />
-                  </label>
+                  @if (lifecycle.action !== 'stop') {
+                    <label
+                      >{{ lifecycle.action === 'close' ? 'Last day of care' : 'Suspend through' }}
+                      <input type="date" name="lifecycleEnd" [(ngModel)]="lifecycle.endsOn" />
+                    </label>
+                  }
                   <label
                     >Reason<select name="lifecycleReason" [(ngModel)]="lifecycle.category">
                       <option value="">Select a reason</option>
@@ -1446,8 +1454,13 @@
                   </label>
                 </div>
                 <p>
-                  Future visits in the affected period will be cancelled. Past visits and audit
-                  history are preserved.
+                  @if (lifecycle.action === 'stop') {
+                    Upcoming visits will be cancelled, including any later today.
+                    Visits already started and their history are preserved.
+                  } @else {
+                    Future visits in the affected period will be cancelled. Past visits and audit
+                    history are preserved.
+                  }
                 </p>
                 <button
                   class="button"
@@ -1455,7 +1468,13 @@
                   [disabled]="service.saving()"
                   (click)="saveLifecycle()"
                 >
-                  Confirm {{ lifecycle.action === 'close' ? 'closure' : 'suspension' }}
+                  {{
+                    lifecycle.action === 'stop'
+                      ? 'Stop recurring visits'
+                      : lifecycle.action === 'close'
+                        ? 'Confirm end date'
+                        : 'Confirm suspension'
+                  }}
                 </button>
               </details>
             }

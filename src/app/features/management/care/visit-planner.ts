@@ -1273,6 +1273,19 @@ export class VisitPlanner {
       .data()
       .calls.filter((c) => c.clientId === this.plan.clientId && c.active && c.scheduleRecorded);
   }
+  protected canStopCall(visit: RotaVisit): boolean {
+    return (
+      this.service.can('archive') &&
+      this.service.can('edit') &&
+      this.service.data().calls.some(
+        (call) =>
+          call.id === visit.callId &&
+          call.active &&
+          !!call.beginsOn &&
+          (!call.endsOn || call.endsOn >= this.today),
+      )
+    );
+  }
   protected async prepareAuto(bulk = false): Promise<void> {
     if (
       !this.service.can('edit') ||
