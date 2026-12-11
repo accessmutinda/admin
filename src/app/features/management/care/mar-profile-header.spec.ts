@@ -106,9 +106,10 @@ describe('Service user profile header', () => {
       'Full Name',
       'Date of Birth',
       'NHS Number',
-      'Service User ID',
+      'Phone',
     ]);
-    expect(details?.textContent).toContain('DEMO-1');
+    expect(details?.textContent).toContain('07700 900123');
+    expect(details?.textContent).not.toContain('DEMO-1');
     expect(details?.textContent).toContain('12 Feb 1948');
     expect(details?.querySelector('#client-record-name + .badge.success')?.textContent).toBe(
       'Active',
@@ -127,6 +128,10 @@ describe('Service user profile header', () => {
     const providerDialog = providerCard.querySelector('dialog')!;
     expect(userDialog.querySelectorAll('th')).toHaveLength(10);
     expect(userDialog.textContent).toContain('Demo Road');
+    const idRow = [...userDialog.querySelectorAll('tr')].find(
+      (row) => row.querySelector('th')?.textContent === 'Service User ID',
+    );
+    expect(idRow?.querySelector('td')?.textContent?.trim()).toBe('DEMO-1');
     const phoneRow = [...userDialog.querySelectorAll('tr')].find(
       (row) => row.querySelector('th')?.textContent === 'Phone',
     );
@@ -135,6 +140,7 @@ describe('Service user profile header', () => {
     fixture.componentRef.setInput('client', { ...client, phone: '' });
     fixture.detectChanges();
     expect(phoneRow?.querySelector('td')?.textContent?.trim()).toBe('Not recorded');
+    expect(details?.querySelector('tr:last-child td')?.textContent?.trim()).toBe('Not recorded');
     expect(providerDialog.querySelectorAll('th')).toHaveLength(7);
     const provider = providerDialog.textContent;
     expect(provider).toContain('Recorded Provider');
