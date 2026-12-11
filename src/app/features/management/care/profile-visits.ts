@@ -298,7 +298,6 @@ export class ProfileVisits {
     return {
       callIds: [] as string[],
       from: this.start(),
-      to: '',
       weekdays: [1, 2, 3, 4, 5, 6, 0],
       time: '08:00',
       duration: 30,
@@ -328,10 +327,7 @@ export class ProfileVisits {
         time: call.start,
         duration: (minutes(call.end) - minutes(call.start) + 1440) % 1440,
         weekdays: [...call.weekdays],
-        primary: call.regularStaffIds[0] ?? '',
-        backup: call.backupStaffId ?? '',
         doubleUp: call.carers === 2,
-        second: call.regularStaffIds[1] ?? '',
         medication: call.skills.includes('medication'),
         notes: call.tasks,
       });
@@ -360,7 +356,7 @@ export class ProfileVisits {
       this.client().id,
       f.callIds,
       f.from,
-      f.to || null,
+      null,
       (f.doubleUp ? [f.primary, f.second] : [f.primary]).filter(Boolean),
       f.temporary ? 'Temporary' : 'Regular',
       {
@@ -378,7 +374,11 @@ export class ProfileVisits {
     this.error.set(error ?? '');
     if (!error) {
       this.anchor.set(f.from);
-      this.notice.set('Visits saved as drafts. Any open carer places remain in Needs Cover.');
+      this.notice.set(
+        f.temporary
+          ? 'Visit saved as a draft for the start date. Any open carer places remain in Needs Cover.'
+          : 'Recurring visits saved as drafts. They continue on the selected days until the call is stopped.',
+      );
       this.reset();
     }
   }

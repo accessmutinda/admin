@@ -66,7 +66,7 @@
                 <option value="Month">Month</option>
               </select>
             </label>
-            @if (service.can('create')) {
+            @if (service.can('create') && !overviewView) {
               <button class="care-button primary" [disabled]="service.saving()" (click)="create()">
                 <span class="material-symbols-outlined" aria-hidden="true">add</span>Add Visit
               </button>

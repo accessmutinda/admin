@@ -225,21 +225,20 @@ describe('Service user visits and allocation', () => {
     expect(editor.draft).toBeNull();
   });
   it.each([
-    { endDate: '', expectedEnd: null },
-    { endDate: '2026-11-18', expectedEnd: '2026-11-18' },
-  ])('saves an allocation with end date "$endDate" and disables confirmation while saving', async ({
-    endDate,
-    expectedEnd,
+    { primary: '', staffIds: [] as string[] },
+    { primary: 'carer-1', staffIds: ['carer-1'] },
+  ])('saves the start date without an end date and carer "$primary"', async ({
+    primary,
+    staffIds,
   }) => {
     const fixture = TestBed.createComponent(VisitPlanner);
     await settle(fixture);
     const profile = fixture.debugElement.query(By.directive(ProfileVisits))
       .componentInstance as any;
     profile.toggleCall('call');
-    const endInput = fixture.nativeElement.querySelector('input[name="to"]') as HTMLInputElement;
-    expect(endInput.value).toBe('');
-    expect(endInput.required).toBe(false);
-    Object.assign(profile.form, { primary: 'carer-1', from: '2026-11-11', to: endDate });
+    expect(fixture.nativeElement.querySelector('input[name="to"]')).toBeNull();
+    expect(profile.form.primary).toBe('');
+    Object.assign(profile.form, { primary, from: '2026-11-11' });
     let resolve!: (value: any) => void;
     request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     const pending = profile.save();
@@ -249,9 +248,9 @@ describe('Service user visits and allocation', () => {
     expect(submitted[1]).toMatchObject({
       clientId: 'client',
       callIds: ['call'],
-      staffIds: ['carer-1'],
+      staffIds,
       start: '2026-11-11',
-      end: expectedEnd,
+      end: null,
       allocation: 'Regular',
       options: { start: '08:00', durationMinutes: 30, carers: 1 },
     });

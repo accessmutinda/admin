@@ -315,7 +315,7 @@ describe('Visits overview source integration', () => {
     actions.delete('edit');
     const fixture = await openOverview(),
       component = fixture.componentInstance as any;
-    expect(fixture.nativeElement.textContent).toContain('Add Visit');
+    expect(fixture.nativeElement.textContent).not.toContain('Add Visit');
     expect(fixture.nativeElement.textContent).not.toContain('Suggest allocations');
     await component.prepareAuto();
     expect(component.modal()).toBe('');
