@@ -371,8 +371,12 @@
             </button>
           </div>
           <p class="form-hint" id="allocation-date-hint">
-            Leave the end date blank to create drafts for the start date only. Allocate up to 31
-            days at a time. Existing visits are retained.
+            @if (form.temporary) {
+              Leave the end date blank to allocate the start date only. Allocate up to 31 days at a time.
+            } @else {
+              For a new schedule, leave the end date blank to repeat until stopped.
+              Manage end dates for existing schedules in Call Packages.
+            }
           </p>
         </form>
       </section>

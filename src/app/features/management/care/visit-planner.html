@@ -67,7 +67,7 @@
                 #createCallButton
                 type="button"
                 class="care-button"
-                (click)="createOneOff(createCallButton)"
+                (click)="createCall(createCallButton)"
                 [disabled]="service.loading() || service.saving()"
               >
                 Create call
@@ -875,10 +875,10 @@
                   ? 'Visit details'
                   : modal() === 'visit'
                     ? 'Visit details & allocation'
-                    : modal() === 'one-off'
-                      ? 'Create one-off call'
+                    : modal() === 'create-call'
+                      ? 'Create call'
                       : modal() === 'plan'
-                        ? 'Plan recurring visits'
+                        ? 'Plan visits from call packages'
                         : modal() === 'auto'
                           ? confirmingSuggestions()
                             ? 'Confirm suggestion scope'
@@ -1038,17 +1038,14 @@
                 <label class="care-wide"
                   >Change reason *<textarea name="reason" [(ngModel)]="reason" required></textarea>
                 </label>
-              } @else if (modal() === 'one-off') {
-                <p class="care-note care-wide">
-                  This saves one dated visit as an unallocated draft.
-                </p>
+              } @else if (modal() === 'create-call') {
                 <label class="care-wide">
                   Service user
                   <mat-select
                     cvSelect
                     name="oneOffClient"
                     aria-label="Service user"
-                    [(ngModel)]="oneOff.clientId"
+                    [(ngModel)]="newCall.clientId"
                     required
                   >
                     @for (person of service.data().clients; track person.id) {
@@ -1061,20 +1058,54 @@
                   </mat-select>
                 </label>
                 <label class="care-wide"
-                  >Call name (optional)
-                  <input name="oneOffName" [(ngModel)]="oneOff.name" maxlength="150" />
+                  >{{ newCall.repeat ? 'Call name' : 'Call name (optional)' }}
+                  <input
+                    name="oneOffName"
+                    [(ngModel)]="newCall.name"
+                    maxlength="150"
+                    [required]="newCall.repeat"
+                  />
                 </label>
                 <label class="care-wide"
-                  >Visit date
-                  <input name="oneOffDate" type="date" [(ngModel)]="oneOff.date" required />
+                  >{{ newCall.repeat ? 'Start date' : 'Visit date' }}
+                  <input name="oneOffDate" type="date" [(ngModel)]="newCall.date" required />
                 </label>
+                <label class="care-check care-wide">
+                  <input type="checkbox" name="repeatCall" [(ngModel)]="newCall.repeat" />
+                  Repeat this call
+                </label>
+                @if (newCall.repeat) {
+                  <label class="care-wide">
+                    End date (optional)
+                    <input
+                      name="callThrough"
+                      type="date"
+                      [(ngModel)]="newCall.through"
+                      [min]="newCall.date"
+                    />
+                    <small>Leave blank to repeat until the call is stopped.</small>
+                  </label>
+                  <fieldset class="care-wide repeat-days">
+                    <legend>Repeat on</legend>
+                    @for (day of callDays; track day; let weekday = $index) {
+                      <label class="care-check">
+                        <input
+                          type="checkbox"
+                          [checked]="newCall.weekdays.includes(weekday)"
+                          (change)="toggleCallDay(weekday, $any($event.target).checked)"
+                        />
+                        {{ day }}
+                      </label>
+                    }
+                  </fieldset>
+                }
                 <label
                   >Start (UK)
-                  <input name="oneOffStart" type="time" [(ngModel)]="oneOff.start" required />
+                  <input name="oneOffStart" type="time" [(ngModel)]="newCall.start" required />
                 </label>
                 <label
                   >Finish (UK)
-                  <input name="oneOffEnd" type="time" [(ngModel)]="oneOff.end" required />
+                  <input name="oneOffEnd" type="time" [(ngModel)]="newCall.end" required />
                 </label>
                 <label class="care-wide">
                   Staffing requirement
@@ -1082,19 +1113,13 @@
                     cvSelect
                     name="oneOffCarers"
                     aria-label="Staffing requirement"
-                    [(ngModel)]="oneOff.carers"
+                    [(ngModel)]="newCall.carers"
                     required
                   >
                     <mat-option [value]="1">Single carer (1:1)</mat-option>
                     <mat-option [value]="2">Double-up (2:1)</mat-option>
                   </mat-select>
                 </label>
-                <a
-                  class="care-wide"
-                  routerLink="/manage/rota/call-packages"
-                  [queryParams]="{ client: oneOff.clientId || null }"
-                  >Set up recurring calls in Call Packages</a
-                >
               } @else if (modal() === 'plan') {
                 <label class="care-wide"
                   >Service user<mat-select
@@ -1448,8 +1473,8 @@
                   {{
                     modal() === 'visit'
                       ? 'Save changes'
-                      : modal() === 'one-off'
-                        ? 'Save unallocated call'
+                      : modal() === 'create-call'
+                        ? newCall.repeat ? 'Save recurring call' : 'Save one-off call'
                         : modal() === 'plan'
                           ? 'Plan visits'
                           : 'Approve allocations'

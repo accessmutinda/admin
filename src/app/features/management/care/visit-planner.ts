@@ -877,7 +877,8 @@ export class VisitPlanner {
   );
   protected draft: RotaVisit | null = null;
   protected reason = '';
-  protected oneOff: RosterOneOffWrite = { clientId: '', date: '', start: '', end: '', carers: 1 };
+  protected newCall = this.blankCall();
+  protected readonly callDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   protected plan = {
     clientId: '',
     callIds: [] as string[],
@@ -892,7 +893,7 @@ export class VisitPlanner {
   private workspace = '';
   private sourceId = '';
   private original = '';
-  private originalOneOff = '';
+  private originalCall = '';
   protected changePeriod(period: string): void {
     if (period === 'Month') {
       this.view.set('Month');
@@ -1068,19 +1069,19 @@ export class VisitPlanner {
   @HostListener('window:beforeunload', ['$event'])
   protected beforeUnload(event: BeforeUnloadEvent): void {
     const modal = this.modal();
-    if (modal && modal !== 'view' && (modal !== 'one-off' || this.oneOffChanged())) {
+    if (modal && modal !== 'view' && (modal !== 'create-call' || this.newCallChanged())) {
       event.preventDefault();
       event.returnValue = '';
     }
   }
-  private oneOffChanged(): boolean {
-    return JSON.stringify(this.oneOff) !== this.originalOneOff;
+  private newCallChanged(): boolean {
+    return JSON.stringify(this.newCall) !== this.originalCall;
   }
   canLeave(): boolean {
     if (this.service.saving() || this.profileVisits?.canLeave() === false) return false;
     const modal = this.modal();
-    if (modal === 'one-off')
-      return !this.oneOffChanged() || window.confirm('Discard the unsaved one-off call?');
+    if (modal === 'create-call')
+      return !this.newCallChanged() || window.confirm('Discard the unsaved call?');
     return (
       !modal ||
       modal === 'view' ||
@@ -1240,21 +1241,32 @@ export class VisitPlanner {
       allocation: 'Regular',
     };
   }
-  protected createOneOff(trigger: HTMLButtonElement): void {
-    if (!this.service.can('create') || this.service.saving()) return;
-    this.pendingPlan = null;
-    this.oneOff = {
-      clientId: this.clientFilter(),
+  private blankCall(): RosterOneOffWrite & { repeat: boolean; through: string; weekdays: number[] } {
+    return {
+      clientId: this.clientId() || this.clientFilter(),
       name: '',
       date: this.anchor(),
       start: '',
       end: '',
       carers: 1,
+      repeat: true,
+      through: '',
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
     };
-    this.originalOneOff = JSON.stringify(this.oneOff);
+  }
+  protected toggleCallDay(day: number, selected: boolean): void {
+    this.newCall.weekdays = selected
+      ? [...this.newCall.weekdays, day].sort()
+      : this.newCall.weekdays.filter((weekday) => weekday !== day);
+  }
+  protected createCall(trigger?: HTMLButtonElement): void {
+    if (!this.service.can('create') || this.service.saving()) return;
+    this.pendingPlan = null;
+    this.newCall = this.blankCall();
+    this.originalCall = JSON.stringify(this.newCall);
     // The dialog's focus trap restores the element focused before it opens.
-    trigger.focus();
-    this.begin('one-off');
+    trigger?.focus();
+    this.begin('create-call');
   }
   protected planCalls() {
     return this.service
@@ -1367,8 +1379,8 @@ export class VisitPlanner {
     if (this.service.saving() || this.preparing() || this.service.candidateLoading()) return;
     const action = this.modal();
     if (
-      !this.service.can(action === 'plan' || action === 'one-off' ? 'create' : 'edit') ||
-      !['plan', 'one-off', 'visit', 'auto'].includes(action)
+      !this.service.can(action === 'plan' || action === 'create-call' ? 'create' : 'edit') ||
+      !['plan', 'create-call', 'visit', 'auto'].includes(action)
     )
       return;
     if (action === 'auto') {
@@ -1399,13 +1411,47 @@ export class VisitPlanner {
         this.original,
         this.reason,
       );
-    else if (action === 'one-off') {
-      const { clientId, date, start, end } = this.oneOff;
+    else if (action === 'create-call') {
+      if (this.workspace !== this.store.companyId()) {
+        this.error.set('Workspace changed. Reopen the call form.');
+        return;
+      }
+      const { clientId, date, start, end, name, carers, repeat, through, weekdays } = this.newCall;
       if (!clientId || !validDate(date) || !validTime(start) || !validTime(end)) {
         this.error.set('Choose a service user, visit date, start and finish time.');
         return;
       }
-      error = await this.service.createOneOff(this.oneOff, this.workspace);
+      if (repeat) {
+        if (!name?.trim() || !weekdays.length) {
+          this.error.set('Enter a call name and choose at least one weekday.');
+          return;
+        }
+        if (through && (!validDate(through) || through < date)) {
+          this.error.set('Choose an end date on or after the start date.');
+          return;
+        }
+        error = await this.service.saveCall({
+          id: '',
+          clientId,
+          name,
+          start,
+          end,
+          carers,
+          weekdays,
+          beginsOn: date,
+          endsOn: through || null,
+          active: true,
+          skills: [],
+          regularStaffIds: [],
+          tasks: '',
+          toleranceMinutes: 15,
+        });
+      } else {
+        error = await this.service.createOneOff(
+          { clientId, date, start, end, name, carers },
+          this.workspace,
+        );
+      }
     } else if (action === 'plan') {
       if (this.workspace !== this.store.companyId()) {
         this.error.set('Workspace changed. Reopen the planner.');
@@ -1444,12 +1490,16 @@ export class VisitPlanner {
     this.error.set('');
     this.modal.set('');
     this.selected.set([]);
-    if (action === 'one-off') {
-      this.anchor.set(this.oneOff.date);
+    if (action === 'create-call') {
+      this.anchor.set(this.newCall.date);
       this.view.set('List');
       if (this.allocationFilter() === 'Allocated' || this.allocationFilter() === 'Partial')
         this.allocationFilter.set('All');
-      this.notice.set('One-off call saved as an unallocated draft.');
+      this.notice.set(
+        this.newCall.repeat
+          ? 'Recurring call saved. Visits are created as unallocated drafts.'
+          : 'One-off call saved as an unallocated draft.',
+      );
     } else this.notice.set('Visit allocations saved. Drafts require publishing before delivery.');
   }
   protected exportRows(): unknown[][] {

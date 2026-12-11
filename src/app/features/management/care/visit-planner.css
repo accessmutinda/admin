@@ -442,3 +442,12 @@
     grid-column: 1 / -1;
   }
 }
+
+.repeat-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-inline-size: 0;
+  border: 1px solid #dfe6eb;
+  border-radius: 5px;
+}

@@ -1261,6 +1261,9 @@
                 [min]="call.beginsOn ?? ''"
                 [readonly]="callHadRecurrence"
               />
+              @if (!callHadRecurrence) {
+                <small>Leave blank to repeat until stopped.</small>
+              }
             </label>
             <label>
               Start time (UK)

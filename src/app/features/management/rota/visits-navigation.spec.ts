@@ -205,7 +205,7 @@ describe('Visits & Rota navigation', () => {
   }, 20000);
 
   it.each(['Escape', 'Cancel'])(
-    'closes pristine one-off calls and confirms edits before closing with %s',
+    'closes pristine calls and confirms edits before closing with %s',
     async (action) => {
       const harness = await RouterTestingHarness.create('/manage/rota/planner');
       await settle(harness);
@@ -240,7 +240,7 @@ describe('Visits & Rota navigation', () => {
         name.value = 'Edited one-off call';
         name.dispatchEvent(new Event('input', { bubbles: true }));
         close();
-        expect(confirm).toHaveBeenCalledExactlyOnceWith('Discard the unsaved one-off call?');
+        expect(confirm).toHaveBeenCalledExactlyOnceWith('Discard the unsaved call?');
         expect(dialog()).not.toBeNull();
 
         confirm.mockReturnValue(true);
@@ -292,6 +292,44 @@ describe('Visits & Rota navigation', () => {
       );
       expect(!!element.querySelector('.planner-list')).toBe(['overview', 'planner'].includes(view));
     }
+  });
+
+  it.each([
+    { repeat: true, end: '', path: '/call-packages' },
+    { repeat: true, end: '2026-12-21', path: '/call-packages' },
+    { repeat: false, end: '', path: '/visits' },
+  ])('saves a call with repeat=$repeat and end date "$end"', async ({ repeat, end, path }) => {
+    const harness = await RouterTestingHarness.create(
+      '/manage/rota/planner?client=client&from=2026-12-11',
+    );
+    await settle(harness);
+    const page = harness.routeNativeElement!;
+    const create = Array.from(page.querySelectorAll('button')).find((button) =>
+      /create call/i.test(button.textContent ?? ''),
+    )!;
+    create.click();
+    await settle(harness);
+    const dialog = page.querySelector('[role="dialog"]')!;
+    const enter = (name: string, value: string) => {
+      const input = dialog.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (!repeat) dialog.querySelector<HTMLInputElement>('input[name="repeatCall"]')!.click();
+    else enter('callThrough', end);
+    enter('oneOffName', 'Daily care');
+    enter('oneOffStart', '08:00');
+    enter('oneOffEnd', '08:30');
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle(harness);
+
+    const api = vi.mocked(TestBed.inject(AuthService).api);
+    const request = api.mock.calls.find(([url, , method]) => url.endsWith(path) && method === 'POST');
+    expect(request?.[1]).toMatchObject(
+      repeat
+        ? { name: 'Daily care', beginsOn: '2026-12-11', endsOn: end || null, regularStaffIds: [] }
+        : { name: 'Daily care', date: '2026-12-11' },
+    );
   });
 
   it('reviews and assigns only the linked visit while preserving its existing carer', async () => {
