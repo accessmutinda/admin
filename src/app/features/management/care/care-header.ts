@@ -86,6 +86,7 @@ export class CareHeader {
         label: 'Address',
         value: [client.address, client.postcode].filter(Boolean).join(', ') || 'Not recorded',
       },
+      { label: 'Phone', value: client.phone?.trim() || 'Not recorded' },
       { label: 'Gender', value: details['gender'] || 'Not recorded' },
       { label: 'Living Arrangement', value: details['living'] || 'Not recorded' },
       { label: 'Care Priority', value: client.priority || 'Not recorded' },

@@ -16,6 +16,7 @@ describe('Service user profile header', () => {
     reference: 'DEMO-1',
     address: 'Demo Road',
     postcode: 'HA1 1AA',
+    phone: '07700 900123',
     priority: 'Standard',
     funding: 'Private',
     active: true,
@@ -124,8 +125,16 @@ describe('Service user profile header', () => {
     expect(providerPreview.textContent).not.toContain('Recorded Coordinator');
     const userDialog = userCard.querySelector('dialog')!;
     const providerDialog = providerCard.querySelector('dialog')!;
-    expect(userDialog.querySelectorAll('th')).toHaveLength(9);
+    expect(userDialog.querySelectorAll('th')).toHaveLength(10);
     expect(userDialog.textContent).toContain('Demo Road');
+    const phoneRow = [...userDialog.querySelectorAll('tr')].find(
+      (row) => row.querySelector('th')?.textContent === 'Phone',
+    );
+    expect(phoneRow?.querySelector('td')?.textContent?.trim()).toBe('07700 900123');
+
+    fixture.componentRef.setInput('client', { ...client, phone: '' });
+    fixture.detectChanges();
+    expect(phoneRow?.querySelector('td')?.textContent?.trim()).toBe('Not recorded');
     expect(providerDialog.querySelectorAll('th')).toHaveLength(7);
     const provider = providerDialog.textContent;
     expect(provider).toContain('Recorded Provider');
