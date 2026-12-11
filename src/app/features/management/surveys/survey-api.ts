@@ -3,11 +3,16 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import { ActionPlan, Assignment, Audience, FamilyDraft, Response, Survey } from './survey-models';
 
-export interface PortalEntry {
+interface SurveyCompletion {
+  completed: boolean;
+  responseId?: string;
+  completedAnonymously?: boolean;
+}
+
+export interface PortalEntry extends SurveyCompletion {
   survey: Survey;
   assignment: Assignment;
   draft: ResponseData | null;
-  completed: boolean;
   recipient: string;
 }
 export type ResponseData = FamilyDraft & { mode: string; preferences: string[]; assisted: boolean };
@@ -19,6 +24,7 @@ interface Workspace {
   responses: Response[];
   incomplete: Attempt[];
   clients: Option[];
+  staff: Option[];
   owners: Option[];
   canEdit: boolean;
   canCreate: boolean;
@@ -39,10 +45,16 @@ export class SurveyApi {
   private readonly state = signal<Workspace | null>(null);
   readonly ready = computed(() => !!this.state());
   readonly surveys = computed(() => this.state()?.surveys ?? []);
+  readonly recentSurveys = computed(() =>
+    [...this.surveys()]
+      .reverse()
+      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')),
+  );
   readonly assignments = computed(() => this.state()?.assignments ?? []);
   readonly responses = computed(() => this.state()?.responses ?? []);
   readonly incomplete = computed(() => this.state()?.incomplete ?? []);
   readonly clients = computed(() => this.state()?.clients ?? []);
+  readonly staff = computed(() => this.state()?.staff ?? []);
   readonly owners = computed(() => this.state()?.owners ?? []);
   readonly canEdit = computed(() => !!this.state()?.canEdit);
   readonly canCreate = computed(() => !!this.state()?.canCreate);
@@ -77,7 +89,7 @@ export class SurveyApi {
 
   async saveSurvey(item: Survey): Promise<Survey> {
     const company = this.company();
-    const { id, etag, ...body } = item;
+    const { id, etag, updatedAt, ...body } = item;
     const { request_id, ...saved } = await this.auth.api<Survey & { request_id?: string }>(
       this.path(company, 'surveys/' + id),
       body,
@@ -88,25 +100,46 @@ export class SurveyApi {
     return saved;
   }
 
-  async saveAssignment(item: Assignment): Promise<Assignment> {
+  async saveAssignment(item: Assignment, allServiceUsers: boolean): Promise<Assignment[]> {
     const company = this.company();
     const { id, etag, ...body } = item;
+    const data = {
+      ...body,
+      serviceUserId: body.serviceUserId || null,
+      staffUserId: body.staffUserId || null,
+      escalateTo: body.escalateTo || null,
+      status:
+        body.status === 'Closed' || body.status === 'Waiting for trigger' ? 'Active' : body.status,
+    };
+    const path = 'survey-assignments/' + id;
+    if (allServiceUsers) {
+      const { assignments } = await this.auth.api<{ assignments: Assignment[] }>(
+        this.path(company, path + '/all-service-users'),
+        data,
+        'PUT',
+        this.version(etag),
+      );
+      this.updateAssignments(company, assignments);
+      return assignments;
+    }
     const { request_id, ...saved } = await this.auth.api<Assignment & { request_id?: string }>(
-      this.path(company, 'survey-assignments/' + id),
-      {
-        ...body,
-        serviceUserId: body.serviceUserId || null,
-        escalateTo: body.escalateTo || null,
-        status:
-          body.status === 'Closed' || body.status === 'Waiting for trigger'
-            ? 'Active'
-            : body.status,
-      },
+      this.path(company, path),
+      data,
       'PUT',
       this.version(etag),
     );
-    this.update(company, 'assignments', saved);
-    return saved;
+    this.updateAssignments(company, [saved]);
+    return [saved];
+  }
+
+  private updateAssignments(company: string, assignments: Assignment[]): void {
+    if (company !== this.company()) return;
+    this.state.update((current) => {
+      if (!current) return null;
+      const byId = new Map(current.assignments.map((entry) => [entry.id, entry]));
+      for (const entry of assignments) byId.set(entry.id, entry);
+      return { ...current, assignments: [...byId.values()] };
+    });
   }
 
   async plan(
@@ -149,7 +182,7 @@ export class SurveyApi {
     id: string,
     body: ResponseData,
     key?: string,
-  ): Promise<unknown> {
+  ): Promise<SurveyCompletion | { saved: boolean }> {
     return this.auth.api(
       this.path(this.company(), this.portalPath(audience, clientId) + '/' + id + '/response'),
       body,

@@ -8,6 +8,11 @@ export const SURVEY_ROUTES: Routes = [
     loadComponent: () => import('./survey-workspace').then((m) => m.SurveyInsightsPage),
   },
   {
+    path: 'library',
+    title: 'Survey Library · CareVerity',
+    loadComponent: () => import('./survey-library').then((m) => m.SurveyLibrary),
+  },
+  {
     path: 'builder',
     title: 'Survey Builder · CareVerity',
     loadComponent: () => import('./survey-builder').then((m) => m.SurveyBuilder),

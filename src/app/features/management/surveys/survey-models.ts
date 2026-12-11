@@ -61,6 +61,7 @@ export interface Survey {
   category: string;
   description: string;
   status: 'Draft' | 'Published';
+  updatedAt?: string;
   etag?: string;
   settings: Record<'plain' | 'voice' | 'large' | 'emoji' | 'anonymous' | 'once', boolean>;
   questions: Question[];
@@ -113,6 +114,7 @@ export interface Assignment {
   triggerEvent?: '' | 'incidents' | 'complaints';
   etag?: string;
   serviceUserId?: string;
+  staffUserId?: string;
 }
 export const THEMES = [
   'Care & Kindness',
@@ -204,7 +206,7 @@ export const SETTINGS = [
     key: 'anonymous',
     label: 'Anonymous Responses',
     icon: 'shield',
-    hint: 'Omit respondent details from review.',
+    hint: 'Keep responses anonymous in review and out of individual service user records.',
   },
   {
     key: 'once',
@@ -270,7 +272,14 @@ export function emptySurvey(audience: Audience = 'Staff'): Survey {
     description: '',
     status: 'Draft',
     questions: [],
-    settings: { plain: true, voice: true, large: true, emoji: true, anonymous: true, once: true },
+    settings: {
+      plain: true,
+      voice: true,
+      large: true,
+      emoji: true,
+      anonymous: audience !== 'Service Users',
+      once: true,
+    },
   };
 }
 

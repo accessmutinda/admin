@@ -15,10 +15,12 @@
           <a class="button" routerLink="/manage/surveys">Surveys Dashboard</a>
         }
       </header>
-      @if (historyError()) {
-        <p class="feedback error" role="alert">{{ historyError() }}</p>
-        <button class="button" (click)="loadHistory()">Retry history</button>
-      }
+    }
+    @if (historyError()) {
+      <p class="feedback error" role="alert">{{ historyError() }}</p>
+      <button class="button" (click)="loadHistory()">Retry history</button>
+    }
+    @if (!form()) {
       <div class="grid survey-overview-grid">
         <section class="panel">
           <h2>
@@ -26,21 +28,35 @@
             Latest Survey Results
           </h2>
           @if (latest(); as row) {
-            <p>Most recent scored response · {{ row.date | date: 'd MMM yyyy' }}</p>
-            <div class="canvas-heading">
-              <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
-              <div>
-                <h3>Overall Satisfaction</h3>
-                <strong class="profile-score">{{ (row.score ?? 0) * 20 }}%</strong>
+            <p>{{ row.title }} · {{ row.date | date: 'd MMM yyyy' }}</p>
+            @if (row.score !== null) {
+              <div class="canvas-heading">
+                <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                <div>
+                  <h3>Overall Satisfaction</h3>
+                  <strong class="profile-score">{{ row.score * 20 | number: '1.0-1' }}%</strong>
+                </div>
               </div>
-            </div>
-            <a
-              [routerLink]="access.canPath('/manage/surveys') ? '/manage/surveys/responses' : null"
-              [queryParams]="{ response: row.id }"
-              >View response <span aria-hidden="true">→</span></a
-            >
-          } @else {
-            <p>No scored survey responses.</p>
+            }
+            <details class="submitted-answers" open>
+              <summary>Submitted answers</summary>
+              <cv-survey-answers [answers]="row.answers" />
+            </details>
+            @if (access.canPath('/manage/surveys')) {
+              <a routerLink="/manage/surveys/responses" [queryParams]="{ response: row.id }"
+                >Review response <span aria-hidden="true">→</span></a
+              >
+            }
+          } @else if (historyPending()) {
+            <p role="status">Loading survey results…</p>
+          } @else if (!historyError()) {
+            <p>No completed surveys are linked to this service user.</p>
+            @if (access.canPath('/manage/surveys')) {
+              <p>
+                Find anonymous feedback in
+                <a routerLink="/manage/surveys/responses">Response Review</a>.
+              </p>
+            }
           }
         </section>
         <section class="panel">
@@ -119,9 +135,15 @@
                 "
                 [queryParams]="{ response: row.id }"
                 ><strong>{{ row.date | date: 'd MMM yyyy' }}</strong
-                ><span>{{ row.message }}</span
+                ><span>{{ row.title }} · {{ row.message }}</span
                 ><span class="badge" [attr.data-status]="row.status">{{ row.status }}</span></a
               >
+              @if (row.id !== latest()?.id && row.answers?.length) {
+                <details class="submitted-answers">
+                  <summary>View submitted answers</summary>
+                  <cv-survey-answers [answers]="row.answers" />
+                </details>
+              }
             </li>
           }
         </ol>
@@ -131,6 +153,8 @@
       audience="Service Users"
       [clientId]="id()"
       [homeLink]="home()"
+      [responseHistory]="historyError() ? [] : history()"
+      [historyPending]="historyPending()"
       (submitted)="loadHistory()"
     />
   </div>

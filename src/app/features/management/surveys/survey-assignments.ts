@@ -2,8 +2,11 @@ import { SurveyApi, surveyError } from './survey-api';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { CvSelect } from '../../../shared/ui/select';
 import {
   Assignment,
   Audience,
@@ -16,9 +19,11 @@ import {
   Survey,
 } from './survey-models';
 
+const ALL_RECIPIENTS = 'all';
+
 @Component({
   selector: 'cv-survey-assignments',
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, MatAutocompleteModule, MatSelectModule, CvSelect, RouterLink],
   templateUrl: './survey-assignments.html',
 })
 export class SurveyAssignments {
@@ -47,6 +52,8 @@ export class SurveyAssignments {
   });
   protected readonly audience = signal<Audience>('Staff');
   protected readonly search = signal('');
+  protected readonly recipientSearch = signal('');
+  protected readonly allServiceUsers = signal(false);
   protected readonly status = signal('');
   protected readonly draft = signal<Assignment | null>(null);
   protected readonly error = signal('');
@@ -61,7 +68,9 @@ export class SurveyAssignments {
   protected readonly rows = computed(() =>
     this.allRows().filter(
       (item) =>
-        this.title(item.surveyId).toLowerCase().includes(this.search().trim().toLowerCase()) &&
+        [this.title(item.surveyId), this.recipientName(item)].some((text) =>
+          text.toLocaleLowerCase().includes(this.search().trim().toLocaleLowerCase()),
+        ) &&
         (!this.status() || this.api.assignmentStatus(item) === this.status()),
     ),
   );
@@ -117,6 +126,30 @@ export class SurveyAssignments {
   protected readonly selectedSurvey = computed(() =>
     this.api.surveys().find((item) => item.id === this.draft()?.surveyId),
   );
+  protected readonly selectedRecipient = computed(() => {
+    const item = this.draft();
+    if (item?.audience === 'Staff') return item.staffUserId || ALL_RECIPIENTS;
+    if (this.allServiceUsers()) return ALL_RECIPIENTS;
+    return item?.serviceUserId ?? '';
+  });
+  protected readonly recipients = computed(() => {
+    const audience = this.audience();
+    const people = audience === 'Staff' ? this.api.staff() : this.api.clients();
+    const all =
+      audience === 'Staff' ||
+      (audience === 'Service Users' && !!people.length && this.api.canCreate());
+    const options = all
+      ? [{ id: ALL_RECIPIENTS, label: this.allRecipientLabel(audience) }, ...people]
+      : people;
+    const term = this.recipientSearch().trim().toLocaleLowerCase();
+    return options.filter((item) => item.label.toLocaleLowerCase().includes(term));
+  });
+  protected readonly displayRecipient = (id: string | null): string => {
+    if (!id) return '';
+    if (id === ALL_RECIPIENTS) return this.allRecipientLabel(this.audience());
+    const options = this.audience() === 'Staff' ? this.api.staff() : this.api.clients();
+    return options.find((entry) => entry.id === id)?.label ?? 'Recipient unavailable';
+  };
 
   constructor() {
     effect(() => {
@@ -140,6 +173,31 @@ export class SurveyAssignments {
 
   protected title(id: string): string {
     return this.api.surveys().find((item) => item.id === id)?.title ?? 'Untitled survey';
+  }
+
+  private allRecipientLabel(audience: Audience): string {
+    return audience === 'Staff' ? 'All staff' : 'All service users';
+  }
+
+  protected recipientName(item: Assignment): string {
+    const id = item.audience === 'Staff' ? item.staffUserId || ALL_RECIPIENTS : item.serviceUserId;
+    return this.displayRecipient(id ?? '') || '—';
+  }
+
+  protected chooseRecipient(id: string): void {
+    if (this.audience() === 'Staff') {
+      this.set('staffUserId', id === ALL_RECIPIENTS ? '' : id);
+      if (id !== ALL_RECIPIENTS) this.set('autoAssign', false);
+    } else {
+      this.allServiceUsers.set(id === ALL_RECIPIENTS);
+      this.set('serviceUserId', id === ALL_RECIPIENTS ? '' : id);
+      if (id === ALL_RECIPIENTS) this.set('autoAssign', false);
+    }
+  }
+
+  protected closeRecipientPicker(input: HTMLInputElement): void {
+    this.recipientSearch.set('');
+    input.value = this.displayRecipient(this.selectedRecipient());
   }
 
   protected selectAudience(audience: Audience): void {
@@ -172,6 +230,8 @@ export class SurveyAssignments {
         : structuredClone(item),
     );
     this.surveyLocked.set(existing && !copy);
+    this.allServiceUsers.set(false);
+    this.recipientSearch.set('');
     this.error.set('');
     this.notice.set('');
   }
@@ -213,7 +273,17 @@ export class SurveyAssignments {
     const survey = this.selectedSurvey();
     if (!value || this.busy() || !(value.etag ? this.api.canEdit() : this.api.canCreate())) return;
     const needsValidation = publish || value.status !== 'Draft';
+    const allServiceUsers = this.allServiceUsers();
     if (!survey) this.error.set('Choose a survey for this assignment.');
+    else if (allServiceUsers && !this.api.canCreate())
+      this.error.set('You need permission to create assignments for all service users.');
+    else if (
+      needsValidation &&
+      value.audience !== 'Staff' &&
+      !allServiceUsers &&
+      !value.serviceUserId
+    )
+      this.error.set('Choose a service user for this assignment.');
     else if (needsValidation && survey.status !== 'Published')
       this.error.set('Publish the survey in the builder before scheduling it.');
     else if (
@@ -242,14 +312,20 @@ export class SurveyAssignments {
     const status = needsValidation ? (value.start > this.today ? 'Scheduled' : 'Active') : 'Draft';
     this.busy.set(true);
     try {
-      await this.api.saveAssignment({ ...value, status });
+      const saved = await this.api.saveAssignment({ ...value, status }, allServiceUsers);
+      this.cancel();
+      this.notice.set(
+        allServiceUsers
+          ? `${saved.length} service user ${status === 'Draft' ? 'assignment drafts' : 'assignments'} saved.`
+          : status === 'Draft'
+            ? 'Assignment draft saved.'
+            : 'Survey assignment saved.',
+      );
     } catch (error) {
       this.error.set(surveyError(error, 'Could not save the assignment.'));
       return;
     } finally {
       this.busy.set(false);
     }
-    this.cancel();
-    this.notice.set(status === 'Draft' ? 'Assignment draft saved.' : 'Survey assignment saved.');
   }
 }

@@ -39,7 +39,7 @@
 .cv-select-overlay {
   max-width: calc(100vw - 32px) !important;
 }
-.cv-select-panel.mat-mdc-select-panel {
+.cv-select-panel:is(.mat-mdc-select-panel, .mat-mdc-autocomplete-panel) {
   padding: 4px;
   margin-top: 4px;
   max-height: min(360px, 60vh);

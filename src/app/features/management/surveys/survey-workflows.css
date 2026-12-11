@@ -509,6 +509,20 @@
 .survey-ui .confirmation .button {
   margin-top: 8px;
 }
+.survey-ui .completion-answers {
+  max-width: 640px;
+  margin: 12px auto 4px;
+  text-align: start;
+}
+.survey-ui .submitted-answers {
+  margin-block: 8px;
+}
+.survey-ui .submitted-answers summary {
+  width: fit-content;
+  color: var(--survey-link);
+  cursor: pointer;
+  font-weight: 700;
+}
 .survey-ui .profile-heading img {
   flex: 0 0 auto;
   width: 78px;
@@ -706,6 +720,12 @@
 @media (max-width: 970px) {
   .survey-ui .survey-overview-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .survey-ui .survey-recent {
+    grid-column: auto;
+  }
+  .survey-ui .survey-performance {
+    grid-column: 1 / -1;
   }
   .survey-ui .delivery-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

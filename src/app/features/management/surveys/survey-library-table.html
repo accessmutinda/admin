@@ -1,0 +1,86 @@
+<section class="panel survey-register" aria-labelledby="survey-register-title">
+  <div class="spread">
+    <h2 id="survey-register-title">
+      <span class="material-symbols-outlined" aria-hidden="true">library_books</span>
+      {{ preview() ? 'Survey Library' : 'Surveys' }}
+    </h2>
+    @if (preview()) {
+      <a routerLink="/manage/surveys/library" aria-label="View all surveys">
+        View all <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+      </a>
+    }
+  </div>
+  <div class="table-scroll" role="region" aria-labelledby="survey-register-title" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Survey</th>
+          <th scope="col">Audience</th>
+          <th scope="col">Category</th>
+          <th scope="col">Status</th>
+          <th scope="col">Responses</th>
+          <th scope="col">Last updated</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (survey of surveys(); track survey.id) {
+          <tr>
+            <td>
+              <span class="survey-table-name">
+                <span class="material-symbols-outlined tile" aria-hidden="true">description</span>
+                <a routerLink="/manage/surveys/builder" [queryParams]="{ survey: survey.id }">
+                  {{ survey.title }}
+                </a>
+              </span>
+            </td>
+            <td>{{ survey.audience }}</td>
+            <td>{{ survey.category || '—' }}</td>
+            <td>
+              <span class="badge" [attr.data-status]="survey.status">{{ survey.status }}</span>
+            </td>
+            <td>{{ responseCounts().get(survey.id) ?? 0 }}</td>
+            <td>{{ (survey.updatedAt | date: 'd MMM yyyy') || '—' }}</td>
+            <td>
+              <div class="actions">
+                <a
+                  class="register-action"
+                  routerLink="/manage/surveys/builder"
+                  [queryParams]="{ survey: survey.id }"
+                  [attr.aria-label]="(api.canEdit() ? 'Edit ' : 'View ') + survey.title"
+                  >{{ api.canEdit() ? 'Edit' : 'View' }}</a
+                >
+                @if (api.canCreate()) {
+                  <a
+                    class="register-action"
+                    routerLink="/manage/surveys/builder"
+                    [queryParams]="{ survey: survey.id, copy: 1 }"
+                    [attr.aria-label]="'Copy ' + survey.title"
+                    >Copy</a
+                  >
+                }
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="7">
+              {{
+                api.surveys().length
+                  ? 'No surveys match these filters.'
+                  : 'No surveys in the library yet.'
+              }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (preview()) {
+    <p class="register-count">
+      Showing {{ surveys().length }} of {{ api.surveys().length }} surveys
+    </p>
+  } @else {
+    <ng-content />
+  }
+</section>

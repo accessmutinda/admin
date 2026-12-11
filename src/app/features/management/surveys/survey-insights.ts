@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AUDIENCES, surveyDate, Response, THEMES } from './survey-models';
 import { PALETTE, SurveyTrend } from './survey-charts';
+import { SurveyLibraryTable } from './survey-library-table';
 
 const FEATURES = [
   { label: 'Easy Read', icon: 'menu_book', detail: 'Short questions with simpler wording.' },
@@ -38,7 +39,7 @@ const FEATURES = [
 
 @Component({
   selector: 'cv-survey-insights',
-  imports: [DatePipe, FormsModule, RouterLink, SurveyTrend],
+  imports: [DatePipe, FormsModule, RouterLink, SurveyTrend, SurveyLibraryTable],
   templateUrl: './survey-insights.html',
 })
 export class SurveyInsights {

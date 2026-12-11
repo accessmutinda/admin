@@ -170,14 +170,7 @@
           </h3>
           <blockquote>{{ item.message }}</blockquote>
           @if (item.answers?.length) {
-            <dl class="details">
-              @for (answer of item.answers; track $index) {
-                <div>
-                  <dt>{{ answer.prompt }}</dt>
-                  <dd>{{ answer.value }}</dd>
-                </div>
-              }
-            </dl>
+            <cv-survey-answers [answers]="item.answers" />
           }
         </div>
         <div class="subpanel">

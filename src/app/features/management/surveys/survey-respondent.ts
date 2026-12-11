@@ -25,10 +25,12 @@ import {
   FamilyDraft,
   isQuestion,
   Question,
+  Response,
   Survey,
   SurveyMode,
 } from './survey-models';
 import { SurveyQuestion } from './survey-question';
+import { SurveyAnswers } from './survey-answers';
 
 const TITLES: Record<SurveyMode, string> = {
   easy: 'How are we doing today?',
@@ -48,13 +50,15 @@ const FAMILY_DRAFT: FamilyDraft = {
 @Component({
   selector: 'cv-survey-respondent',
   providers: [SurveyApi],
-  imports: [SurveyDesign, FormsModule, RouterLink, SurveyQuestion],
+  imports: [SurveyDesign, FormsModule, RouterLink, SurveyQuestion, SurveyAnswers],
   templateUrl: './survey-respondent.html',
 })
 export class SurveyRespondent {
   readonly audience = input<Audience>('Staff');
   readonly previewSurvey = input<Survey>();
   readonly clientId = input('');
+  readonly responseHistory = input<readonly Response[]>([]);
+  readonly historyPending = input(false);
   readonly submitted = output<void>();
   readonly linkParams = input<{ preview?: string }>({});
   readonly homeLink = input<string | string[]>('/staff-portal/surveys');
@@ -80,6 +84,7 @@ export class SurveyRespondent {
   });
   protected readonly title = computed(() => TITLES[this.mode()]);
   protected readonly assignmentId = computed(() => this.query().get('assignment') ?? '');
+  private readonly viewCompletion = computed(() => this.query().get('completion') === '1');
   private readonly entry = computed(() =>
     this.entries().find((item) => item.assignment.id === this.assignmentId()),
   );
@@ -127,7 +132,25 @@ export class SurveyRespondent {
     return pages.filter((page) => page.some(isQuestion));
   });
   protected readonly pageQuestions = computed(() => this.questionPages()[this.current()] ?? []);
-  protected readonly previousSubmission = computed(() => this.isComplete(this.entry()));
+  protected readonly previousSubmission = computed(() => {
+    const entry = this.entry();
+    return (
+      this.isComplete(entry) ||
+      (!this.readOnly() && this.assisted() && this.viewCompletion() && !!entry?.completed)
+    );
+  });
+  protected readonly anonymousCompletion = computed(() => this.isAnonymousCompletion(this.entry()));
+  protected readonly completedResponse = computed(() => {
+    const entry = this.entry();
+    if (this.readOnly() || !this.assisted() || !entry || this.anonymousCompletion())
+      return undefined;
+    return this.responseHistory().find(
+      (row) =>
+        row.audience === 'Service Users' &&
+        row.assignmentId === entry.assignment.id &&
+        (!entry.responseId || row.id === entry.responseId),
+    );
+  });
   protected readonly speechAvailable =
     typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 
@@ -144,6 +167,7 @@ export class SurveyRespondent {
       const assignment = this.assignment()?.id;
       this.survey()?.id;
       this.mode();
+      this.viewCompletion();
       untracked(() => {
         const settings = this.survey()?.settings;
         this.stopSpeech();
@@ -192,6 +216,14 @@ export class SurveyRespondent {
 
   protected isComplete(entry: PortalEntry | undefined): boolean {
     return !this.readOnly() && !!entry?.survey.settings.once && entry.completed;
+  }
+
+  protected isAnonymousCompletion(entry: PortalEntry | undefined): boolean {
+    return (
+      !!entry?.completed &&
+      (!!entry.completedAnonymously ||
+        (!entry.responseId && (entry.assignment.anonymous || entry.survey.settings.anonymous)))
+    );
   }
 
   protected labelFor(item: Question): string {
@@ -327,24 +359,40 @@ export class SurveyRespondent {
 
   private async submit(item: Assignment): Promise<void> {
     const company = this.api.company();
+    const clientId = this.clientId();
+    const audience = this.audience();
     this.busy.set(true);
     this.error.set('');
     try {
-      await this.api.respond(
-        this.audience(),
-        this.clientId(),
+      const receipt = await this.api.respond(
+        audience,
+        clientId,
         item.id,
         this.responseData(),
         this.attemptKey,
       );
-      if (company !== this.api.company()) return;
+      if (
+        company !== this.api.company() ||
+        clientId !== this.clientId() ||
+        audience !== this.audience()
+      )
+        return;
+      const completion = 'completed' in receipt ? receipt : undefined;
       this.entries.update((entries) =>
         entries.map((entry) =>
-          entry.assignment.id === item.id ? { ...entry, completed: true, draft: null } : entry,
+          entry.assignment.id === item.id
+            ? {
+                ...entry,
+                completed: true,
+                draft: null,
+                responseId: completion?.responseId,
+                completedAnonymously: completion?.completedAnonymously,
+              }
+            : entry,
         ),
       );
-      if (this.assignment()?.id === item.id) this.finish();
       this.submitted.emit();
+      if (this.assignment()?.id === item.id) this.finish();
     } catch (error) {
       this.error.set(surveyError(error, 'Could not submit the response.'));
     } finally {

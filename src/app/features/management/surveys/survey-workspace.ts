@@ -55,6 +55,7 @@ export class SurveyWorkspace {
 
   protected readonly sections = [
     { path: '', label: 'Overview', icon: 'dashboard' },
+    { path: 'library', label: 'Survey Library', icon: 'library_books' },
     { path: 'builder', label: 'Survey Builder', icon: 'edit_note' },
     { path: 'assignments', label: 'Assignment & Delivery', icon: 'calendar_month' },
     { path: 'responses', label: 'Response Review', icon: 'forum' },
