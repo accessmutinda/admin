@@ -473,17 +473,25 @@ export class AcademyStructureEditor {
     if ((await this.save()) && this.course)
       void this.router.navigate(['/manage/learning/content', this.course.id]);
   }
-  protected async continue() {
-    if (this.unusedVideos().length) {
-      this.error.set(
-        'Add every unused video to a module or delete it from this course before continuing.',
-      );
+  protected questionBlocker() {
+    if (this.unusedVideos().length)
+      return 'Add every unused video to a module or delete it from this course before continuing.';
+    if (!this.course?.lessons.length)
+      return 'Add a lesson to a module before continuing to Questions.';
+    return '';
+  }
+  protected async continue(newQuestion = false) {
+    const blocker = this.questionBlocker();
+    if (blocker) {
+      this.error.set(blocker);
       return;
     }
-    if ((await this.save()) && this.course)
-      void this.router.navigate(['/manage/learning/questions'], {
+    if (this.course && (JSON.stringify(this.course) === this.original || (await this.save()))) {
+      const path = newQuestion ? '/manage/learning/questions/new' : '/manage/learning/questions';
+      void this.router.navigate([path], {
         queryParams: { course: this.course.id },
       });
+    }
   }
   protected canEdit() {
     return (

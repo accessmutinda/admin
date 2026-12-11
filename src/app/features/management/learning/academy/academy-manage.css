@@ -46,3 +46,273 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.training-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: #09325266;
+}
+.training-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 111;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(500px, 100%);
+  margin: 0;
+  overflow: hidden;
+  background: #f1f7fa;
+  border-left: 1px solid #e9eff3;
+  border-radius: 9px 0 0 9px;
+  box-shadow: 0 2px 7px #123c541f;
+}
+.training-drawer-header,
+.training-drawer-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #fff;
+}
+.training-drawer-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border-bottom: 1px solid #e5edf1;
+}
+:host .training-drawer-header h2 {
+  display: block;
+  margin: 0;
+  color: #081535;
+  font-size: 21px;
+  line-height: 1.25;
+  letter-spacing: -0.7px;
+}
+.training-drawer-header p {
+  margin: 4px 0 0;
+  color: #677488;
+}
+.training-drawer-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  background: #eaf5fc;
+  color: #00528c;
+  font-size: 22px;
+}
+.training-drawer-close {
+  width: 44px;
+  padding: 0;
+}
+.training-drawer-close .material-symbols-outlined {
+  color: #00528c;
+  font-size: 20px;
+}
+.training-drawer-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 12px;
+}
+.training-form-section {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #e9eff3;
+  border-radius: 9px;
+  background: linear-gradient(120deg, #fff, #fcfefe);
+  box-shadow: 0 2px 7px #123c541f;
+}
+.training-form-section h3 {
+  margin: 0;
+  color: #002b60;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: -0.35px;
+}
+.training-recipients {
+  padding: 0;
+}
+.training-recipients summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.training-recipients summary::-webkit-details-marker {
+  display: none;
+}
+.training-recipients summary:hover {
+  background: #f3fbff;
+}
+.training-recipients summary .material-symbols-outlined {
+  color: #00528c;
+}
+.training-recipients[open] .training-recipients-chevron {
+  transform: rotate(180deg);
+}
+.training-recipients ul,
+.training-course-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.training-recipients ul {
+  padding: 0 10px 8px;
+}
+.training-recipients li {
+  padding: 6px 0;
+  border-top: 1px solid #edf2f5;
+}
+.training-drawer small {
+  display: block;
+  margin: 2px 0 0;
+  color: #657184;
+  font-size: 11px;
+}
+.training-course-picker {
+  border: 1px solid #dfe8ed;
+  border-radius: 7px;
+  background: #fff;
+}
+.training-course-picker summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: #123352;
+  cursor: pointer;
+  list-style: none;
+}
+.training-course-picker summary::-webkit-details-marker {
+  display: none;
+}
+.training-course-picker summary:hover,
+.training-course-picker[open] summary {
+  background: #eaf5fc;
+}
+.training-course-picker[open] summary .material-symbols-outlined {
+  transform: rotate(180deg);
+}
+.training-course-options {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+}
+.training-course-count {
+  color: #0066ac;
+  font-size: 11px;
+  font-weight: 700;
+}
+.training-course-search > span {
+  position: relative;
+}
+.training-course-search > span .material-symbols-outlined {
+  position: absolute;
+  inset: 50% auto auto 9px;
+  transform: translateY(-50%);
+  color: #7d8c9b;
+  font-size: 18px;
+  pointer-events: none;
+}
+.training-course-search input[type='search'] {
+  padding-inline-start: 34px;
+}
+.training-course-list {
+  display: grid;
+  gap: 4px;
+  max-block-size: min(17rem, 36dvh);
+  overflow-y: auto;
+}
+.training-course-list .training-course {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #e8eef0;
+  border-radius: 7px;
+  background: #fff;
+  cursor: pointer;
+}
+.training-course-list .training-course:hover {
+  border-color: #8ccde8;
+  background: #f3fbff;
+}
+.training-course-list .training-course-selected {
+  border-color: #8ccde8;
+  background: #eaf5fc;
+}
+.training-drawer input[type='checkbox'] {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.training-course-list strong,
+.training-recipients strong {
+  color: #06376b;
+}
+.training-course-empty,
+.training-form-help {
+  margin: 0;
+  color: #657184;
+}
+.training-course-empty {
+  padding: 6px 0;
+}
+.training-schedule.training-schedule-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+:host .training-schedule mat-select.cv-select {
+  min-height: 44px;
+}
+.training-form-section .training-option {
+  margin: 0;
+  padding: 4px 0;
+  border-bottom: 1px solid #edf2f5;
+  cursor: pointer;
+}
+.training-drawer-footer {
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid #e5edf1;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.training-drawer-footer .academy-button {
+  padding-inline: 14px;
+}
+.training-drawer :is(button, input, textarea, mat-select, summary):focus-visible {
+  outline: 2px solid #008bd9;
+  outline-offset: 2px;
+}
+.training-drawer :is(label, small, strong, h2, p) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .training-drawer {
+    border-left: 0;
+    border-radius: 0;
+  }
+  .training-drawer-header {
+    gap: 8px;
+  }
+  .training-drawer-footer .primary {
+    flex: 1;
+  }
+}
+@media (max-width: 360px) {
+  .training-drawer .training-schedule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

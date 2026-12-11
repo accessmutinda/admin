@@ -199,6 +199,21 @@ export class AcademyManage {
   protected toggleCourse(id: string) {
     this.courseIds.has(id) ? this.courseIds.delete(id) : this.courseIds.add(id);
   }
+  protected closeCoursePickerOnBlur(picker: HTMLDetailsElement, event: FocusEvent) {
+    if (event.relatedTarget instanceof Node && !picker.contains(event.relatedTarget))
+      picker.open = false;
+  }
+  protected closeCoursePickerOnEscape(
+    picker: HTMLDetailsElement,
+    trigger: HTMLElement,
+    event: Event,
+  ) {
+    if (!picker.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    picker.open = false;
+    trigger.focus();
+  }
   protected async submit() {
     const ids = this.selectedStaff().map((p) => p.id);
     const extend = this.drawer() === 'extend';
