@@ -1,0 +1,35 @@
+.package-stop-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #f2c8cf;
+  border-radius: 5px;
+  background: #fff;
+  color: #b42334;
+  font: 700 12px/1.4 var(--font-sans, Lato, sans-serif);
+  cursor: pointer;
+}
+
+.package-stop-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.package-stop-button .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.package-stop-button:hover:not(:disabled) {
+  background: #fff5f6;
+}
+
+.package-stop-button:focus-visible {
+  outline: 2px solid #008bd9;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .package-stop-button {
+    min-height: 44px;
+  }
+}

@@ -40,6 +40,7 @@ describe('Visits & Rota navigation', () => {
           company_id: 'north',
           visit_id: visitId,
           routingAvailable: false,
+          clientWeekVisits: 3,
           candidates: [
             {
               id: 'existing',
@@ -58,6 +59,17 @@ describe('Visits & Rota navigation', () => {
               busy: false,
               issues: [],
               hours: 4,
+              match: {
+                score: 96,
+                requiredSkills: 2,
+                matchedSkills: 2,
+                medicationTraining: true,
+                doubleUp: true,
+                withinContract: true,
+                remainingContractHours: 4,
+                addedHours: 1.5,
+                travelDistanceMeters: null,
+              },
             },
             {
               id: 'unavailable',
@@ -210,8 +222,8 @@ describe('Visits & Rota navigation', () => {
       const harness = await RouterTestingHarness.create('/manage/rota/planner');
       await settle(harness);
       const page = harness.routeNativeElement!;
-      const create = Array.from(page.querySelectorAll('button')).find(
-        (button) => button.textContent?.trim() === 'Create call',
+      const create = Array.from(page.querySelectorAll('button')).find((button) =>
+        /create call/i.test(button.textContent ?? ''),
       )!;
       const dialog = () => page.querySelector<HTMLElement>('[role="dialog"]');
       const close = () => {
@@ -287,11 +299,85 @@ describe('Visits & Rota navigation', () => {
       expect(element.querySelectorAll('h1')).toHaveLength(1);
       expect(element.querySelector('.visits-section-links')).toBeNull();
       expect(element.querySelector('.rota-navigation')).toBeNull();
-      expect(element.querySelectorAll('.roster-stat, .metrics .metric')).toHaveLength(
-        ['overview', 'planner'].includes(view) ? 6 : 4,
-      );
+      expect(
+        element.querySelectorAll('.roster-stat, .register-stat, .metrics .metric'),
+      ).toHaveLength(['overview', 'planner'].includes(view) ? 6 : 4);
       expect(!!element.querySelector('.planner-list')).toBe(['overview', 'planner'].includes(view));
     }
+  });
+
+  it('filters roster rows using recorded monitoring and staffing', async () => {
+    workspace.visits = [
+      { ...rosterVisit(), id: 'cover' },
+      {
+        ...rosterVisit(),
+        id: 'late',
+        callName: 'Lunch call',
+        state: 'Published',
+        staffIds: ['carer'],
+        liveAttendance: { state: 'missing-check-in', workers: [] },
+      },
+      {
+        ...rosterVisit(),
+        id: 'double',
+        callName: 'Evening call',
+        carers: 2,
+        staffIds: ['carer', 'second'],
+      },
+    ];
+    workspace.attendance_available = true;
+    const harness = await RouterTestingHarness.create('/manage/rota/planner?from=2026-11-11');
+    await settle(harness);
+    const element = harness.routeNativeElement!;
+    const selectAlert = (label: string) =>
+      [...element.querySelectorAll<HTMLButtonElement>('.register-alert')]
+        .find((alert) => alert.textContent?.includes(label))!
+        .click();
+    expect(TestBed.inject(AuthService).api).toHaveBeenCalledWith(
+      expect.stringContaining('allocation_review=true'),
+      undefined,
+      undefined,
+      undefined,
+    );
+    expect(element.querySelectorAll('.register-table tbody tr')).toHaveLength(3);
+    selectAlert('1 late / at-risk visit');
+    harness.detectChanges();
+    expect(element.querySelectorAll('.register-table tbody tr')).toHaveLength(1);
+    expect(element.querySelector('.register-table tbody')?.textContent).toContain('Lunch call');
+    selectAlert('1 double-up visit');
+    harness.detectChanges();
+    expect(element.querySelectorAll('.register-table tbody tr')).toHaveLength(1);
+    expect(element.querySelector('.register-table tbody')?.textContent).toContain('Evening call');
+    selectAlert('1 unallocated visit');
+    harness.detectChanges();
+    expect(element.querySelectorAll('.register-table tbody tr')).toHaveLength(1);
+    expect(element.querySelector('.register-table tbody')?.textContent).toContain('Morning care');
+  });
+
+  it('opens Add Visit for the selected date and service user', async () => {
+    workspace.visits = [rosterVisit()];
+    const harness = await RouterTestingHarness.create(
+      '/manage/rota/smart-allocation?date=2026-11-11&visit=visit',
+    );
+    await settle(harness);
+    const add =
+      harness.routeNativeElement!.querySelector<HTMLAnchorElement>('a[href*="addVisit"]')!;
+    expect(add.getAttribute('href')).toContain('client=client');
+    add.click();
+    await vi.waitFor(async () => {
+      await settle(harness);
+      const dialog = harness.routeNativeElement!.querySelector('[role="dialog"]');
+      expect(dialog?.querySelector('h2')?.textContent).toContain('Create call');
+      const endDate = dialog?.querySelector<HTMLInputElement>('input[name="callThrough"]');
+      expect(endDate?.value).toBe('');
+      expect(endDate?.required).toBe(false);
+      expect(dialog?.querySelector('mat-select[aria-label="Service user"]')?.textContent).toContain(
+        'Recorded person',
+      );
+      expect(dialog?.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe(
+        '2026-11-11',
+      );
+    });
   });
 
   it.each([
@@ -343,21 +429,25 @@ describe('Visits & Rota navigation', () => {
     await vi.waitFor(async () => {
       await settle(harness);
       expect(harness.routeNativeElement?.textContent).toContain(
-        'Top recommendation · Eligible carer',
+        'Top recommendation: Eligible carer',
       );
     });
     const element = harness.routeNativeElement!;
     expect(element.querySelectorAll('h1')).toHaveLength(1);
-    expect(element.querySelector('[aria-label="Select Unavailable carer"]')).toBeNull();
-    expect(element.querySelector('[aria-label="Select Existing carer"]')).toBeNull();
+    expect(element.textContent).toContain('3 visits this week');
+    expect(element.querySelector('.score')?.textContent).toContain('96%');
+    expect(element.querySelector('[aria-label="Assign Unavailable carer"]')).toBeNull();
+    expect(element.querySelector('[aria-label="Assign Existing carer"]')).toBeNull();
     element.querySelector<HTMLInputElement>('[aria-label="Compare Eligible carer"]')!.click();
     element.querySelector<HTMLInputElement>('[aria-label="Compare Unavailable carer"]')!.click();
     harness.detectChanges();
     const button = (label: string) =>
-      Array.from(element.querySelectorAll('button')).find(
-        (item) => item.textContent?.trim() === label,
-      )!;
-    button('Compare selected (2)').click();
+      Array.from(element.querySelectorAll('button')).find((item) => {
+        const copy = item.cloneNode(true) as HTMLButtonElement;
+        copy.querySelectorAll('[aria-hidden="true"]').forEach((icon) => icon.remove());
+        return copy.textContent?.trim() === label;
+      })!;
+    button('Compare (2)').click();
     harness.detectChanges();
     expect(element.querySelectorAll('tbody tr')).toHaveLength(2);
     const roster = harness.fixture.debugElement
@@ -366,9 +456,8 @@ describe('Visits & Rota navigation', () => {
     roster.raw.update((data) => structuredClone(data));
     harness.detectChanges();
     expect(button('Show all carers')).toBeDefined();
-    element.querySelector<HTMLButtonElement>('[aria-label="Select Eligible carer"]')!.click();
+    element.querySelector<HTMLButtonElement>('[aria-label="Assign Eligible carer"]')!.click();
     harness.detectChanges();
-    button('Review assignment').click();
     await settle(harness);
     const api = vi.mocked(TestBed.inject(AuthService).api);
     expect(api.mock.calls.some(([path]) => path.endsWith('/allocations'))).toBe(false);

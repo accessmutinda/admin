@@ -1,0 +1,40 @@
+.package-stop-confirm {
+  padding: 6px 12px;
+  border: 1px solid #b42334;
+  border-radius: 5px;
+  font: 700 12px/1.4 var(--font-sans, Lato, sans-serif);
+  cursor: pointer;
+  min-height: var(--su-dialog-control-height, 36px);
+  background: #b42334;
+  color: #fff;
+}
+
+.package-stop-confirm:hover:not(:disabled) {
+  border-color: #961a29;
+  background: #961a29;
+}
+
+.package-lifecycle-wide {
+  grid-column: 1 / -1;
+}
+
+.package-lifecycle-notice {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #e5edf2;
+  border-radius: 5px;
+  background: #f3f9fc;
+  color: #365878;
+}
+
+@media (max-width: 420px) {
+  .package-lifecycle {
+    --su-dialog-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .package-lifecycle {
+    --su-dialog-control-height: 44px;
+  }
+}

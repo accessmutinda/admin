@@ -33,7 +33,7 @@ export const VISITS_ROUTES: Routes = [
   {
     path: 'planner',
     data: { module: 'Care delivery', visitsWorkspace: true },
-    title: 'Schedule · CareVerity',
+    title: 'Roster & Allocations · CareVerity',
     canDeactivate: [(component: { canLeave: () => boolean }) => component.canLeave()],
     loadComponent: () => import('../care/visit-planner').then((m) => m.VisitPlanner),
   },

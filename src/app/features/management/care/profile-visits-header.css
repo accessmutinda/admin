@@ -60,6 +60,19 @@ button {
   padding: 8px 12px;
   min-height: 36px;
 }
+.add-call-package {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: #137d4c;
+  background: #137d4c;
+  color: #fff;
+  font-weight: 600;
+}
+.add-call-package:hover {
+  border-color: #0e633c;
+  background: #0e633c;
+}
 button:hover {
   background: #eff7ff;
 }

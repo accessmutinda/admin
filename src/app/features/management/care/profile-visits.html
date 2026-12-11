@@ -39,6 +39,9 @@
         </select></label
       >
       @if (service.can('create')) {
+        <button type="button" class="add-call-package" (click)="addCallPackage()">
+          <span aria-hidden="true">＋</span> Add Call Package
+        </button>
         <button type="button" class="primary" (click)="formOpen.set(true)">
           <span aria-hidden="true">＋</span> Allocate Carer
         </button>

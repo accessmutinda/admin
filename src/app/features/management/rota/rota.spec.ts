@@ -181,13 +181,12 @@ describe('Connected rota screens', () => {
         label: 'Suspended',
       },
       { name: 'Ended care', beginsOn: addDays(today, -2), endsOn: yesterday, label: 'Ended' },
+      { name: 'Inactive care', beginsOn: yesterday, endsOn: null, active: false, label: 'Inactive' },
     ];
     const source = workspace.calls[0];
-    workspace.calls = cases.map(({ label, ...schedule }, index) => ({
-      ...source,
-      ...schedule,
-      id: 'lifecycle-' + index,
-    }));
+    workspace.calls = [cases[4], cases[3], ...cases.slice(0, 3)].map(
+      ({ label, ...schedule }, index) => ({ ...source, ...schedule, id: 'lifecycle-' + index }),
+    );
     const fixture = TestBed.createComponent(Rota);
     await settle(fixture);
     (fixture.componentInstance as any).packageClient.set('client');
@@ -196,9 +195,18 @@ describe('Connected rota screens', () => {
     const cards = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.rota-call'),
     );
+    expect(cards.map((card) => card.querySelector('h4')?.textContent?.trim())).toEqual(
+      cases.map(({ name }) => name),
+    );
     for (const { name, label } of cases) {
       const card = cards.find((item) => item.querySelector('h4')?.textContent?.trim() === name)!;
       expect(card.querySelector('.package-tag')?.textContent?.trim()).toBe(label);
+      expect(!!card.querySelector('.package-call-actions button[aria-label^="Edit"]')).toBe(
+        label !== 'Inactive',
+      );
+      expect(!!card.querySelector('.package-call-actions .package-stop-button')).toBe(
+        label !== 'Ended' && label !== 'Inactive',
+      );
       card.querySelector<HTMLButtonElement>('.call-package-more')!.click();
       await settle(fixture);
       const dialog = TestBed.inject(MatDialog).openDialogs.at(-1)!;
@@ -211,6 +219,87 @@ describe('Connected rota screens', () => {
       dialog.close();
       await settle(fixture);
     }
+  });
+
+  it.each([
+    { action: 'Stop now', endpoint: 'close', immediate: true },
+    { action: 'Schedule an end date', endpoint: 'close', immediate: undefined },
+    { action: 'Suspend temporarily', endpoint: 'suspend', immediate: undefined },
+  ])('opens a separate call package dialog for $action', async ({ action, endpoint, immediate }) => {
+    TestBed.inject(ActivatedRoute).snapshot.data = { rotaSection: 'call-packages' };
+    workspace.calls[0].beginsOn = londonDate();
+    const fixture = TestBed.createComponent(Rota);
+    await settle(fixture);
+    (fixture.componentInstance as any).packageClient.set('client');
+    await settle(fixture);
+    const button = fixture.nativeElement.querySelector(
+      '.package-call-actions .package-stop-button',
+    ) as HTMLButtonElement;
+
+    button.click();
+    await settle(fixture);
+    const dialog = document.querySelector<HTMLFormElement>('.package-lifecycle')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Stop recurring visits');
+    expect(dialog.textContent).toContain('Morning care · Recorded person');
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+    const loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const timing = await loader.getHarness(MatSelectHarness.with({ selector: '[name="lifecycleAction"]' }));
+    await timing.clickOptions({ text: action });
+    const reason = await loader.getHarness(MatSelectHarness.with({ selector: '[name="lifecycleReason"]' }));
+    await reason.clickOptions({ text: 'Service user request' });
+
+    const endDate = addDays(londonDate(), 3);
+    const date = dialog.querySelector<HTMLInputElement>('input[name="lifecycleEnd"]');
+    expect(!!date).toBe(!immediate);
+    if (date) {
+      date.value = endDate;
+      date.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const start = dialog.querySelector<HTMLInputElement>('input[name="lifecycleStart"]');
+    expect(!!start).toBe(endpoint === 'suspend');
+    if (start) {
+      start.value = londonDate();
+      start.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle(fixture);
+
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining('/call-packages/call/' + endpoint),
+      {
+        immediate,
+        startsOn: start ? start.value : undefined,
+        endsOn: date ? endDate : undefined,
+        category: 'Service user request',
+        detail: '',
+      },
+      'POST',
+      expect.objectContaining({ 'If-Match': '"v1"' }),
+    );
+    const dialogs = TestBed.inject(MatDialog);
+    await vi.waitFor(() => {
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toBeUndefined();
+      expect(dialogs.openDialogs).toHaveLength(0);
+    });
+  });
+
+  it('opens the same stop dialog from the recurring visit link', async () => {
+    const route = TestBed.inject(ActivatedRoute);
+    route.snapshot.data = { rotaSection: 'call-packages' };
+    route.snapshot.queryParams = { client: 'client', callPackage: 'call' };
+    workspace.calls[0].beginsOn = londonDate();
+    const fixture = TestBed.createComponent(Rota);
+    await settle(fixture);
+
+    const dialog = document.querySelector<HTMLFormElement>('.package-lifecycle')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Stop recurring visits');
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+    dialog.querySelector<HTMLButtonElement>('button[mat-dialog-close]')!.click();
+    await settle(fixture);
+
+    const dialogs = TestBed.inject(MatDialog);
+    await vi.waitFor(() => expect(dialogs.openDialogs).toHaveLength(0));
+    expect(request.mock.calls.some(([, , method]) => method === 'POST')).toBe(false);
   });
 
   it('sends rich and plain instructions when saving a new call package', async () => {

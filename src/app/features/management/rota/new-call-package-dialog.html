@@ -1,0 +1,27 @@
+<form
+  class="service-user-popup new-call-package"
+  [attr.aria-busy]="service.saving()"
+  (ngSubmit)="save()"
+  novalidate
+>
+  <header class="su-dialog-heading">
+    <span class="material-symbols-outlined" aria-hidden="true">event_repeat</span>
+    <h2 mat-dialog-title>Add Call Package</h2>
+  </header>
+  <mat-dialog-content>
+    @if (error()) {
+      <p class="care-error" role="alert">{{ error() }}</p>
+    }
+    <div class="form-grid">
+      <cv-call-package-fields [editor]="this" [courses]="courses()" [clientName]="client.name" />
+    </div>
+  </mat-dialog-content>
+  <mat-dialog-actions>
+    <button class="button" type="button" mat-dialog-close [disabled]="service.saving()">
+      Cancel
+    </button>
+    <button class="button primary" type="submit" [disabled]="service.saving() || callTypeSaving()">
+      Save call package
+    </button>
+  </mat-dialog-actions>
+</form>

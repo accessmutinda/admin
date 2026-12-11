@@ -1,0 +1,108 @@
+<form
+  class="service-user-popup package-lifecycle"
+  [attr.aria-busy]="service.saving()"
+  (ngSubmit)="save()"
+>
+  <header class="su-dialog-heading">
+    <span class="material-symbols-outlined" aria-hidden="true">event_busy</span>
+    <div>
+      <h2 mat-dialog-title>Stop recurring visits</h2>
+      <p class="su-dialog-subtitle">{{ package.name }} · {{ data.clientName }}</p>
+    </div>
+  </header>
+  <mat-dialog-content>
+    <div class="form-grid">
+      <label class="package-lifecycle-wide">
+        Action
+        <mat-select
+          cvSelect
+          name="lifecycleAction"
+          aria-label="Action"
+          [(ngModel)]="lifecycle.action"
+        >
+          <mat-option value="stop">Stop now</mat-option>
+          <mat-option value="close">Schedule an end date</mat-option>
+          <mat-option value="suspend">Suspend temporarily</mat-option>
+        </mat-select>
+      </label>
+      @if (lifecycle.action === 'suspend') {
+        <label>
+          Suspend from
+          <input name="lifecycleStart" type="date" [(ngModel)]="lifecycle.startsOn" required />
+        </label>
+      }
+      @if (lifecycle.action !== 'stop') {
+        <label [class.package-lifecycle-wide]="lifecycle.action === 'close'">
+          {{ lifecycle.action === 'close' ? 'Last day of care' : 'Suspend through' }}
+          <input name="lifecycleEnd" type="date" [(ngModel)]="lifecycle.endsOn" required />
+        </label>
+      }
+      <label class="package-lifecycle-wide">
+        Reason
+        <mat-select
+          cvSelect
+          name="lifecycleReason"
+          aria-label="Reason"
+          [(ngModel)]="lifecycle.category"
+          required
+        >
+          @for (reason of packageReasons; track reason) {
+            <mat-option [value]="reason">{{ reason }}</mat-option>
+          }
+        </mat-select>
+      </label>
+      <label class="package-lifecycle-wide">
+        {{ lifecycle.category === 'Other' ? 'Details' : 'Details (optional)' }}
+        <textarea
+          name="lifecycleDetail"
+          [(ngModel)]="lifecycle.detail"
+          [required]="lifecycle.category === 'Other'"
+          rows="2"
+          maxlength="1000"
+        ></textarea>
+      </label>
+    </div>
+    <p class="package-lifecycle-notice">
+      @switch (lifecycle.action) {
+        @case ('stop') {
+          Upcoming visits will be cancelled, including any later today. Visits already started are
+          preserved.
+        }
+        @case ('close') {
+          Visits after the last day of care will be cancelled.
+        }
+        @case ('suspend') {
+          Upcoming visits during the suspension will be cancelled.
+        }
+      }
+    </p>
+    @if (data.hasUnsavedVisitChanges) {
+      <p class="package-lifecycle-notice">
+        Changing the recurring schedule will discard unsaved edits to this visit.
+      </p>
+    }
+    @if (lifecycleError()) {
+      <p class="care-error" role="alert">{{ lifecycleError() }}</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions>
+    <button class="button" type="button" mat-dialog-close [disabled]="service.saving()">
+      Cancel
+    </button>
+    <button
+      [class.button]="lifecycle.action === 'suspend'"
+      [class.package-stop-confirm]="lifecycle.action !== 'suspend'"
+      [class.primary]="lifecycle.action === 'suspend'"
+      type="submit"
+      [disabled]="service.saving()"
+    >
+      {{
+        lifecycle.action === 'stop'
+          ? 'Stop recurring visits'
+          : lifecycle.action === 'close'
+            ? 'Confirm end date'
+            : 'Confirm suspension'
+      }}
+    </button>
+  </mat-dialog-actions>
+</form>
