@@ -1,20 +1,17 @@
 import { jsPDF } from 'jspdf';
 import {
-  ABOUT_ME_FIELDS,
-  PLAN_FIELDS,
   PlanSection,
   PlanVersion,
   inReviewScope,
   DEMO_APPROVAL_LABEL,
-  DEFERRED_CARE_AREAS,
 } from './care-plan.models';
-import { ASSESSMENT_FIELDS } from './care-plan-assessment.models';
 
 export interface CarePlanPdfBrand {
   name: string;
   logo?: string;
 }
 
+/** Care areas that use the four-column needs table, in the assessment order. */
 const AREA_ORDER = [
   'Mobility',
   'Communication',
@@ -27,13 +24,16 @@ const AREA_ORDER = [
   'Medication Support',
   'Environment & Home Safety',
   'Managing Money',
-  'Daily Routine',
-  'Cultural / Religious Needs',
-  'End of Life',
-  'Home Access & Security',
-  'Call Package',
 ];
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEK = [
+  ['Monday', 1],
+  ['Tuesday', 2],
+  ['Wednesday', 3],
+  ['Thursday', 4],
+  ['Friday', 5],
+  ['Saturday', 6],
+  ['Sunday', 0],
+] as const;
 
 export function createCarePlanPdf(
   p: PlanVersion,
@@ -44,11 +44,11 @@ export function createCarePlanPdf(
 
 class CarePlanDocument {
   private readonly doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  private y = 16;
+  private y = 18;
   private readonly margin = 14;
   private readonly width = 182;
   /** Body text stops here so the footer band stays clear. */
-  private readonly contentBottom = 270;
+  private readonly contentBottom = 272;
 
   constructor(
     private readonly plan: PlanVersion,
@@ -57,337 +57,412 @@ class CarePlanDocument {
 
   build() {
     this.cover();
-    this.identityPage();
-    this.backgroundPage();
-    this.areaPages();
-    this.schedulePage();
-    this.agreementPage();
-    this.taskPage();
-    this.riskPage();
+    this.contentPage();
+    this.heading('INDIVIDUAL NEEDS ASSESSMENT CARE PLAN');
+    this.identity();
+    this.capacity();
+    this.contacts();
+    this.background();
+    this.medical();
+    this.heading('Personal Aspects');
+    for (const name of AREA_ORDER) {
+      const section = this.section(name);
+      if (section) this.area(section);
+    }
+    this.routine();
+    this.culture();
+    this.endOfLife();
+    this.schedule();
+    this.access();
+    this.funding();
+    this.agreement();
     this.finish();
     return this.doc;
   }
 
   private cover() {
     const company = this.brand.name || 'Care provider';
+    this.doc.setFillColor(176, 206, 230);
+    this.doc.rect(0, 0, 210, 297, 'F');
+    const cardX = 28;
+    const cardY = 86;
+    const cardW = 154;
+    const cardH = 118;
+    this.doc.setFillColor(255, 255, 255);
+    this.doc.rect(cardX, cardY, cardW, cardH, 'F');
+    this.placeLogo(company, cardX + 8, cardY + 28, 62, 52);
+    const boxX = cardX + 74;
+    const boxY = cardY + 22;
+    const boxW = 72;
+    const boxH = 74;
+    this.doc.setFillColor(15, 49, 107);
+    this.doc.rect(boxX, boxY, boxW, boxH, 'F');
+    const message = `${company} aims to deliver care which improves the lives of its service users by treating them, and their families, with respect, dignity and compassion. We believe that our service should not only be in line with the Care Act, but should deliver excellence and enable people to live their lives safely and well`;
+    this.doc.setFont('helvetica', 'normal');
+    this.doc.setFontSize(8);
+    this.doc.setTextColor(255);
+    const lines = this.wrap(message, boxW - 8).slice(0, 16);
+    this.doc.text(lines, boxX + 4, boxY + 7);
+    this.doc.setFillColor(36, 104, 184);
+    this.doc.rect(cardX, cardY + cardH - 3.5, cardW, 3.5, 'F');
+    this.doc.setTextColor(30);
+  }
+
+  private placeLogo(company: string, x: number, y: number, maxW: number, maxH: number) {
     const logo = this.brand.logo;
-    let top = 12;
     if (logo?.startsWith('data:image/')) {
       try {
         const props = this.doc.getImageProperties(logo);
-        const maxW = 92;
-        const maxH = 28;
         const scale = Math.min(maxW / props.width, maxH / props.height);
         const format = logo.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-        this.doc.addImage(logo, format, this.margin, 10, props.width * scale, props.height * scale);
-        top = 10 + props.height * scale + 6;
+        this.doc.addImage(logo, format, x, y, props.width * scale, props.height * scale);
+        return;
       } catch {
-        top = 16;
+        // A missing or unreadable logo still leaves the provider name on the cover.
       }
     }
-    this.y = top;
-    const left = 88;
-    const right = this.width - left;
-    const note = this.plan.demoScope ? 16 : 0;
-    const panelH = 52 + note;
-    this.doc.setFillColor(228, 228, 228);
-    this.doc.rect(this.margin, this.y, left, panelH, 'F');
-    this.doc.setDrawColor(40);
-    this.doc.rect(this.margin + left, this.y, right, panelH);
-    this.doc.setTextColor(30);
-    this.doc.setFont('helvetica', 'bold');
-    this.doc.setFontSize(9);
-    const panelTop = this.y;
-    this.doc.text(company.toUpperCase(), this.margin + 4, panelTop + 8, { maxWidth: left - 8 });
-    this.doc.text('PERSON-CENTRED', this.margin + 4, panelTop + 18);
-    this.doc.text('CARE RECORD', this.margin + 4, panelTop + 26);
-    this.doc.setFont('helvetica', 'normal');
-    this.doc.text(this.year(), this.margin + 4, panelTop + 36);
     this.doc.setFont('helvetica', 'bold');
     this.doc.setFontSize(16);
-    this.doc.text('CARE PLAN', this.margin + left + 4, panelTop + 9);
-    this.doc.setFontSize(11);
-    this.doc.text(this.value(this.plan.details['name']), this.margin + left + 4, panelTop + 16, {
-      maxWidth: right - 8,
-    });
-    this.doc.setFont('helvetica', 'normal');
-    this.doc.setFontSize(8.5);
-    const prepared = this.longDate(this.plan.createdAt);
-    const lines = [
-      `Date of birth: ${this.longDate(this.plan.details['dob'])}`,
-      `Care plan reference: ${this.value(this.plan.details['clientId'], 'To be allocated')}`,
-      `Date prepared: ${prepared}`,
-      this.plan.status === 'Approved'
-        ? `Approved ${this.shortDate(this.plan.approvedAt)} by ${this.value(this.plan.approver)}.`
-        : 'This plan is subject to discussion with the individual, completion of outstanding assessments and formal authorisation.',
-    ];
-    if (this.plan.demoScope) {
-      lines.push('PARTIAL DEMO - three available care areas only.');
-      lines.push(DEMO_APPROVAL_LABEL.replace('—', '-'));
-    }
-    let lineY = panelTop + 22;
-    for (const line of lines) {
-      const wrapped = this.wrap(line, right - 8);
-      this.doc.text(wrapped, this.margin + left + 4, lineY);
-      lineY += wrapped.length * 3.4;
-    }
-    this.y = panelTop + panelH + 6;
-    this.doc.setFillColor(43, 43, 43);
-    const approach = `${company} aims to improve the lives of the people it supports through respect, dignity, compassion and safe, individualised care. Our approach is to help people exercise choice, maintain independence and live safely and well.`;
-    const approachLines = this.wrap(approach, this.width - 8);
-    const bannerH = 10 + approachLines.length * 3.6;
-    this.doc.rect(this.margin, this.y, this.width, bannerH, 'F');
-    this.doc.setTextColor(255);
-    this.doc.setFont('helvetica', 'bold');
-    this.doc.setFontSize(8);
-    this.doc.text(`${company.toUpperCase()} - OUR APPROACH`, this.margin + 4, this.y + 5);
-    this.doc.setFont('helvetica', 'normal');
-    this.doc.setFontSize(8);
-    this.doc.text(approachLines, this.margin + 4, this.y + 10);
-    this.y += bannerH + 6;
-    this.doc.setTextColor(30);
-    this.rows(
-      [
-        ['Name of author / assessor', this.value(this.plan.author, 'To be completed')],
-        [
-          'Registered manager approval',
-          this.plan.status === 'Approved'
-            ? `${this.value(this.plan.approver)} · ${this.shortDate(this.plan.approvedAt)}`
-            : 'Pending - signature on agreement page',
-        ],
-        [
-          'Service user agreement',
-          this.plan.participation['involvement']
-            ? `${this.plan.participation['source'] || 'Service user'} · ${this.plan.participation['involvement']}`
-            : 'To be sought in an accessible way',
-        ],
-      ],
-      [62, this.width - 62],
-    );
-    if (this.plan.demoScope) {
-      this.paragraph(
-        `Deferred areas are not part of this partial demonstration: ${DEFERRED_CARE_AREAS.join('; ')}.`,
-      );
-    }
-    this.doc.setFontSize(8);
-    this.doc.setFont('helvetica', 'bold');
-    this.doc.text(
-      'CONFIDENTIAL CARE DOCUMENT - share only with authorised people on a need-to-know basis.',
-      105,
-      Math.min(this.y + 6, 280),
-      { align: 'center' },
-    );
+    this.doc.setTextColor(15, 49, 107);
+    const lines = this.wrap(company, maxW);
+    this.doc.text(lines.slice(0, 4), x, y + 16);
   }
 
-  private identityPage() {
-    this.contentPage();
-    this.heading('INDIVIDUAL NEEDS ASSESSMENT');
-    this.heading('CARE PLAN');
+  private identity() {
     const d = this.plan.details;
     this.rows(
       [
-        ['Name', this.value(d['name'])],
-        ['Name I would want carers to use', this.value(d['preferred'])],
-        ['Date of Birth', this.longDate(d['dob'])],
-        ['Home telephone', this.value(d['phone'] || d['mobile'])],
-        ['Address', this.value(d['address'])],
-        ['Post code', this.value(d['postcode'])],
-        ['NHS number', this.value(d['nhs'])],
-        ['Gender', this.value(d['gender'])],
-        ['Primary language', this.value(d['language'])],
-        ['Religion / culture', this.value(d['religion'])],
-      ],
-      [68, this.width - 68],
-    );
-    this.gap();
-    this.doc.setFont('helvetica', 'bold');
-    this.doc.setFontSize(10);
-    this.doc.text('Issues relating to Capacity:', this.margin, this.y);
-    this.y += 4;
-    const capacity = this.plan.capacity;
-    this.rows(
-      [
-        [
-          'Are there known issues relating to capacity?',
-          this.value(capacity['concerns'] || capacity['decision']),
-        ],
-        ['Is there a power of attorney acting for welfare?', this.value(capacity['welfare'])],
-        ['LPA · Property and financial affairs', this.value(capacity['finance'])],
-        ["Is someone acting in the adult's best interests?", this.value(capacity['bestInterests'])],
-        ['Deputy / advocate and authority', this.value(capacity['deputy'])],
-        ['Areas requiring assessment', this.value(capacity['assessment'])],
+        ['Name', this.plain(d['name'])],
+        ['Name I would want carers to use', this.plain(d['preferred'])],
+        ['Date of Birth', this.mediumDate(d['dob'])],
+        ['Tel No', this.plain(d['phone'] || d['mobile'])],
+        ['Address', this.plain(d['address'])],
+        ['Post code', this.plain(d['postcode'])],
       ],
       [78, this.width - 78],
     );
-    this.gap();
-    this.doc.setFont('helvetica', 'bold');
-    this.doc.setFontSize(10);
-    this.doc.text('Contact Information:', this.margin, this.y);
-    this.y += 4;
-    this.rows(
-      [
-        ['Next of Kin / contacts', this.value(d['contacts'])],
-        ['Email', this.value(d['email'])],
-      ],
-      [68, this.width - 68],
-    );
-    const decision = [
-      capacity['decision'],
-      this.plan.participation['source']
-        ? `Participation: ${this.plan.participation['source']} · ${this.plan.participation['involvement'] || 'Not recorded'}`
-        : '',
+  }
+
+  private capacity() {
+    this.title('Issues relating to Capacity:');
+    const capacity = this.plan.capacity;
+    const concerns = this.yesNo(capacity['concerns']);
+    const welfare = this.plain(capacity['welfare'], '');
+    const welfareYes = this.looksYes(welfare);
+    const acting = [
+      capacity['bestInterests'],
+      capacity['deputy'],
       this.plan.participation['name']
-        ? `Representative: ${this.plan.participation['name']} (${this.plan.participation['relationship'] || 'relationship not recorded'})`
+        ? `${this.plan.participation['name']} (${this.plan.participation['relationship'] || 'representative'})`
         : '',
     ]
+      .map((part) => this.plain(part, ''))
       .filter(Boolean)
-      .join(' ');
-    this.callout(
-      'DECISION MAKING',
-      decision ||
-        "Address the person directly, make reasonable communication adjustments and obtain consent for each activity. Do not treat a relative's view as the person's own decision.",
+      .join('. ');
+    this.rows(
+      [
+        ['Are there known issues relating to Capacity?', concerns],
+        [
+          'If Yes, please give details',
+          concerns === 'YES'
+            ? this.plain(capacity['decision'] || capacity['assessment'])
+            : ' ',
+        ],
+        [
+          "Is there a power of attorney acting for the service user's welfare?",
+          welfare ? (welfareYes ? 'YES' : 'No') : 'Not recorded',
+        ],
+        ['If yes, please give details', welfareYes ? welfare : ' '],
+        [
+          "Is there someone acting in the service user's best interests?",
+          acting ? 'YES' : this.yesNo(capacity['bestInterests']),
+        ],
+        ['If yes, please give details', acting || ' '],
+      ],
+      [112, this.width - 112],
     );
   }
 
-  private backgroundPage() {
-    this.contentPage();
+  private contacts() {
+    this.title('Contact Information:');
+    const lines = (this.plan.details['contacts'] || '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const rows = lines.map((line) => {
+      const split = line.indexOf(':');
+      return split > 0 && split < 42
+        ? [line.slice(0, split), line.slice(split + 1).trim()]
+        : ['Contact', line];
+    });
+    if (this.plan.details['email']) rows.push(['Email', this.plan.details['email']]);
+    if (this.plan.details['nhs']) rows.push(['NHS number', this.plan.details['nhs']]);
+    this.rows(rows.length ? rows : [['Contacts', 'Not recorded']], [52, this.width - 52]);
+  }
+
+  private background() {
+    this.title('Background information / personal history interests');
     const about = this.section('About Me');
-    this.bar('Background Information / Personal History / Interests');
-    this.paragraph(
-      [
-        about?.fields['background'],
-        about?.fields['family'],
-        about?.fields['lifestyle'],
-        about?.fields['matters'],
-        about?.fields['culture'],
-      ]
-        .filter((part) => part?.trim())
-        .join('\n\n'),
-    );
-    this.bar('Brief Medical History including any known allergies');
-    this.paragraph(
-      [
-        this.plan.details['allergies'] ? `Known allergies: ${this.plan.details['allergies']}` : '',
-        this.section('Medication Support')?.fields['situation'],
-      ]
-        .filter((part) => part?.trim())
-        .join('\n\n'),
-    );
-    this.bar('ABOUT MY NEEDS:');
-    this.paragraph(
-      [
-        about?.fields['situation'],
-        about?.fields['strengths'] ? `Strengths: ${about.fields['strengths']}` : '',
-        about?.fields['preferences'] ? `Preferences: ${about.fields['preferences']}` : '',
-        about?.fields['goal'] ? `Goal: ${about.fields['goal']}` : '',
-        about?.fields['actions'],
-      ]
-        .filter((part) => part?.trim())
-        .join('\n\n'),
-    );
-    const home = this.section('Environment & Home Safety');
-    this.callout(
-      'HOME ENVIRONMENT',
-      [home?.fields['situation'], home?.fields['risks'], this.plan.details['access']]
-        .filter((part) => part?.trim())
-        .join(' ') || 'Not recorded',
-    );
+    const history = [
+      about?.fields['background'],
+      about?.fields['family'],
+      about?.fields['lifestyle'],
+      about?.fields['matters'],
+      about?.fields['culture'],
+      about?.fields['situation'],
+      about?.fields['changes']
+        ? `Review ${this.reviewDate(about.review)}:\n${about.fields['changes']}`
+        : '',
+    ]
+      .map((part) => (part || '').trim())
+      .filter(Boolean)
+      .join('\n\n');
+    this.paragraph(history);
+    for (const review of this.plan.visitEvidenceReviews || []) {
+      this.paragraph(`Review ${this.reviewDate(review.at)}:\n${review.reflection}`);
+    }
   }
 
-  private areaPages() {
-    const sections = AREA_ORDER.map((name) => this.section(name)).filter(
-      (section): section is PlanSection => !!section,
-    );
-    if (!sections.length) return;
-    this.contentPage();
-    this.heading('Personal Aspects');
-    for (const section of sections) this.area(section);
+  private medical() {
+    this.title('Brief Medical History including any known allergies');
+    const items = [
+      ...this.splitList(this.plan.details['allergies']).map((item) => `Known allergy: ${item}`),
+      ...this.splitList(this.plan.details['risks']),
+      this.section('Medication Support')?.fields['situation'],
+    ].filter((item): item is string => !!item?.trim());
+    this.paragraph(items.length ? items.map((item) => `- ${this.plain(item, '')}`).join('\n') : '');
+    if (this.plan.body.length) {
+      this.paragraph(
+        this.plan.body
+          .map(
+            (mark) =>
+              `- ${mark.view} ${mark.location}: ${mark.type}. ${mark.description}. Size ${mark.size}. Pain ${mark.pain}. ${this.shortDate(mark.date)}. ${mark.status}`,
+          )
+          .join('\n'),
+      );
+    }
+    for (const assessment of this.plan.assessments) {
+      this.paragraph(
+        `${assessment.name}: ${assessment.status}. ${assessment.findings} ${assessment.action} Review ${this.shortDate(assessment.review)}`,
+      );
+    }
   }
 
   private area(section: PlanSection) {
-    this.ensure(28);
-    this.bar(`${section.name}:`);
-    const required = section.required ? 'Yes' : 'No';
+    const situation = [
+      section.fields['situation'],
+      section.fields['strengths'] ? `Strengths: ${section.fields['strengths']}` : '',
+      section.fields['goal'] ? `Goal: ${section.fields['goal']}` : '',
+      section.fields['risks'] ? `Risk: ${section.fields['risks']}` : '',
+      section.fields['changes']
+        ? `Review ${this.reviewDate(section.review)}:\n${section.fields['changes']}`
+        : '',
+    ]
+      .map((part) => (part || '').trim())
+      .filter(Boolean)
+      .join('\n\n');
+    const assistance = [section.fields['assistance'], section.fields['actions']]
+      .map((part) => (part || '').trim())
+      .filter(Boolean)
+      .join('\n');
     this.rows(
       [
         [
-          'Current situation with regard to my needs in this area',
+          'Current situation with regard to my needs in this area.',
           'What assistance is required',
           'Equipment or aids required',
           'Care plan required?',
         ],
         [
-          this.value(section.fields['situation']),
-          this.value(section.fields['assistance']),
-          this.value(section.fields['equipment']),
-          section.review ? `${required} · review ${this.shortDate(section.review)}` : required,
+          this.plain(situation),
+          this.bullets(assistance),
+          this.plain(section.fields['equipment'], 'No equipment or aid is required.'),
+          section.required ? 'YES' : 'No',
         ],
       ],
-      [62, 58, 36, 26],
+      [70, 56, 34, 22],
       true,
     );
     this.paragraph(
-      `My specific preferences, wishes and choices: ${this.value(section.fields['preferences'])}`,
+      `My specific preferences, wishes, and choices about how I would like to be supported in this care are: ${this.plain(section.fields['preferences'])}`,
     );
-    for (const [key, label] of [...PLAN_FIELDS, ...ABOUT_ME_FIELDS]) {
-      if (['situation', 'assistance', 'equipment', 'preferences'].includes(key)) continue;
-      const value = section.fields[key]?.trim();
-      if (value) this.paragraph(`${label}: ${value}`);
-    }
-    if (section.fields['risks']?.trim()) this.callout('RISK', section.fields['risks']);
   }
 
-  private schedulePage() {
-    this.contentPage();
-    this.heading('When I Would Like My Care and Support');
+  private routine() {
+    const section = this.section('Daily Routine');
+    if (!section) return;
+    this.title('The following daily routine is important to me:');
+    this.paragraph(`MORNING\n\nUsual waking-up time:\n${this.plain(section.fields['goal'], 'Not recorded')}`);
+    this.paragraph(
+      `I like to spend the morning doing the following things:\n${this.plain(section.fields['situation'])}`,
+    );
+    this.paragraph(
+      `AFTERNOON\n\nI like to spend the afternoon doing the following things:\n${this.plain(section.fields['preferences'])}`,
+    );
+    this.paragraph(
+      `EVENING:\n\nI like to spend the evening doing the following things:\n${this.plain(section.fields['actions'])}`,
+    );
+    this.paragraph(`NIGHT:\n\nUsual Bedtime:\n${this.plain(section.fields['changes'])}`);
+    this.paragraph(
+      `Other important things that are part of my daily routine include:\n${this.plain(section.fields['risks'] || section.fields['assistance'])}`,
+    );
+  }
+
+  private culture() {
+    const section = this.section('Cultural / Religious Needs');
+    const company = this.brand.name || 'the care provider';
+    const needs = [
+      section?.fields['situation'],
+      section?.fields['preferences'],
+      this.plan.details['religion'] ? `Religion / culture: ${this.plan.details['religion']}` : '',
+      this.plan.details['language'] ? `Language: ${this.plan.details['language']}` : '',
+      section?.fields['culture'],
+    ]
+      .map((part) => (part || '').trim())
+      .filter(Boolean)
+      .join('\n\n');
+    if (!needs && !section) return;
+    this.title(
+      `Do you have any specific needs which ${company} needs to meet in relation to your sexuality, Culture or Religion?`,
+    );
+    this.paragraph(needs);
+    this.title('Other information I would like you to consider');
+    this.paragraph(
+      [section?.fields['actions'], section?.fields['risks'], this.section('About Me')?.fields['culture']]
+        .map((part) => (part || '').trim())
+        .filter(Boolean)
+        .join('\n\n'),
+    );
+  }
+
+  private endOfLife() {
+    const section = this.section('End of Life');
+    if (!section) return;
+    this.title('My wishes in relation to End of Life Care:');
+    this.rows(
+      [
+        [
+          '',
+          'My views on issues in relation to my care at the End of Life.',
+          'What assistance is required',
+          'Care plan required?',
+        ],
+        [
+          'End of life wishes',
+          this.plain(section.fields['situation'] || section.fields['preferences']),
+          this.plain(section.fields['assistance'], 'No assistance is required.'),
+          section.required ? 'YES' : 'No',
+        ],
+      ],
+      [36, 70, 52, 24],
+      true,
+    );
+    this.paragraph('I have an advanced directive in place: Not recorded');
+    this.paragraph('People who are aware of the advanced directive: Not recorded');
+  }
+
+  private schedule() {
+    this.title('When I would like my care and support');
     const calls = this.plan.packageSnapshot || [];
     const rows: string[][] = [
-      ['Day', 'No. of calls', 'Type of call', 'Window', 'Care and support required'],
+      [
+        'When I would like my care and support',
+        'No of calls',
+        'Type of call',
+        'Length of visit',
+        'Care and support required.',
+      ],
     ];
-    for (let day = 0; day < 7; day++) {
+    for (const [label, day] of WEEK) {
       const matched = calls.filter((call) => (call.weekdays || []).includes(day));
       rows.push([
-        DAYS[day],
+        label,
         matched.length ? String(matched.length) : '-',
-        matched.map((call) => call.name || 'Care call').join('; ') || 'Not listed',
-        matched.map((call) => `${call.start || ''}-${call.end || ''}`).join('; ') || '-',
         matched
-          .map((call) => call.tasks || call.name || '')
-          .filter(Boolean)
-          .join('; ') || 'No commissioned call recorded',
+          .map((call) =>
+            [call.name || 'Care call', call.start && call.end ? `${call.start} to ${call.end}` : '']
+              .filter(Boolean)
+              .join(' '),
+          )
+          .join('\n') || '-',
+        matched.map((call) => this.duration(call.start, call.end)).join('\n') || '-',
+        matched.length
+          ? matched
+              .map((call) => call.tasks)
+              .filter((task) => task?.trim())
+              .join('\n') || 'YES'
+          : 'No',
       ]);
     }
-    this.rows(rows, [28, 22, 40, 32, 60], true);
-    this.gap();
-    this.paragraph(`Care package decision: ${this.value(this.plan.packageDecision)}`);
-    this.paragraph(
-      `Proposed package: ${this.value(this.plan.packageProposal)} · ${this.value(this.plan.packageStatus)}`,
-    );
-    const access = this.section('Home Access & Security');
-    this.bar('Access to My Home');
-    this.paragraph(access?.fields['situation'] || this.plan.details['access']);
-    if (access?.fields['assistance']) this.paragraph(access.fields['assistance']);
+    this.rows(rows, [42, 22, 48, 32, 38], true);
   }
 
-  private agreementPage() {
-    this.contentPage();
-    this.heading('My Agreement');
-    this.paragraph(
-      'I have had an opportunity to discuss this plan, my care and support, my choices and how information will be handled. Agreeing to this document does not replace the right to accept or refuse an individual support task.',
+  private access() {
+    const section = this.section('Home Access & Security');
+    this.title('Access to my home:');
+    this.rows(
+      [
+        [
+          'I am able to let care workers into my home',
+          this.plain(
+            [section?.fields['situation'], section?.fields['equipment'], this.plan.details['access']]
+              .filter((part) => part?.trim())
+              .join('\n'),
+          ),
+        ],
+        ['Is a key safe in place', 'Not recorded'],
+        ['Key safe number', 'Not recorded'],
+        [
+          'Other key holders (in case of emergency)',
+          this.plain(section?.fields['assistance'], 'Not recorded'),
+        ],
+      ],
+      [78, this.width - 78],
     );
-    this.paragraph("Individual's signature: ________________________________  Date: __________");
+  }
+
+  private funding() {
+    this.title('How my care/support is paid for:');
     this.paragraph(
-      `Representative (only if relevant): ${this.value(this.plan.participation['name'])} · ${this.value(this.plan.participation['relationship'])}`,
+      `Funding details:\n${this.plain(
+        [this.plan.packageDecision, this.plan.packageProposal, this.plan.packageStatus]
+          .filter((part) => part?.trim())
+          .join('. '),
+      )}`,
     );
-    this.paragraph('Representative signature: ________________________________  Date: __________');
-    this.paragraph(`Assessor / care coordinator: ${this.value(this.plan.author)}`);
+  }
+
+  private agreement() {
+    const company = this.brand.name || 'the care provider';
+    this.title('My Agreement:');
     this.paragraph(
-      `Registered manager authorisation: ${this.plan.status === 'Approved' ? this.value(this.plan.approver) : '________________________'}  Date: ${this.plan.approvedAt ? this.shortDate(this.plan.approvedAt) : '__________'}`,
+      `I understand that ${company} has put together my care and support plan which explains how I want to be supported and that all information given will only be shared on a needs to know basis.`,
     );
-    this.paragraph(`Next agreed review date: ${this.longDate(this.plan.review)}`);
+    if (this.plan.demoScope) {
+      this.paragraph(`PARTIAL DEMO - three available care areas only. ${DEMO_APPROVAL_LABEL.replace('—', '-')}`);
+    }
+    const signed = this.plan.status === 'Approved' ? this.shortDate(this.plan.approvedAt) : '__________';
+    this.paragraph(`Individual's signature: ________________________________  Date: ${signed}`);
+    this.paragraph('(Next Kin)');
+    this.paragraph('Other people involved in my assessment:');
+    this.paragraph(
+      `Representatives Name: ${this.plain(this.plan.participation['name'], '')}`,
+    );
+    this.paragraph('Representatives signature: ________________________________');
+    this.paragraph(
+      `Relationship to individual: ${this.plain(this.plan.participation['relationship'], '')}  Date: ${signed}`,
+    );
+    this.paragraph(`${company} staff name: ${this.plain(this.plan.author)}`);
+    this.paragraph(
+      `${company} staff signature: ________________________________  Date: ${signed}`,
+    );
+    this.paragraph(
+      `Registered manager: ${
+        this.plan.status === 'Approved' ? this.plain(this.plan.approver) : '________________________'
+      }  Next review: ${this.mediumDate(this.plan.review)}`,
+    );
     if (this.plan.status !== 'Approved') {
-      this.callout(
-        'SIGNATURE STATUS',
+      this.paragraph(
         'This document is prepared for review and is not evidence of a signed care agreement.',
       );
     }
@@ -420,97 +495,46 @@ class CarePlanDocument {
     }
   }
 
-  private taskPage() {
-    const tasks = this.scoped().flatMap((section) =>
-      section.fields['actions']?.trim() ? [[section.name, section.fields['actions']]] : [],
-    );
-    if (!tasks.length) return;
-    this.contentPage();
-    this.heading('INDIVIDUALISED CARE TASK INSTRUCTIONS');
-    this.rows(
-      [
-        ['Task', 'What the care worker should do'],
-        ...tasks.map(([name, action], index) => [`${index + 1}. ${name}`, action]),
-      ],
-      [52, this.width - 52],
-      true,
-    );
-  }
-
-  private riskPage() {
-    this.contentPage();
-    this.heading('RISK, SAFEGUARDING AND REVIEW');
-    const risks = this.scoped()
-      .filter((section) => section.fields['risks']?.trim())
-      .map((section) => [
-        section.name,
-        section.fields['risks'],
-        section.fields['actions'] || 'Follow the recorded care plan and escalate concerns.',
-      ]);
-    if (this.plan.details['risks']?.trim())
-      risks.unshift([
-        'Key risks',
-        this.plan.details['risks'],
-        'Follow the recorded escalation instructions.',
-      ]);
-    this.bar('Priority Risk Controls');
-    this.rows(
-      [
-        ['Risk', 'What is known', 'Safe action / escalation'],
-        ...(risks.length ? risks : [['None recorded', 'Not recorded', 'Not recorded']]),
-      ],
-      [40, 76, 66],
-      true,
-    );
-    this.callout(
-      'SAFEGUARDING',
-      `Call 999 for immediate danger, fire, severe injury or a life-threatening emergency. For other safeguarding or unmet-care concerns, inform the registered manager at ${this.brand.name || 'the care provider'} and use the local authority adult safeguarding arrangements.`,
-    );
-    if (this.plan.body.length) {
-      this.bar('Body chart');
-      for (const mark of this.plan.body) {
-        this.paragraph(
-          `${mark.view} · ${mark.location}: ${mark.type} · ${mark.description} · Size ${mark.size} · Pain ${mark.pain} · ${this.shortDate(mark.date)} · ${mark.status}`,
-        );
-      }
-    }
-    for (const assessment of this.plan.assessments) {
-      this.paragraph(
-        `${assessment.name}: ${assessment.status} · ${assessment.findings} · ${assessment.action} · Review ${this.shortDate(assessment.review)}`,
-      );
-      for (const [key, label] of ASSESSMENT_FIELDS[assessment.name] || [])
-        if (assessment.fields?.[key]) this.paragraph(`${label}: ${assessment.fields[key]}`);
-    }
-    this.bar('Review');
-    this.paragraph(`Next review: ${this.longDate(this.plan.review)}`);
-    this.paragraph(`Quality review: ${this.value(this.plan.qualityReview)}`);
-    this.paragraph(
-      `Author / reviewer / approval: ${this.value(this.plan.author)} / ${this.value(this.plan.reviewer)} / ${this.value(this.plan.approver)} · ${this.shortDate(this.plan.approvedAt)}`,
-    );
-    if (this.plan.documentSnapshot?.length)
-      this.paragraph(
-        `Linked documents: ${this.plan.documentSnapshot.map((d) => `${d.name} v${d.version}`).join('; ')}`,
-      );
-    for (const review of this.plan.visitEvidenceReviews || []) {
-      this.paragraph(`Visit evidence reviewed: ${review.evidenceId} · ${review.by} · ${review.at}`);
-      this.paragraph(review.reflection);
-    }
-  }
-
   private finish() {
     const pages = this.doc.getNumberOfPages();
-    const company = this.brand.name || 'Care provider';
-    const footer = `${company} / ${this.initials()} / Care Plan    Ref: ${this.value(this.plan.details['clientId'], 'to be allocated')}    Prepared ${this.shortDate(this.plan.createdAt)} - ${this.plan.status === 'Approved' ? 'approved ' + this.shortDate(this.plan.approvedAt) : 'review/signature pending'}${this.plan.demoScope ? ' | PARTIAL DEMO' : ''}`;
+    const footer = this.footer();
     for (let page = 2; page <= pages; page++) {
       this.doc.setPage(page);
       this.doc.setFillColor(255, 255, 255);
       this.doc.rect(0, this.contentBottom, 210, 297 - this.contentBottom, 'F');
       this.doc.setFont('helvetica', 'normal');
+      this.doc.setFontSize(9);
+      this.doc.setTextColor(40);
+      this.doc.text(`Page | ${page - 1}`, 196, 12, { align: 'right' });
       this.doc.setFontSize(8);
-      this.doc.setTextColor(90);
-      this.doc.text(`Page | ${page - 1}`, 196, 10, { align: 'right' });
-      this.doc.text(footer, 105, 282, { align: 'center', maxWidth: 182 });
+      this.doc.text(footer, 105, 284, { align: 'center', maxWidth: 182 });
     }
+  }
+
+  private footer() {
+    const code = this.companyCode();
+    const postcode = this.postcodeParts();
+    const dob = this.slashDate(this.plan.details['dob']);
+    const prepared = this.slashDate(this.plan.approvedAt || this.plan.createdAt);
+    const reviewed = this.slashDate(this.plan.review || this.plan.approvedAt || this.plan.createdAt);
+    const identity = [code, postcode, dob].filter(Boolean).join('/');
+    return `${identity}    Care Plan:${prepared}    Ref:${this.plain(this.plan.details['clientId'], 'to be allocated')}   Doc Reviewed ${reviewed}.${this.plan.demoScope ? ' PARTIAL DEMO' : ''}`;
+  }
+
+  private companyCode() {
+    const skip = new Set(['of', 'and', 'the', 'for', 'a']);
+    const letters = (this.brand.name || 'Care')
+      .split(/\s+/)
+      .filter((word) => word && !skip.has(word.toLowerCase()))
+      .map((word) => word[0]?.toUpperCase() || '')
+      .join('');
+    return letters.slice(0, 6) || 'CARE';
+  }
+
+  private postcodeParts() {
+    const clean = (this.plan.details['postcode'] || '').toUpperCase().replace(/\s+/g, '');
+    const match = /^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})$/.exec(clean);
+    return match ? `${match[1]}/${match[2]}` : clean;
   }
 
   private section(name: string) {
@@ -519,80 +543,49 @@ class CarePlanDocument {
     );
   }
 
-  private scoped() {
-    return this.plan.sections.filter((section) => inReviewScope(this.plan, section));
-  }
-
   private contentPage() {
     this.doc.addPage();
-    this.y = 16;
+    this.y = 18;
     this.doc.setTextColor(30);
   }
 
   private heading(text: string) {
-    this.ensure(10);
+    this.ensure(12);
     this.doc.setFont('helvetica', 'bold');
     this.doc.setFontSize(13);
     this.doc.setTextColor(20);
-    this.doc.text(text, 105, this.y, { align: 'center' });
-    this.y += 8;
+    const lines = this.wrap(text, this.width - 24);
+    this.doc.text(lines, 105, this.y, { align: 'center' });
+    this.y += lines.length * 6 + 4;
   }
 
-  private bar(title: string) {
-    this.ensure(9);
-    this.doc.setFillColor(230, 230, 230);
-    this.doc.rect(this.margin, this.y, this.width, 6.5, 'F');
+  private title(text: string) {
+    const lines = this.wrap(text, this.width);
+    this.ensure(6 + lines.length * 5);
     this.doc.setFont('helvetica', 'bold');
-    this.doc.setFontSize(8.5);
+    this.doc.setFontSize(11);
     this.doc.setTextColor(20);
-    this.doc.text(title, this.margin + 2, this.y + 4.4);
-    this.y += 8.5;
+    this.doc.text(lines, this.margin, this.y);
+    this.y += lines.length * 5 + 2;
   }
 
   private paragraph(text: string) {
-    const lines = this.wrap(this.value(text), this.width);
+    const lines = this.wrap(this.plain(text), this.width);
     this.doc.setFont('helvetica', 'normal');
-    this.doc.setFontSize(8.5);
+    this.doc.setFontSize(9);
     this.doc.setTextColor(30);
     for (const line of lines) {
-      this.ensure(4.2);
+      this.ensure(4.4);
       this.doc.text(line, this.margin, this.y);
-      this.y += 3.7;
+      this.y += 4;
     }
-    this.y += 1.5;
-  }
-
-  private callout(label: string, body: string) {
-    this.doc.setFont('helvetica', 'normal');
-    this.doc.setFontSize(8);
-    let rest = this.wrap(body, this.width - 6);
-    let first = true;
-    while (rest.length) {
-      const slots = Math.floor((this.contentBottom - this.y - (first ? 8 : 5)) / 3.6);
-      if (slots < 1) {
-        this.contentPage();
-        continue;
-      }
-      const slice = rest.slice(0, slots);
-      rest = rest.slice(slots);
-      const height = (first ? 8 : 5) + slice.length * 3.6;
-      this.doc.setDrawColor(140);
-      this.doc.rect(this.margin, this.y, this.width, height);
-      this.doc.setFontSize(8);
-      this.doc.setTextColor(20);
-      this.doc.setFont('helvetica', 'bold');
-      this.doc.text(first ? label : `${label} (continued)`, this.margin + 2, this.y + 4.2);
-      this.doc.setFont('helvetica', 'normal');
-      this.doc.text(slice, this.margin + 2, this.y + (first ? 8.2 : 8));
-      this.y += height + 3;
-      first = false;
-    }
+    this.y += 2;
   }
 
   private rows(rows: string[][], widths: number[], header = false) {
-    const linePitch = 3.5;
-    const pad = 3;
-    this.doc.setFontSize(7.5);
+    const linePitch = 3.6;
+    const pad = 3.2;
+    this.doc.setFontSize(8);
     const wrapRow = (row: string[], bold: boolean) => {
       this.doc.setFont('helvetica', bold ? 'bold' : 'normal');
       return row.map((cell, cellIndex) => this.wrap(cell || ' ', widths[cellIndex] - 3));
@@ -602,13 +595,13 @@ class CarePlanDocument {
       const height = take * linePitch + pad;
       let x = this.margin;
       lines.forEach((cellLines, cellIndex) => {
-        this.doc.setDrawColor(80);
+        this.doc.setDrawColor(60);
         if (bold) this.doc.setFillColor(236, 236, 236);
         this.doc.rect(x, this.y, widths[cellIndex], height, bold ? 'FD' : 'S');
         this.doc.setFont('helvetica', bold || (labelColumn && cellIndex === 0) ? 'bold' : 'normal');
-        this.doc.setFontSize(7.5);
+        this.doc.setFontSize(8);
         this.doc.setTextColor(30);
-        this.doc.text(cellLines.slice(0, take), x + 1.4, this.y + 3.4);
+        this.doc.text(cellLines.slice(0, take), x + 1.4, this.y + 3.6);
         x += widths[cellIndex];
       });
       this.y += height;
@@ -620,7 +613,7 @@ class CarePlanDocument {
       let pending = wrapRow(row, bold || labelColumn);
       while (pending.some((lines) => lines.length)) {
         if (slots() < 1) this.contentPage();
-        if (header && index > 0 && this.y <= 20 && headerLines) {
+        if (header && index > 0 && this.y <= 22 && headerLines) {
           draw(headerLines, Math.max(...headerLines.map((lines) => lines.length)), true, false);
         }
         const room = Math.max(1, slots());
@@ -638,65 +631,91 @@ class CarePlanDocument {
     this.contentPage();
   }
 
-  private gap() {
-    this.y += 3;
-  }
-
   private wrap(text: string, width: number) {
     const lines = this.doc.splitTextToSize(text || ' ', width);
     return (Array.isArray(lines) ? lines : [String(lines)]) as string[];
   }
 
-  private value(text?: string, empty = 'Not recorded') {
-    const clean = (text || '').replace(/\s+/g, ' ').trim();
+  private bullets(text: string) {
+    const parts = text
+      .split(/\n+/)
+      .map((part) => part.replace(/^[-*•]\s*/, '').trim())
+      .filter(Boolean);
+    if (!parts.length) return 'Not recorded';
+    return parts.map((part) => `- ${part}`).join('\n');
+  }
+
+  private splitList(value?: string) {
+    return (value || '')
+      .split(/[;\n]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  private plain(text?: string, empty = 'Not recorded') {
+    const clean = (text || '')
+      .replace(/\r/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
     return clean || empty;
   }
 
-  private year() {
-    const match = /^(\d{4})/.exec(this.plan.createdAt || '');
-    return match?.[1] || String(new Date().getFullYear());
+  private yesNo(value?: string) {
+    const text = (value || '').trim().toLowerCase();
+    if (!text || text === 'not recorded') return 'Not recorded';
+    if (text === 'yes' || text.startsWith('yes')) return 'YES';
+    if (text === 'no' || text.startsWith('no')) return 'No';
+    return 'Not recorded';
   }
 
-  private longDate(value?: string) {
+  private looksYes(value: string) {
+    const text = value.trim().toLowerCase();
+    return !!text && text !== 'no' && text !== 'not recorded' && !text.startsWith('no ');
+  }
+
+  private duration(start?: string, end?: string) {
+    const from = this.minutes(start);
+    const to = this.minutes(end);
+    if (from == null || to == null || from === to) return '-';
+    const minutes = (to - from + 1440) % 1440;
+    if (minutes % 60 === 0) return `${minutes / 60} Hours`;
+    const hours = Math.floor(minutes / 60);
+    return hours ? `${hours}h ${minutes % 60}m` : `${minutes} mins`;
+  }
+
+  private minutes(value?: string) {
+    const match = /^(\d{1,2}):(\d{2})/.exec(value || '');
+    if (!match) return null;
+    return Number(match[1]) * 60 + Number(match[2]);
+  }
+
+  private mediumDate(value?: string) {
     const parsed = this.parseDate(value);
-    return parsed
-      ? parsed.toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-          timeZone: 'UTC',
-        })
-      : this.value(value);
+    if (!parsed) return this.plain(value);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${parsed.getUTCDate()}-${months[parsed.getUTCMonth()]}-${parsed.getUTCFullYear()}`;
   }
 
   private shortDate(value?: string) {
+    return this.slashDate(value) || this.plain(value);
+  }
+
+  private reviewDate(value?: string) {
+    return this.slashDate(value) || 'date not recorded';
+  }
+
+  private slashDate(value?: string) {
     const parsed = this.parseDate(value);
-    return parsed
-      ? parsed.toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-          timeZone: 'UTC',
-        })
-      : value?.trim() || 'Not recorded';
+    if (!parsed) return '';
+    const day = String(parsed.getUTCDate()).padStart(2, '0');
+    const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+    return `${day}/${month}/${parsed.getUTCFullYear()}`;
   }
 
   private parseDate(value?: string) {
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
     if (!match) return null;
     return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  }
-
-  private initials() {
-    const titles = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'mx']);
-    const parts = (this.plan.details['name'] || '')
-      .split(/\s+/)
-      .filter((part) => part && !titles.has(part.toLowerCase().replace(/\./g, '')));
-    return (
-      parts
-        .slice(0, 3)
-        .map((part) => part[0]?.toUpperCase() || '')
-        .join('') || 'SU'
-    );
   }
 }

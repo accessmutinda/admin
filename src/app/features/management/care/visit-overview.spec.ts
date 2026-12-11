@@ -315,17 +315,15 @@ describe('Visits overview source integration', () => {
     actions.delete('edit');
     const fixture = await openOverview(),
       component = fixture.componentInstance as any;
-<<<<<<< HEAD
-    expect(fixture.nativeElement.textContent).not.toContain('Add Visit');
-=======
-    expect(fixture.nativeElement.textContent).toContain('Plan visits');
->>>>>>> 6fa759fae997d5c8cd8de793ef1e1ff630e07510
+    expect(fixture.nativeElement.textContent).toContain('Create call');
+    expect(fixture.nativeElement.textContent).not.toContain('Plan visits');
     expect(fixture.nativeElement.textContent).not.toContain('Suggest allocations');
     await component.prepareAuto();
     expect(component.modal()).toBe('');
     actions.delete('create');
     accessRevision.update((v) => v + 1);
     await settle(fixture);
+    expect(fixture.nativeElement.textContent).not.toContain('Create call');
     expect(fixture.nativeElement.textContent).not.toContain('Plan visits');
     component.create();
     expect(component.modal()).toBe('');

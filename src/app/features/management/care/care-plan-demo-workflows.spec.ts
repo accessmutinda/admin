@@ -153,6 +153,10 @@ describe('Care-plan frontend demo workflows', () => {
     expect(approved.events.at(-1)?.detail).toContain('14 care areas deferred');
     expect(approvedInstructions(plans.care.client(clientId)!, 'staff')).toHaveLength(3);
     const pdf = createCarePlanPdf(approved).output();
+    expect(pdf).toContain('respect, dignity and compassion');
+    expect(pdf).toContain('INDIVIDUAL NEEDS ASSESSMENT CARE PLAN');
+    expect(pdf).toContain('What assistance is required');
+    expect(pdf).toContain('My Agreement:');
     expect(pdf).toContain('PARTIAL DEMO');
     expect(pdf).toContain('Demonstration signature');
     expect(pdf).toContain('Demo Manager');

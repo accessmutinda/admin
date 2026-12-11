@@ -14,6 +14,7 @@ describe('Service user profile header', () => {
     id: 'client-1',
     name: 'Demo Person',
     reference: 'DEMO-1',
+    phone: '07700900123',
     address: 'Demo Road',
     postcode: 'HA1 1AA',
     priority: 'Standard',
@@ -105,9 +106,10 @@ describe('Service user profile header', () => {
       'Full Name',
       'Date of Birth',
       'NHS Number',
-      'Service User ID',
+      'Contact No',
     ]);
-    expect(details?.textContent).toContain('DEMO-1');
+    expect(details?.querySelector('a[href="tel:07700900123"]')?.textContent).toBe('07700900123');
+    expect(userCard.textContent).not.toContain('Service User ID');
     expect(details?.textContent).toContain('12 Feb 1948');
     expect(details?.querySelector('#client-record-name + .badge.success')?.textContent).toBe(
       'Active',

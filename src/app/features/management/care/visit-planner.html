@@ -62,9 +62,6 @@
                 <option value="Month">Month</option>
               </select>
             </label>
-<<<<<<< HEAD
-            @if (service.can('create') && !overviewView) {
-=======
             @if (service.can('create')) {
               <button
                 #createCallButton
@@ -75,10 +72,11 @@
               >
                 Create call
               </button>
->>>>>>> 6fa759fae997d5c8cd8de793ef1e1ff630e07510
-              <button class="care-button primary" [disabled]="service.saving()" (click)="create()">
-                <span class="material-symbols-outlined" aria-hidden="true">add</span>Plan visits
-              </button>
+              @if (!overviewView) {
+                <button class="care-button primary" [disabled]="service.saving()" (click)="create()">
+                  <span class="material-symbols-outlined" aria-hidden="true">add</span>Plan visits
+                </button>
+              }
             }
           </div>
         </div>

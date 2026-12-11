@@ -71,6 +71,7 @@ export class CareHeader {
     const details = this.file().details;
     const dob = details['dob'];
     const years = this.age(dob);
+    const contactNo = client.phone || details['mobile'] || details['phone'] || '';
     return [
       { label: 'Full Name', value: client.name, identity: true },
       {
@@ -81,7 +82,11 @@ export class CareHeader {
             : `${formatDate(dob, 'dd MMM yyyy', this.locale)} (Age ${years})`,
       },
       { label: 'NHS Number', value: details['nhs'] || 'Not recorded' },
-      { label: 'Service User ID', value: client.reference || 'Not recorded' },
+      {
+        label: 'Contact No',
+        value: contactNo || 'Not recorded',
+        href: contactNo ? `tel:${contactNo.replace(/\s/g, '')}` : undefined,
+      },
       {
         label: 'Address',
         value: [client.address, client.postcode].filter(Boolean).join(', ') || 'Not recorded',
@@ -494,6 +499,7 @@ export class CareHeader {
       title: 'Service User Details',
       icon: 'person',
       sectionClass: 'mar-profile-details',
+      preview: 4,
       rows: this.marUserRows(),
     },
     {
@@ -501,6 +507,7 @@ export class CareHeader {
       title: 'Provider & Clinical Information',
       icon: 'clinical_notes',
       sectionClass: 'mar-profile-provider',
+      preview: 4,
       rows: this.marClinicalRows(),
     },
   ]);

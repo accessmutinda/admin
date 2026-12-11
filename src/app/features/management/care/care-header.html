@@ -78,6 +78,8 @@
                       c.active ? 'Active' : 'Inactive'
                     }}</span>
                   </div>
+                } @else if (row.href) {
+                  <a [href]="row.href">{{ row.value }}</a>
                 } @else {
                   {{ row.value }}
                 }
@@ -112,7 +114,7 @@
         <ng-container
           *ngTemplateOutlet="
             marTable;
-            context: { $implicit: panel.rows.slice(0, 4), preview: true }
+            context: { $implicit: panel.rows.slice(0, panel.preview ?? 4), preview: true }
           "
         />
         <dialog
