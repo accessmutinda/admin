@@ -44,6 +44,7 @@ export class RosterApi {
   readonly saving = signal(false);
   readonly denied = signal(false);
   readonly readable = computed(() => this.can('view'));
+  readonly candidateWeekVisits = signal<number | null>(null);
   readonly candidateRows = signal<RosterCandidates['candidates']>([]);
   readonly candidateRoutingAvailable = signal(false);
   readonly candidateLoading = signal(false);
@@ -54,6 +55,7 @@ export class RosterApi {
     client: string;
     overview?: Record<string, string>;
     postcodes?: string;
+    allocationReview?: boolean;
     packages?: string;
     publishing?: boolean;
     history?: Record<string, string>;
@@ -140,6 +142,7 @@ export class RosterApi {
         this.packageMeta.set(null);
         this.historyMeta.set(null);
         this.candidateRows.set([]);
+        this.candidateWeekVisits.set(null);
         this.candidateLoading.set(false);
         this.candidateVisit = '';
         this.error.set('');
@@ -198,6 +201,7 @@ export class RosterApi {
         this.packageMeta.set(null);
         this.historyMeta.set(null);
         this.candidateRows.set([]);
+        this.candidateWeekVisits.set(null);
         this.denied.set(true);
         this.error.set(error instanceof Error ? error.message : 'Roster access is unavailable.');
       }
@@ -315,8 +319,10 @@ export class RosterApi {
     overview?: Record<string, string>,
     publishing = false,
     postcodes = '',
+    allocationReview = false,
   ): Promise<boolean> {
-    if (!exporting) this.period = { start, end, client, overview, publishing, postcodes };
+    if (!exporting)
+      this.period = { start, end, client, overview, publishing, postcodes, allocationReview };
     const scope = this.scope(),
       generation = ++this.generation;
     this.loading.set(true);
@@ -331,6 +337,7 @@ export class RosterApi {
     try {
       const query = new URLSearchParams({ start, end, ...overview });
       if (postcodes) query.set('postcodes', postcodes);
+      if (allocationReview) query.set('allocation_review', 'true');
       const value = this.check(
         await this.request<RosterWorkspace>(
           this.root() +
@@ -450,7 +457,16 @@ export class RosterApi {
       }
       return this.loadPackages(p.packages);
     }
-    return this.load(p.start, p.end, p.client, exporting, p.overview, p.publishing, p.postcodes);
+    return this.load(
+      p.start,
+      p.end,
+      p.client,
+      exporting,
+      p.overview,
+      p.publishing,
+      p.postcodes,
+      p.allocationReview,
+    );
   }
   async loadHistory(filters: Record<string, string>, exporting = false): Promise<boolean> {
     const scope = this.scope(),
@@ -862,11 +878,12 @@ export class RosterApi {
   candidates(v: RotaVisit) {
     return this.candidateVisit === v.id ? this.candidateRows() : [];
   }
-  async loadCandidates(v: RotaVisit, routing = false, mode = ''): Promise<void> {
+  async loadCandidates(v: RotaVisit, routing = false, mode = '', smart = false): Promise<void> {
     const scope = this.scope(),
       generation = ++this.candidateGeneration;
     if (this.candidateVisit !== v.id) this.candidateRows.set([]);
     this.candidateVisit = v.id;
+    this.candidateWeekVisits.set(null);
     this.candidateRoutingAvailable.set(false);
     if (!v.requirementsRecorded) {
       this.candidateRows.set([]);
@@ -877,15 +894,13 @@ export class RosterApi {
     await new Promise((resolve) => setTimeout(resolve, 250));
     if (generation !== this.candidateGeneration || !this.current(scope)) return;
     try {
+      const query = new URLSearchParams();
+      if (routing) query.set('routing', 'true');
+      if (mode && routing) query.set('mode', mode);
+      if (smart) query.set('smart', 'true');
       const result = this.check(
         await this.request<RosterCandidates>(
-          this.root() +
-            '/visits/' +
-            v.id +
-            '/candidates' +
-            (routing
-              ? '?' + new URLSearchParams({ routing: 'true', ...(mode ? { mode } : {}) })
-              : ''),
+          this.root() + '/visits/' + v.id + '/candidates' + (query.size ? '?' + query : ''),
           this.visitBody(v, 'Review allocation candidates'),
           'POST',
         ),
@@ -893,11 +908,13 @@ export class RosterApi {
       );
       if (generation === this.candidateGeneration) {
         this.candidateRows.set(result.candidates);
+        this.candidateWeekVisits.set(result.clientWeekVisits ?? null);
         this.candidateRoutingAvailable.set(result.routingAvailable === true);
       }
     } catch (e) {
       if (this.current(scope) && generation === this.candidateGeneration) {
         this.candidateRows.set([]);
+        this.candidateWeekVisits.set(null);
         this.error.set(this.message(e));
       }
     } finally {

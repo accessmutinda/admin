@@ -23,6 +23,10 @@ export class SmartAllocation {
   );
   protected readonly visitId = signal(this.params.get('visit') ?? '');
   protected readonly search = signal('');
+  protected readonly choosing = signal(!this.visitId());
+  protected readonly reviewingSuggestions = signal(false);
+  protected readonly expandedIssues = signal('');
+  protected readonly dismissedRecommendation = signal(false);
   protected readonly picks = signal<string[]>([]);
   protected readonly comparison = signal<string[]>([]);
   protected readonly comparing = signal(false);
@@ -62,16 +66,16 @@ export class SmartAllocation {
     const visit = this.visit();
     if (!visit) return [];
     let rank = 0;
-    return this.roster.candidates(visit).map((candidate) => ({
-      candidate,
-      rank: this.suitable(candidate) ? ++rank : null,
-    }));
+    return [...this.roster.candidates(visit)]
+      .sort(
+        (a, b) =>
+          Number(this.suitable(b)) - Number(this.suitable(a)) ||
+          (b.match?.score ?? -1) - (a.match?.score ?? -1),
+      )
+      .map((candidate) => ({ candidate, rank: this.suitable(candidate) ? ++rank : null }));
   });
   protected readonly recommendation = computed(
     () => this.rows().find((row) => row.rank === 1)?.candidate,
-  );
-  protected readonly hasRoadEstimates = computed(() =>
-    this.rows().some(({ candidate }) => candidate.routeReview?.travelSeconds != null),
   );
   protected readonly shownRows = computed(() => {
     const comparison = this.comparison();
@@ -116,7 +120,10 @@ export class SmartAllocation {
         this.comparison.set([]);
         this.comparing.set(false);
         this.reviewing.set(false);
+        this.reviewingSuggestions.set(false);
         this.reason.set('');
+        this.dismissedRecommendation.set(false);
+        this.expandedIssues.set('');
         if (visit) this.loadCandidates(visit);
       });
     });
@@ -144,6 +151,7 @@ export class SmartAllocation {
     this.notice.set('');
     this.saveError.set('');
     this.visitId.set(id);
+    this.choosing.set(!id);
   }
 
   protected reloadVisits(): void {
@@ -152,7 +160,7 @@ export class SmartAllocation {
 
   protected loadCandidates(visit: RotaVisit): void {
     this.roster.error.set('');
-    void this.roster.loadCandidates(visit, true);
+    void this.roster.loadCandidates(visit, true, '', true);
   }
 
   protected suitable(candidate: RosterCandidate): boolean {
@@ -174,11 +182,70 @@ export class SmartAllocation {
     return this.roster.staff().find((carer) => carer.id === id)?.name ?? 'Assigned carer';
   }
 
-  protected contractedHours(id: string): number | null {
-    return this.roster.staff().find((carer) => carer.id === id)?.hr.employment.hours ?? null;
+  protected skillName(code: string): string {
+    return this.roster.raw()?.training_options?.find((option) => option.id === code)?.name ?? code;
   }
 
-  protected togglePick(candidate: RosterCandidate): void {
+  protected availabilityLabel(candidate: RosterCandidate): string {
+    if (candidate.busy) return 'Busy';
+    if (candidate.available === true) return 'Available';
+    return candidate.available === false ? 'Unavailable' : 'Unconfirmed';
+  }
+
+  protected recommendationText(candidate: RosterCandidate): string {
+    const match = candidate.match;
+    const facts = [];
+    if (match?.score != null) facts.push(`Highest eligible match (${match.score}%)`);
+    if (match?.requiredSkills && match.matchedSkills === match.requiredSkills)
+      facts.push('all required skills verified');
+    if (candidate.available === true) facts.push('available at the scheduled time');
+    const seconds = candidate.routeReview?.travelSeconds;
+    if (seconds != null) {
+      const distance = match?.travelDistanceMeters;
+      const miles = distance == null ? '' : ` (${(distance / 1609.344).toFixed(1)} mi)`;
+      facts.push(`${this.travelMinutes(seconds)} min${miles} estimated road travel`);
+    }
+    if (match?.withinContract) facts.push('within contracted hours');
+    if (match?.doubleUp) facts.push('can cover a double-up place');
+    if (!facts.length) return 'Passed the recorded assignment checks.';
+    return (
+      facts
+        .map((fact, index) => (index === 0 ? fact[0].toUpperCase() + fact.slice(1) : fact))
+        .join(' · ') + '.'
+    );
+  }
+
+  protected travelMinutes(seconds: number): number {
+    return Math.ceil(seconds / 60);
+  }
+
+  protected contractLabel(candidate: RosterCandidate): string {
+    if (candidate.match?.withinContract === false) return 'Over contract';
+    const remaining = candidate.match?.remainingContractHours;
+    if (remaining == null) return 'Limit unrecorded';
+    return remaining <= 1 ? 'Near weekly limit' : 'Within contract';
+  }
+
+  protected showSuggestions(): void {
+    this.choosing.set(false);
+    this.reviewingSuggestions.set(true);
+    this.reviewing.set(false);
+  }
+
+  protected reviewAssignment(): void {
+    if (!this.readyToReview()) return;
+    this.choosing.set(false);
+    this.reviewingSuggestions.set(true);
+    this.reviewing.set(true);
+  }
+
+  protected assign(candidate: RosterCandidate): void {
+    this.reviewingSuggestions.set(true);
+    this.togglePick(candidate);
+    this.reviewAssignment();
+  }
+
+  private togglePick(candidate: RosterCandidate): void {
     const visit = this.visit();
     if (!visit || !this.suitable(candidate) || !this.roster.can('edit')) return;
     if (this.picks().includes(candidate.id)) {
@@ -194,7 +261,12 @@ export class SmartAllocation {
     this.saveError.set('');
   }
 
+  protected toggleIssues(id: string): void {
+    this.expandedIssues.update((current) => (current === id ? '' : id));
+  }
+
   protected toggleComparison(id: string): void {
+    this.reviewingSuggestions.set(true);
     this.comparison.update((ids) =>
       ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id],
     );
