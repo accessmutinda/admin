@@ -76,6 +76,16 @@
 .bank-layout .question-editor {
   min-height: 0;
 }
+.question-editor .field textarea.question-field-invalid,
+.question-editor .field mat-select.cv-select.question-field-invalid {
+  border-color: #be123c;
+  background: #fff1f2;
+}
+.question-field-error {
+  color: #be123c;
+  font-size: 12px;
+  font-weight: 400;
+}
 .panel-header {
   display: flex;
   align-items: center;

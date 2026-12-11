@@ -15,7 +15,9 @@
       <div class="actions">
         <button class="button primary" type="button" (click)="load()">Retry</button>
         @if (assignmentId()) {
-          <a class="button" [routerLink]="homeLink()" [queryParams]="linkParams()">Back to surveys</a>
+          <a class="button" [routerLink]="homeLink()" [queryParams]="linkParams()"
+            >Back to surveys</a
+          >
         }
       </div>
     </section>
@@ -33,6 +35,23 @@
               : 'Your response has been submitted.'
           }}
         </p>
+        @if (!readOnly() && assisted()) {
+          @if (anonymousCompletion()) {
+            <p>This response was submitted anonymously.</p>
+          } @else if (historyPending()) {
+            <p role="status">Loading submitted answers…</p>
+          } @else if (completedResponse(); as response) {
+            <section class="subpanel completion-answers">
+              <h3>Submitted answers</h3>
+              <cv-survey-answers [answers]="response.answers" />
+            </section>
+          } @else {
+            <p>
+              Saved answers are currently unavailable. Return to surveys and reopen the completion
+              to retry.
+            </p>
+          }
+        }
         @if (!previewSurvey()) {
           <a class="button primary" [routerLink]="homeLink()" [queryParams]="linkParams()"
             >Back to surveys</a
@@ -72,6 +91,15 @@
               <span class="material-symbols-outlined" aria-hidden="true">favorite</span> There are
               no right or wrong answers.
             </p>
+            @if (!readOnly()) {
+              <p>
+                {{
+                  assignment()?.anonymous || form.settings.anonymous
+                    ? 'Your feedback will be submitted anonymously.'
+                    : 'Your answers will be saved to this service user’s record.'
+                }}
+              </p>
+            }
           }
         </div>
         @if (assisted() && pictures() && !lowSensory()) {
@@ -269,9 +297,10 @@
               }
               @if (voiceAvailable()) {
                 @let activePlayback = playback();
-                @let status = activePlayback && activePlayback.questionId === item.id
-                  ? activePlayback.status
-                  : null;
+                @let status =
+                  activePlayback && activePlayback.questionId === item.id
+                    ? activePlayback.status
+                    : null;
                 <div
                   class="playback"
                   role="group"
@@ -291,11 +320,7 @@
                       Replay Question
                     </button>
                     @if (!assisted() || mode() === 'voice') {
-                      <button
-                        class="button"
-                        [disabled]="status !== 'playing'"
-                        (click)="pause()"
-                      >
+                      <button class="button" [disabled]="status !== 'playing'" (click)="pause()">
                         Pause
                       </button>
                     }
@@ -469,8 +494,8 @@
     </header>
     @if (assignmentId()) {
       <p class="feedback" role="status">
-        This survey is unavailable. Choose a survey from the list below or contact your care team
-        if you expected to have access.
+        This survey is unavailable. Choose a survey from the list below or contact your care team if
+        you expected to have access.
       </p>
     }
     <section class="panel">
@@ -481,13 +506,16 @@
         @let item = entry.assignment;
         @let survey = entry.survey;
         @let completed = isComplete(entry);
+        @let anonymous = isAnonymousCompletion(entry);
         <article class="survey-list-item spread">
           <div>
             <h3>{{ survey.title }}</h3>
             <p>{{ survey.description }}</p>
             <small>{{ entry.recipient ? entry.recipient + ' · ' : '' }}Due {{ item.due }}</small>
             @if (audience() === 'Service Users' && completed) {
-              <span class="badge" data-status="Completed">Completed</span>
+              <span class="badge" data-status="Completed">
+                {{ anonymous ? 'Completed anonymously' : 'Completed' }}
+              </span>
             }
           </div>
           @if (audience() === 'Service Users' && !completed) {
@@ -518,7 +546,19 @@
                 }"
                 >Voice Assisted</a
               >
+              @if (entry.completed && !anonymous) {
+                <a
+                  class="button"
+                  [routerLink]="homeLink()"
+                  [queryParams]="{ assignment: item.id, completion: 1 }"
+                  >View completion</a
+                >
+              }
             </div>
+          } @else if (audience() === 'Service Users' && anonymous) {
+            <small
+              >Anonymous answers are available to authorised reviewers in Response Review.</small
+            >
           } @else {
             <a
               class="button primary"

@@ -12,6 +12,7 @@ class ExitPage {}
 
 describe('Saved question version history', () => {
   it('shows both saved draft revisions after reopening the question', async () => {
+    const lessonId = '30e60896-52a8-41ef-8d3b-d24c92279998';
     const course: AcademyCourse = {
       id: 'course-1',
       title: 'Safeguarding',
@@ -24,7 +25,19 @@ describe('Saved question version history', () => {
       status: 'Draft',
       sample: false,
       thumbnailId: '',
-      lessons: [],
+      lessons: [
+        {
+          id: lessonId,
+          title: 'Reporting concerns',
+          minutes: 10,
+          content: '',
+          transcript: '',
+          videoId: '',
+          thumbnailId: '',
+          captionId: '',
+          handoutIds: [],
+        },
+      ],
       version: 2,
       updatedAt: '',
     };
@@ -92,8 +105,21 @@ describe('Saved question version history', () => {
     };
     expect(panel().textContent).toContain('first revision');
     expect(history).not.toHaveBeenCalled();
+    Object.assign(editor['draft'], { text: '  ', lessonId: 'invalid-lesson' });
+    await save();
+    expect(saveBank).not.toHaveBeenCalled();
+    const root = harness.routeNativeElement!;
+    const textField = root.querySelector('textarea[aria-label="Question text"]')!;
+    const lessonField = root.querySelector('mat-select[aria-label="Question lesson"]')!;
+    expect(root.querySelector('#question-text-error')?.textContent).toContain('Enter the question text.');
+    expect(root.querySelector('#question-lesson-error')?.textContent).toContain('Select a related lesson');
+    expect(textField.getAttribute('aria-invalid')).toBe('true');
+    expect(lessonField.getAttribute('aria-invalid')).toBe('true');
+    expect(lessonField.closest('details')?.open).toBe(true);
+    expect(root.textContent).toContain('Check the highlighted fields in question 1.');
     Object.assign(editor['draft'], {
       text: 'Who should you contact?',
+      lessonId,
       options: [
         { id: 'a', text: 'Safeguarding lead' },
         { id: 'b', text: 'No one' },
@@ -102,6 +128,8 @@ describe('Saved question version history', () => {
       correctFeedback: 'Correct.',
     });
     await save();
+    expect(root.querySelector('#question-text-error')).toBeNull();
+    expect(root.querySelector('#question-lesson-error')).toBeNull();
     expect(panel().textContent).toContain('Question added');
     editor['draft'].correctFeedback = 'Contact the lead directly.';
     await save();

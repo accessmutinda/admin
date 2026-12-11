@@ -38,7 +38,8 @@ export class AcademyCourseSteps {
   private readonly academy = inject(AcademyService);
   readonly blockedAfterStructure = input<boolean | undefined>(undefined);
   protected blocked() {
-    return this.blockedAfterStructure() ?? hasUnusedVideos(this.academy.course(this.courseId()));
+    const course = this.academy.course(this.courseId());
+    return this.blockedAfterStructure() ?? (!course?.lessons.length || hasUnusedVideos(course));
   }
   readonly courseId = input('');
   readonly current = input.required<number>();

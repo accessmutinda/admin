@@ -26,7 +26,7 @@
   <cv-academy-course-steps
     [courseId]="course.id"
     [current]="3"
-    [blockedAfterStructure]="unusedVideos().length > 0"
+    [blockedAfterStructure]="!!questionBlocker() || !academy.course(course.id)?.lessons.length"
   />
   <section class="course-banner">
     <span class="banner-icon material-symbols-outlined" aria-hidden="true">stacks</span
@@ -403,11 +403,13 @@
                       : group.countsTowardGrade
                         ? 'Counts toward final grade'
                         : 'Practice only · Not in final grade'
-                  }}<a
-                    routerLink="/manage/learning/questions"
-                    [queryParams]="{ course: course.id }"
+                  }}<button
+                    type="button"
+                    class="academy-button"
+                    [disabled]="!!questionBlocker()"
+                    (click)="continue()"
                   >
-                    Edit question group</a
+                    Edit question group</button
                   >
                 </p>
               }
@@ -458,12 +460,22 @@
                   : 'Untimed assessment'
               }}
             </p>
-            <a
+            <button
+              type="button"
               class="academy-button"
-              routerLink="/manage/learning/questions/new"
-              [queryParams]="{ course: course.id }"
-              ><span class="material-symbols-outlined" aria-hidden="true">add</span>Add question</a
-            ><a class="academy-button" routerLink="/manage/learning/questions">Question Bank</a>
+              [disabled]="!!questionBlocker()"
+              (click)="continue(true)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">add</span>Add question
+            </button>
+            <button
+              type="button"
+              class="academy-button"
+              [disabled]="!!questionBlocker()"
+              (click)="continue()"
+            >
+              Question Bank
+            </button>
           </div>
         }
       </section>
@@ -557,11 +569,12 @@
           Questions step.
         </p>
       </div>
-      <a
+      <button
         class="academy-button"
-        routerLink="/manage/learning/questions"
-        [queryParams]="{ course: course.id }"
-        >Configure groups</a
+        type="button"
+        [disabled]="!!questionBlocker()"
+        (click)="continue()"
+        >Configure groups</button
       >
     </div>
     @for (group of course.questionGroups || []; track group.id) {
@@ -584,13 +597,16 @@
       unlock Save &amp; Continue.
     </p>
   }
+  @if (!course.lessons.length) {
+    <p class="notice">Add a lesson to a module before continuing to Questions.</p>
+  }
   <footer class="structure-footer">
     <button class="academy-button" (click)="back()">
       <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Video &amp;
       Resources</button
     ><button
       class="academy-button primary"
-      [disabled]="unusedVideos().length > 0"
+      [disabled]="!!questionBlocker()"
       (click)="continue()"
     >
       Save &amp; Continue to Questions<span class="material-symbols-outlined" aria-hidden="true"

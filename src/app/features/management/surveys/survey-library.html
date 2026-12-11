@@ -1,0 +1,110 @@
+<div class="survey-ui survey-library">
+  <nav aria-label="Breadcrumb">
+    <a class="survey-back" routerLink="/manage/surveys">
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      Surveys &amp; Feedback
+    </a>
+  </nav>
+  <header class="spread page-title">
+    <div>
+      <h1>Survey Library</h1>
+      <p>Browse published surveys and drafts for this company.</p>
+    </div>
+    @if (api.canCreate()) {
+      <a class="button primary" routerLink="/manage/surveys/builder">
+        <span class="material-symbols-outlined" aria-hidden="true">add</span> Create Survey
+      </a>
+    }
+  </header>
+
+  <section class="metric-grid four" aria-label="Survey library summary">
+    @for (metric of metrics(); track metric.label) {
+      <article class="cv-metric" [attr.data-card-tone]="metric.tone">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ metric.icon }}</span>
+        <div>
+          <h2 class="cv-metric-label">{{ metric.label }}</h2>
+          <strong>{{ metric.value }}</strong>
+        </div>
+      </article>
+    }
+  </section>
+
+  <section class="panel filters" aria-label="Survey library filters">
+    <label class="library-search">
+      Search surveys
+      <input
+        type="search"
+        [ngModel]="filters().search"
+        (ngModelChange)="changeFilter('search', $event)"
+      />
+    </label>
+    <label>
+      Audience
+      <select [ngModel]="filters().audience" (ngModelChange)="changeFilter('audience', $event)">
+        <option value="">All audiences</option>
+        @for (audience of audiences; track audience) {
+          <option>{{ audience }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Status
+      <select [ngModel]="filters().status" (ngModelChange)="changeFilter('status', $event)">
+        <option value="">All statuses</option>
+        <option>Published</option>
+        <option>Draft</option>
+      </select>
+    </label>
+    <label>
+      Category
+      <select [ngModel]="filters().category" (ngModelChange)="changeFilter('category', $event)">
+        <option value="">All categories</option>
+        @for (category of categories(); track category) {
+          <option>{{ category }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Sort by
+      <select [ngModel]="filters().sort" (ngModelChange)="changeFilter('sort', $event)">
+        <option value="recent">Last updated</option>
+        <option value="name">Survey name</option>
+      </select>
+    </label>
+    <button class="button" type="button" (click)="clearFilters()">Clear filters</button>
+  </section>
+
+  <cv-survey-library-table [surveys]="rows()">
+    <footer class="spread register-footer">
+      <p class="register-count" role="status">
+        @if (filtered().length) {
+          Showing {{ offset() + 1 }}–{{ offset() + rows().length }} of
+          {{ filtered().length }} surveys
+        } @else {
+          0 surveys
+        }
+      </p>
+      @if (pageCount() > 1) {
+        <nav class="actions" aria-label="Survey library pages">
+          <button
+            class="button"
+            type="button"
+            [disabled]="currentPage() === 1"
+            (click)="page.set(currentPage() - 1)"
+          >
+            Previous
+          </button>
+          <span>Page {{ currentPage() }} of {{ pageCount() }}</span>
+          <button
+            class="button"
+            type="button"
+            [disabled]="currentPage() === pageCount()"
+            (click)="page.set(currentPage() + 1)"
+          >
+            Next
+          </button>
+        </nav>
+      }
+    </footer>
+  </cv-survey-library-table>
+</div>

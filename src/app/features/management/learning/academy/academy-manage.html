@@ -221,104 +221,215 @@
   </div>
 </section>
 @if (drawer()) {
-  @let staffCount = selectedStaff().length;
+  @let extending = drawer() === 'extend';
+  @let staff = selectedStaff();
+  @let staffCount = staff.length;
   @let courseCount = selectedCourseIds().length;
-  <div class="drawer-backdrop" (click)="close()"></div>
-  <section
-    class="drawer"
+  @let saving = academy.assignmentApi.saving();
+  <div class="training-drawer-backdrop" aria-hidden="true" (click)="close()"></div>
+  <form
+    class="training-drawer"
     role="dialog"
     aria-modal="true"
     aria-labelledby="assignment-heading"
+    [attr.aria-busy]="saving"
     cdkTrapFocus
     [cdkTrapFocusAutoCapture]="true"
     (keydown.escape)="close()"
+    (ngSubmit)="submit()"
   >
-    <div class="heading">
-      <h2 id="assignment-heading">
-        {{ drawer() === 'extend' ? 'Extend training deadlines' : 'Assign training' }}
-      </h2>
-      <button class="academy-button" aria-label="Close assignment" (click)="close()">×</button>
-    </div>
-    <p>{{ staffCount }} staff selected.</p>
-    <details>
-      <summary>View selected staff</summary>
-      @for (person of selectedStaff(); track person.id) {
-        <p>{{ person.name }} · {{ person.role }}</p>
-      }
-    </details>
-    <cv-academy-message [error]="error() || academy.assignmentApi.error()" />
-    @if (drawer() !== 'extend') {
-      @let matches = courses();
-      <h2>Courses to assign</h2>
-      @if (assignableCourses().length) {
-        <label class="field">Search courses<input type="search" [(ngModel)]="courseSearch" /></label>
-      }
-      <div class="muted" role="status">
-        @if (!assignableCourses().length) {
-          No published courses are available to assign.
-        } @else if (!matches.length) {
-          No published courses match your search.
-        }
-        @if (courseCount) {
-          {{ courseCount }} {{ courseCount === 1 ? 'course' : 'courses' }} selected.
-        }
+    <header class="training-drawer-header">
+      <span class="training-drawer-icon material-symbols-outlined" aria-hidden="true">{{
+        extending ? 'event' : 'assignment_add'
+      }}</span>
+      <div>
+        <h2 id="assignment-heading" tabindex="-1" cdkFocusInitial>
+          {{ extending ? 'Extend training deadlines' : 'Assign training' }}
+        </h2>
+        <p>
+          {{
+            extending
+              ? 'Set a new deadline for existing assignments.'
+              : 'Choose courses and set a deadline for the selected staff.'
+          }}
+        </p>
       </div>
-      @for (course of matches; track course.id) {
-        <label class="check"
-          ><input
-            type="checkbox"
-            [checked]="courseIds.has(course.id)"
-            (change)="toggleCourse(course.id)"
-          /><span
-            >{{ course.title
-            }}<small
-              >{{ course.cpdHours }} CPD hours · {{ course.mandatory ? 'Mandatory' : 'Optional'
-              }}{{ course.sample ? ' · Sample' : '' }}</small
-            ></span
-          ></label
-        >
+      <button
+        type="button"
+        class="academy-button training-drawer-close"
+        aria-label="Close assignment"
+        [disabled]="saving"
+        (click)="close()"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+    </header>
+    <div class="training-drawer-body">
+      @if (error() || academy.assignmentApi.error()) {
+        <cv-academy-message [error]="error() || academy.assignmentApi.error()" />
       }
-      <label class="field"
-        >Recurrence<mat-select
-          cvSelect
-          aria-label="Assignment recurrence"
-          [(ngModel)]="recurrenceMonths"
-        >
-          @for (months of [0, 6, 12, 24]; track months) {
-            <mat-option [value]="months">{{
-              months ? 'Every ' + months + ' months' : 'No recurrence'
-            }}</mat-option>
+      <details class="training-form-section training-recipients">
+        <summary>
+          <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+          <span
+            ><strong>Selected staff</strong
+            ><small
+              >{{ staffCount }} {{ staffCount === 1 ? 'recipient' : 'recipients' }}</small
+            ></span
+          >
+          <span class="material-symbols-outlined training-recipients-chevron" aria-hidden="true"
+            >expand_more</span
+          >
+        </summary>
+        <ul>
+          @for (person of staff; track person.id) {
+            <li>
+              <strong>{{ person.name }}</strong
+              ><small>{{ person.role }} · {{ person.location }}</small>
+            </li>
           }
-        </mat-select></label
-      ><label class="check"
-        ><input type="checkbox" [(ngModel)]="renew" />Start a new learning cycle and archive any
-        current assignment</label
-      ><label class="check"
-        ><input type="checkbox" [(ngModel)]="notify" />Request a portal notification for staff</label
-      ><label class="field"
-        >Message (optional)<textarea rows="3" [(ngModel)]="message"></textarea>
-      </label>
-    }
-    <label class="field">Due date<input type="date" [(ngModel)]="due" /></label>
-    <div class="notice">
-      Notification requests are saved with the assignment. Recurrence is recorded for refresher
-      planning; it does not silently create a new course cycle.
+        </ul>
+      </details>
+      @if (!extending) {
+        @let matches = courses();
+        <section class="training-form-section" aria-labelledby="training-courses-heading">
+          <h3 id="training-courses-heading">Courses to assign</h3>
+          @if (assignableCourses().length) {
+            <details
+              #coursePicker
+              class="training-course-picker"
+              (focusout)="closeCoursePickerOnBlur(coursePicker, $event)"
+              (keydown.escape)="closeCoursePickerOnEscape(coursePicker, courseTrigger, $event)"
+            >
+              <summary #courseTrigger>
+                <span>Select courses</span>
+                <span class="training-course-count" role="status">{{ courseCount }} selected</span>
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="training-course-options">
+                <label class="field training-course-search">
+                  Search courses
+                  <span>
+                    <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                    <input
+                      type="search"
+                      name="courseSearch"
+                      [(ngModel)]="courseSearch"
+                      (keydown.enter)="$event.preventDefault()"
+                    />
+                  </span>
+                </label>
+                @if (matches.length) {
+                  <ul class="training-course-list">
+                    @for (course of matches; track course.id) {
+                      <li>
+                        <label
+                          class="check training-course"
+                          [class.training-course-selected]="courseIds.has(course.id)"
+                        >
+                          <input
+                            type="checkbox"
+                            [checked]="courseIds.has(course.id)"
+                            (change)="toggleCourse(course.id)"
+                          />
+                          <span>
+                            <strong>{{ course.title }}</strong>
+                            <small
+                              >{{ course.cpdHours }} CPD {{ course.cpdHours === 1 ? 'hour' : 'hours' }} ·
+                              {{ course.mandatory ? 'Mandatory' : 'Optional'
+                              }}{{ course.sample ? ' · Sample' : '' }}</small
+                            >
+                          </span>
+                        </label>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="training-course-empty" role="status">No published courses match your search.</p>
+                }
+              </div>
+            </details>
+          } @else {
+            <p class="training-course-empty" role="status">
+              No published courses are available to assign.
+            </p>
+          }
+        </section>
+      }
+      <section class="training-form-section" aria-labelledby="training-schedule-heading">
+        <h3 id="training-schedule-heading">Schedule</h3>
+        <div class="field-grid training-schedule" [class.training-schedule-single]="extending">
+          <label class="field">
+            Due date
+            <input type="date" name="due" [(ngModel)]="due" />
+          </label>
+          @if (!extending) {
+            <label class="field">
+              Recurrence
+              <mat-select
+                cvSelect
+                aria-label="Assignment recurrence"
+                name="recurrenceMonths"
+                [(ngModel)]="recurrenceMonths"
+              >
+                @for (months of [0, 6, 12, 24]; track months) {
+                  <mat-option [value]="months">{{
+                    months ? 'Every ' + months + ' months' : 'No recurrence'
+                  }}</mat-option>
+                }
+              </mat-select>
+            </label>
+          }
+        </div>
+        @if (!extending && recurrenceMonths) {
+          <p class="training-form-help">
+            Recurrence sets the refresher interval. Use the learning cycle option to start a new
+            cycle now.
+          </p>
+        }
+      </section>
+      @if (!extending) {
+        <section class="training-form-section" aria-labelledby="training-options-heading">
+          <h3 id="training-options-heading">Assignment options</h3>
+          <label class="check training-option">
+            <input type="checkbox" name="renew" [(ngModel)]="renew" />
+            <span
+              ><strong>Start a new learning cycle</strong
+              ><small>Archives any current assignment for the same course.</small></span
+            >
+          </label>
+          <label class="check training-option">
+            <input type="checkbox" name="notify" [(ngModel)]="notify" />
+            <span>Request a staff portal notification</span>
+          </label>
+          <label class="field">
+            Message (optional)
+            <textarea name="message" rows="3" [(ngModel)]="message"></textarea>
+          </label>
+        </section>
+      }
     </div>
-    <div class="footer actions">
-      <button class="academy-button" (click)="close()">Cancel</button
-      ><button
+    <footer class="training-drawer-footer">
+      <button type="button" class="academy-button" [disabled]="saving" (click)="close()">
+        Cancel
+      </button>
+      <button
+        type="submit"
         class="academy-button primary"
-        [disabled]="!staffCount || (drawer() !== 'extend' && !courseCount)"
-        (click)="submit()"
+        [disabled]="saving || !staffCount || (!extending && !courseCount)"
       >
         {{
-          drawer() === 'extend'
-            ? 'Extend deadlines'
-            : 'Assign to ' + staffCount + ' staff'
+          saving
+            ? 'Saving…'
+            : extending
+              ? 'Extend deadlines'
+              : staffCount === 1
+                ? 'Assign to 1 staff member'
+                : 'Assign to ' + staffCount + ' staff'
         }}
       </button>
-    </div>
-  </section>
+    </footer>
+  </form>
 }
 
 }

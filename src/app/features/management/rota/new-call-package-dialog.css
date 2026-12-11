@@ -1,0 +1,11 @@
+@media (max-width: 540px) {
+  .new-call-package {
+    --su-dialog-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .new-call-package {
+    --su-dialog-control-height: 44px;
+  }
+}

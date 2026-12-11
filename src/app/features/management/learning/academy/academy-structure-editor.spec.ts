@@ -1,7 +1,16 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import {
+  ActivatedRoute,
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  Router,
+  RouterStateSnapshot,
+  UrlTree,
+  convertToParamMap,
+} from '@angular/router';
 import { AcademyStructureEditor } from './academy-structure-editor';
+import { ACADEMY_ADMIN_ROUTES } from './academy.routes';
 import { AcademyService } from './academy.service';
 import { AcademyCourse } from './academy.models';
 
@@ -51,6 +60,8 @@ describe('Academy module and lesson workflow', () => {
     allowed = signal(true),
     questions = signal<{ lessonId: string; courseId: string }[]>([]);
   let persist: ReturnType<typeof vi.fn>, navigate: ReturnType<typeof vi.fn>;
+  const detail = vi.fn();
+  const createUrlTree = vi.fn();
   let page: AcademyStructureEditor;
   beforeEach(() => {
     current = source();
@@ -58,6 +69,8 @@ describe('Academy module and lesson workflow', () => {
     failure.set('');
     allowed.set(true);
     questions.set([]);
+    detail.mockReset().mockResolvedValue(undefined);
+    createUrlTree.mockReset().mockReturnValue(new UrlTree());
     persist = vi.fn().mockImplementation(async (candidate: AcademyCourse) => {
       current = structuredClone({
         ...candidate,
@@ -73,7 +86,7 @@ describe('Academy module and lesson workflow', () => {
           provide: AcademyService,
           useValue: {
             store: { companyId: () => 'company-one' },
-            api: { available: allowed, saving, error: failure },
+            api: { available: allowed, saving, error: failure, detail, load: async () => {} },
             course: (id: string) => (id === current.id ? current : undefined),
             editableQuestions: questions,
             policyFor: () => ({
@@ -89,7 +102,7 @@ describe('Academy module and lesson workflow', () => {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ courseId: 'course-one' }) } },
         },
-        { provide: Router, useValue: { navigate } },
+        { provide: Router, useValue: { navigate, createUrlTree } },
       ],
     });
     page = TestBed.runInInjectionContext(() => new AcademyStructureEditor());
@@ -123,6 +136,7 @@ describe('Academy module and lesson workflow', () => {
     expect(page['error']()).toContain('assessment question links');
   });
   it('waits for persistence before advancing to the question bank', async () => {
+    page['course']!.lessons[0].title = 'Updated lesson';
     let finish!: () => void;
     const pending = new Promise<void>((done) => (finish = done));
     persist.mockImplementationOnce(async (candidate: AcademyCourse) => {
@@ -139,6 +153,43 @@ describe('Academy module and lesson workflow', () => {
     });
     expect(page['course']!.version).toBe(2);
     expect(page.canLeave()).toBe(true);
+  });
+  it('keeps the author on Modules & Lessons when the course has no lesson', async () => {
+    page['course']!.lessons = [];
+    await page['continue']();
+    await page['continue'](true);
+    expect(persist).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(page['error']()).toContain('Add a lesson to a module');
+  });
+  it('saves edited lessons before opening a new question for that course', async () => {
+    page['course']!.lessons[0].title = 'Updated lesson';
+    await page['continue'](true);
+    expect(current.lessons[0].title).toBe('Updated lesson');
+    expect(navigate).toHaveBeenCalledWith(['/manage/learning/questions/new'], {
+      queryParams: { course: 'course-one' },
+    });
+  });
+  it.each(['questions', 'questions/new'])('checks saved lessons before opening %s directly', async (path) => {
+    const route = ACADEMY_ADMIN_ROUTES.find((item) => item.path === path)!;
+    const guard = route.canActivate![1] as CanActivateFn;
+    const activate = () =>
+      TestBed.runInInjectionContext(() =>
+        guard(
+          {
+            routeConfig: route,
+            paramMap: convertToParamMap({}),
+            queryParamMap: convertToParamMap({ course: current.id }),
+          } as ActivatedRouteSnapshot,
+          {} as RouterStateSnapshot,
+        ),
+      );
+    expect(await activate()).toBe(true);
+    detail.mockImplementationOnce(async () => {
+      current.lessons = [];
+    });
+    expect(await activate()).toBeInstanceOf(UrlTree);
+    expect(createUrlTree).toHaveBeenCalledWith(['/manage/learning/structure', current.id]);
   });
   it('retains edits and stays on the editor when the server rejects a save', async () => {
     page['course']!.title = 'Unsaved changes';

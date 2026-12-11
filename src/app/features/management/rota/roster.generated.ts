@@ -168,6 +168,26 @@ export type RosterCandidate = {
   available: boolean | null;
   issues: string[];
   routeReview?: RosterRouteReview;
+  match?: RosterCandidateMatch;
+};
+
+export type RosterCandidateMatch = {
+  score: number | null;
+  requiredSkills: number;
+  matchedSkills: number | null;
+  medicationTraining: boolean | null;
+  doubleUp: boolean | null;
+  withinContract: boolean | null;
+  remainingContractHours: number | null;
+  addedHours: number;
+  travelDistanceMeters: number | null;
+};
+
+export type RosterCandidateQuery = {
+  status?: 'All' | 'Available' | 'Assigned' | 'Busy' | 'Suitable';
+  routing?: boolean;
+  smart?: boolean;
+  mode?: '' | 'driving' | 'walking' | 'transit';
 };
 
 export type RosterCandidates = {
@@ -175,6 +195,7 @@ export type RosterCandidates = {
   visit_id: string;
   routingAvailable: boolean;
   candidates: RosterCandidate[];
+  clientWeekVisits?: number;
 };
 
 export type RosterClientRead = {
@@ -206,7 +227,7 @@ export type RosterGenerate = {
   clientId: string;
   callIds: string[];
   start: string;
-  end: string;
+  end?: string | null;
   staffIds: string[] | null;
   allocation: 'Regular' | 'Temporary';
   weekdays?: number[] | null;
@@ -1102,7 +1123,8 @@ export type RosterPublishingMetrics = {
 
 export type RosterPackageTransition = {
   startsOn?: string;
-  endsOn: string;
+  endsOn?: string;
+  immediate?: boolean;
   category:
     | 'Hospitalised'
     | 'Moved away'
@@ -1287,6 +1309,7 @@ export type RosterPublishingReview = {
 };
 
 export type RosterQuery = {
+  allocation_review?: boolean;
   start?: string;
   end?: string;
   client?: string;
@@ -1408,6 +1431,18 @@ export type RosterVisitRead = {
     start: string;
     end: string | null;
   }[];
+  liveAttendance?: {
+    state: string;
+    workers: {
+      personId: string;
+      state: string;
+      arrival: string | null;
+      checkInAt: string | null;
+      checkOutAt: string | null;
+      checkInGeo: string | null;
+      checkOutGeo: string | null;
+    }[];
+  };
   exception: string;
   timeSensitive: boolean;
   toleranceMinutes: number | null;
@@ -1517,43 +1552,7 @@ export type RosterWorkspace = {
     weekdays: number[];
     regularStaffIds: string[];
   }[];
-  visits: {
-    id: string;
-    company_id: string;
-    version: number;
-    etag: string;
-    callId: string;
-    clientId: string;
-    clientName: string;
-    address: string;
-    callName: string;
-    date: string;
-    start: string;
-    end: string;
-    carers: number | null;
-    requirementsRecorded: boolean;
-    backupStaffId: string | null;
-    skills: string[];
-    tasks: string;
-    staffIds: string[];
-    allocation: string;
-    state: string;
-    priority: string;
-    attendance: {
-      personId: string;
-      start: string;
-      end: string | null;
-    }[];
-    exception: string;
-    timeSensitive: boolean;
-    toleranceMinutes: number | null;
-    flexible: boolean;
-    location: string;
-    taskType: string;
-    mileage: string | null;
-    driverRequired: boolean;
-    travelMinutes: number | null;
-  }[];
+  visits: RosterVisitRead[];
   staff: {
     id: string;
     name: string;

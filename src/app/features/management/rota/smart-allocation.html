@@ -1,0 +1,603 @@
+<cv-module-design />
+<header class="care-heading allocation-heading">
+  <div class="heading-copy">
+    <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+    <div>
+      <h1>Smart Allocation</h1>
+      <p>
+        Get the best-suited carer for an unallocated visit using match score, skills and
+        availability.
+      </p>
+    </div>
+  </div>
+  <div class="care-actions">
+    <a class="care-button" routerLink="/manage/rota/planner" [queryParams]="{ from: date() }">
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      Back to Roster &amp; Allocations
+    </a>
+    @if (roster.can('create')) {
+      <a
+        class="care-button primary"
+        routerLink="/manage/rota/planner"
+        [queryParams]="{ from: date(), addVisit: true, client: visit()?.clientId }"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">add</span> Add Visit
+      </a>
+    }
+  </div>
+</header>
+
+@if (!roster.readable()) {
+  <p class="care-panel" role="status">
+    {{ roster.error() || 'Roster access is required to use Smart Allocation.' }}
+  </p>
+} @else {
+  <ol class="allocation-steps" aria-label="Allocation progress">
+    <li [attr.aria-current]="choosing() || !visit() || !reviewingSuggestions() ? 'step' : null">
+      <button
+        type="button"
+        [attr.aria-expanded]="choosing() || !visit()"
+        aria-controls="visit-picker"
+        [disabled]="roster.saving()"
+        (click)="choosing.set(!choosing())"
+      >
+        <span class="step-number">1</span>
+        <span
+          ><strong>Select visit</strong
+          ><small>{{
+            visit()?.staffIds?.length
+              ? '1 partially allocated visit selected'
+              : visit()
+                ? '1 unallocated visit selected'
+                : 'Choose a visit needing cover'
+          }}</small></span
+        >
+      </button>
+    </li>
+    <li
+      [attr.aria-current]="
+        visit() && !choosing() && reviewingSuggestions() && !reviewing() ? 'step' : null
+      "
+    >
+      <button type="button" [disabled]="!visit() || roster.saving()" (click)="showSuggestions()">
+        <span class="step-number">2</span>
+        <span
+          ><strong>Review suggestions</strong><small>Ranked carers with match details</small></span
+        >
+      </button>
+    </li>
+    <li [attr.aria-current]="reviewing() && !choosing() ? 'step' : null">
+      <button type="button" [disabled]="!readyToReview()" (click)="reviewAssignment()">
+        <span class="step-number">3</span>
+        <span><strong>Assign</strong><small>Allocate or compare options</small></span>
+      </button>
+    </li>
+  </ol>
+  @if (notice()) {
+    <p class="allocation-notice" role="status">{{ notice() }}</p>
+  }
+  @if (saveError()) {
+    <p class="allocation-error" role="alert">{{ saveError() }}</p>
+  }
+  <div class="allocation-workspace">
+    <section class="care-panel visit-panel" aria-label="Visit needing allocation">
+      <div id="visit-picker" class="visit-picker" [hidden]="!choosing() && !!visit()">
+        <h2>Choose a visit</h2>
+        <label>
+          Visit date
+          <input
+            type="date"
+            [ngModel]="date()"
+            (ngModelChange)="changeDate($event)"
+            [disabled]="roster.saving()"
+          />
+        </label>
+        @if (roster.loading()) {
+          <p role="status">Loading visits…</p>
+        } @else if (!roster.raw() && roster.error()) {
+          <p role="alert">{{ roster.error() }}</p>
+          <button class="care-button" type="button" (click)="reloadVisits()">
+            Retry loading visits
+          </button>
+        } @else if (roster.raw()) {
+          @if (visits().length) {
+            <label>
+              Find a visit
+              <input
+                type="search"
+                [ngModel]="search()"
+                (ngModelChange)="search.set($event)"
+                placeholder="Service user, reference or call"
+                [disabled]="roster.saving()"
+              />
+            </label>
+            <label>
+              Visits needing cover
+              <select
+                [ngModel]="visit()?.id || ''"
+                (ngModelChange)="selectVisit($event)"
+                [disabled]="roster.saving()"
+              >
+                <option value="">Choose a visit</option>
+                @for (option of visitOptions(); track option.id) {
+                  <option [value]="option.id">{{ visitLabel(option) }}</option>
+                }
+              </select>
+            </label>
+            @if (!visitOptions().length) {
+              <p>No visits match your search.</p>
+            }
+          } @else {
+            <p>No visits need cover on this date.</p>
+          }
+          @if (visitId() && !visit()) {
+            <p role="status">The linked visit is unavailable or no longer needs cover.</p>
+          }
+        }
+      </div>
+      @if (visit(); as selected) {
+        <article class="visit-summary">
+          <header>
+            <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+            <h2>
+              {{ selected.staffIds.length ? 'Partially allocated visit' : 'Unallocated visit' }}
+              (selected)
+            </h2>
+            <strong class="coverage">Needs allocation</strong>
+          </header>
+          <div class="visit-details">
+            <div class="visit-detail">
+              <span class="material-symbols-outlined" aria-hidden="true">person</span>
+              <div>
+                <h3>{{ selected.clientName }}</h3>
+                <p>
+                  Service user
+                  @if (roster.candidateWeekVisits(); as count) {
+                    · {{ count }} {{ count === 1 ? 'visit' : 'visits' }} this week
+                  }
+                </p>
+              </div>
+            </div>
+            <div class="visit-detail schedule-detail">
+              <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+              <strong>{{ selected.date | date: 'EEE, d MMM yyyy' }}</strong>
+              <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+              <strong
+                >{{ selected.start }} – {{ selected.end }} ({{ duration(selected) }} min)</strong
+              >
+            </div>
+            <div class="visit-detail">
+              <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+              <div>
+                <strong>{{ selected.location || 'Location' }}</strong>
+                @if (selected.location === 'Home' && selected.address) {
+                  <p>{{ selected.address }}</p>
+                }
+              </div>
+              @if (selected.location === 'Home' && roster.access.can('care', 'ecm', 'read')) {
+                <a
+                  class="care-button compact"
+                  routerLink="/manage/ecm/geomap"
+                  [queryParams]="{ client: selected.clientId }"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">map</span> View map
+                </a>
+              }
+            </div>
+            <div class="visit-detail">
+              <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+              <div>
+                <strong>Care package</strong>
+                <p>{{ selected.callName }}</p>
+              </div>
+            </div>
+            <div class="visit-detail">
+              <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+              <div>
+                <strong>Required skills</strong>
+                <div class="skills">
+                  @for (skill of selected.skills; track $index) {
+                    <span
+                      ><i class="material-symbols-outlined" aria-hidden="true">check_circle</i
+                      >{{ skillName(skill) }}</span
+                    >
+                  } @empty {
+                    <p>None recorded</p>
+                  }
+                </div>
+              </div>
+            </div>
+            <div class="visit-detail">
+              <span class="material-symbols-outlined" aria-hidden="true">description</span>
+              <div>
+                <strong>Visit notes</strong>
+                <p class="visit-notes">{{ selected.tasks || 'None recorded' }}</p>
+              </div>
+            </div>
+            <details>
+              <summary>
+                <span class="material-symbols-outlined" aria-hidden="true">info</span> Additional
+                details
+              </summary>
+              <dl>
+                <dt>Status</dt>
+                <dd>{{ selected.state }}</dd>
+                <dt>Coverage</dt>
+                <dd>{{ selected.staffIds.length }}/{{ selected.carers }} carers assigned</dd>
+                @if (selected.staffIds.length) {
+                  <dt>Assigned carers</dt>
+                  <dd>
+                    @for (id of selected.staffIds; track id) {
+                      <div>{{ carerName(id) }}</div>
+                    }
+                  </dd>
+                }
+                @if (selected.driverRequired) {
+                  <dt>Transport</dt>
+                  <dd>Driver required</dd>
+                }
+                @if (selected.exception) {
+                  <dt>Exception</dt>
+                  <dd>{{ selected.exception }}</dd>
+                }
+              </dl>
+            </details>
+          </div>
+        </article>
+      }
+    </section>
+    <section class="care-panel candidate-panel" aria-labelledby="suggestions-heading">
+      @if (visit() && !roster.candidateLoading() && !roster.error() && !dismissedRecommendation()) {
+        @if (recommendation(); as recommended) {
+          <div class="recommendation">
+            <span class="material-symbols-outlined" aria-hidden="true">workspace_premium</span>
+            <div>
+              <strong>Top recommendation: {{ recommended.name }}</strong>
+              <p>{{ recommendationText(recommended) }}</p>
+            </div>
+            <button
+              class="dismiss"
+              type="button"
+              aria-label="Dismiss recommendation"
+              (click)="dismissedRecommendation.set(true)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+        }
+      }
+      <div class="care-toolbar suggestions-toolbar">
+        <h2 id="suggestions-heading">
+          Suggested carers
+          @if (visit() && !roster.candidateLoading() && !roster.error()) {
+            ({{ rows().length }})
+          }
+        </h2>
+        <div class="care-actions">
+          <button
+            type="button"
+            class="care-button"
+            [disabled]="comparison().length < 2 || roster.saving()"
+            [attr.aria-pressed]="comparing()"
+            (click)="comparing.set(!comparing())"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">balance</span>
+            {{ comparing() ? 'Show all carers' : 'Compare (' + comparison().length + ')' }}
+          </button>
+          <a class="care-button" routerLink="/manage/rota/planner" [queryParams]="{ from: date() }">
+            <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span> View
+            rota
+          </a>
+        </div>
+      </div>
+      @if (!visit()) {
+        <p class="care-empty">Select a visit to see its carer suggestions.</p>
+      } @else if (roster.candidateLoading()) {
+        <p class="care-empty" role="status">Checking availability, eligibility and travel…</p>
+      } @else if (roster.error()) {
+        <p role="alert">{{ roster.error() }}</p>
+        <button type="button" class="care-button" (click)="loadCandidates(visit()!)">
+          Retry suggestions
+        </button>
+      } @else if (!rows().length) {
+        <p class="care-empty">No carers were returned for this visit.</p>
+      } @else {
+        @if (!recommendation()) {
+          <p role="status">
+            No additional carer can be assigned from these results. Review the issues below.
+          </p>
+        }
+        @if (!roster.can('edit')) {
+          <p>You have read-only access to this roster.</p>
+        }
+        <div
+          class="candidate-table"
+          tabindex="0"
+          role="region"
+          aria-label="Carer suggestions table"
+        >
+          <table>
+            <caption class="sr-only">
+              {{
+                comparing() ? 'Selected carers to compare' : 'Carer suggestions in ranked order'
+              }}
+            </caption>
+            <colgroup>
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+              <col />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Rank</th>
+                <th scope="col">Carer</th>
+                <th scope="col" title="Weighted fit using recorded evidence">Match score</th>
+                <th scope="col" title="Estimated road travel between scheduled stops">Travel</th>
+                <th scope="col">Skills match</th>
+                <th scope="col">Medication training</th>
+                <th scope="col">Availability</th>
+                <th scope="col">Double-up compatibility</th>
+                <th scope="col">Contracted-hours impact</th>
+                <th scope="col">Conflicts</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of shownRows(); track row.candidate.id) {
+                @let candidate = row.candidate;
+                @let match = candidate.match;
+                @let route = candidate.routeReview;
+                @let availability = availabilityLabel(candidate);
+                <tr
+                  [class.top-candidate]="row.rank === 1"
+                  [class.picked-candidate]="picks().includes(candidate.id)"
+                >
+                  <td>
+                    <span class="candidate-rank">{{ row.rank ?? '—' }}</span>
+                  </td>
+                  <th scope="row">
+                    <div class="carer">
+                      <span class="material-symbols-outlined" aria-hidden="true">person</span>
+                      <div>
+                        {{ candidate.name }}
+                        <small
+                          ><i class="status-dot" [class.positive]="candidate.available === true"></i
+                          >{{ candidate.assigned ? 'Already assigned' : availability }}</small
+                        >
+                      </div>
+                    </div>
+                  </th>
+                  <td>
+                    @if (match?.score != null) {
+                      <strong class="score" [class.score-caution]="match!.score! < 85"
+                        >{{ match!.score }}%</strong
+                      >
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>
+                    @if (route?.travelSeconds != null) {
+                      <span class="cell-line"
+                        ><i class="material-symbols-outlined" aria-hidden="true">directions_car</i>
+                        {{ travelMinutes(route!.travelSeconds!) | number: '1.0-0' }} min
+                      </span>
+                      @if (match?.travelDistanceMeters != null) {
+                        <small
+                          >{{ match!.travelDistanceMeters! / 1609.344 | number: '1.1-1' }} mi</small
+                        >
+                      }
+                    } @else {
+                      <span title="Road estimate unavailable">—</span>
+                    }
+                    @if (route?.travelRisk) {
+                      <small class="issue-text">Travel does not fit</small>
+                    }
+                  </td>
+                  <td>
+                    @if (match?.matchedSkills != null && match?.requiredSkills) {
+                      <span class="cell-line">
+                        @if (match!.matchedSkills === match!.requiredSkills) {
+                          <i class="material-symbols-outlined positive" aria-hidden="true">check</i>
+                        }
+                        {{ match!.matchedSkills }}/{{ match!.requiredSkills }}
+                      </span>
+                    } @else {
+                      {{ match?.requiredSkills === 0 ? 'None required' : 'Unverified' }}
+                    }
+                  </td>
+                  <td>
+                    @if (match?.medicationTraining === true) {
+                      <span class="cell-line"
+                        ><i class="material-symbols-outlined positive" aria-hidden="true">check</i>
+                        Yes</span
+                      ><small> (in date)</small>
+                    } @else {
+                      {{ match?.medicationTraining === false ? 'Not verified' : 'Unconfirmed' }}
+                    }
+                  </td>
+                  <td>
+                    <span class="cell-line">
+                      @if (candidate.available === true) {
+                        <i class="material-symbols-outlined positive" aria-hidden="true">check</i>
+                      }
+                      {{ availability }}
+                    </span>
+                  </td>
+                  <td>
+                    @if (match?.doubleUp === true) {
+                      <span class="cell-line"
+                        ><i class="material-symbols-outlined positive" aria-hidden="true">check</i>
+                        Compatible</span
+                      ><small>({{ visit()!.start }})</small>
+                    } @else if (match?.doubleUp === false) {
+                      <span class="issue-text cell-line"
+                        ><i class="material-symbols-outlined" aria-hidden="true">warning</i>
+                        Limited</span
+                      >
+                    } @else {
+                      {{ visit()!.carers > 1 ? 'Unconfirmed' : 'Not required' }}
+                    }
+                  </td>
+                  <td>
+                    @if (match?.addedHours != null) {
+                      <span class="cell-line">
+                        @if (match?.withinContract === true) {
+                          <i class="material-symbols-outlined positive" aria-hidden="true">check</i>
+                        }
+                        {{ match!.addedHours ? '+' : ''
+                        }}{{ match!.addedHours | number: '1.1-2' }} h
+                      </span>
+                      <small [class.issue-text]="match?.withinContract === false"
+                        >({{ contractLabel(candidate) }})</small
+                      >
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td class="conflicts">
+                    @if (candidate.issues.length || route?.travelRisk) {
+                      <button
+                        type="button"
+                        class="issue-text candidate-conflicts"
+                        [attr.aria-expanded]="expandedIssues() === candidate.id"
+                        [attr.aria-label]="'Issues for ' + candidate.name"
+                        (click)="toggleIssues(candidate.id)"
+                      >
+                        <i class="material-symbols-outlined" aria-hidden="true">warning</i>
+                        {{ candidate.issues.length + (route?.travelRisk ? 1 : 0) }}
+                      </button>
+                    } @else {
+                      <span aria-hidden="true">—</span><small>None</small>
+                    }
+                  </td>
+                  <td>
+                    <div class="candidate-actions">
+                      @if (suitable(candidate) && roster.can('edit')) {
+                        <button
+                          type="button"
+                          class="care-button primary compact"
+                          [attr.aria-label]="'Assign ' + candidate.name"
+                          [attr.aria-pressed]="picks().includes(candidate.id)"
+                          [disabled]="roster.saving()"
+                          (click)="assign(candidate)"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true">check</span>
+                          {{ picks().includes(candidate.id) ? 'Selected' : 'Assign' }}
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="care-button compact"
+                        [attr.aria-label]="'Compare ' + candidate.name"
+                        [attr.aria-pressed]="comparison().includes(candidate.id)"
+                        [disabled]="roster.saving()"
+                        (click)="toggleComparison(candidate.id)"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true">balance</span>
+                        Compare
+                      </button>
+                      <a
+                        class="care-button compact"
+                        routerLink="/manage/rota/planner"
+                        [queryParams]="{ from: date(), staff: candidate.id }"
+                        [attr.aria-label]="'View rota for ' + candidate.name"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true"
+                          >calendar_month</span
+                        >
+                        View rota
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+                @if (expandedIssues() === candidate.id) {
+                  <tr class="issue-row">
+                    <td colspan="11">
+                      <strong>Assignment checks for {{ candidate.name }}</strong>
+                      <ul>
+                        @for (issue of candidate.issues; track $index) {
+                          <li>{{ issue }}</li>
+                        }
+                        @if (route?.travelRisk) {
+                          <li>Estimated travel does not fit between scheduled visits.</li>
+                        }
+                      </ul>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (reviewing()) {
+          <form class="assignment" (ngSubmit)="confirm()">
+            <h3>Confirm assignment for {{ visit()!.clientName }} · {{ visit()!.callName }}</h3>
+            <p>Adding {{ pickedNames() }} to the {{ visit()!.start }} visit.</p>
+            <label>
+              Allocation reason
+              <textarea
+                name="reason"
+                rows="2"
+                maxlength="1000"
+                required
+                [ngModel]="reason()"
+                (ngModelChange)="reason.set($event)"
+                [disabled]="roster.saving()"
+              ></textarea>
+            </label>
+            <div class="care-actions">
+              <button
+                type="button"
+                class="care-button"
+                (click)="showSuggestions()"
+                [disabled]="roster.saving()"
+              >
+                Back to suggestions
+              </button>
+              <button
+                type="submit"
+                class="care-button primary"
+                [disabled]="!readyToReview() || !reason().trim()"
+              >
+                Confirm assignment
+              </button>
+            </div>
+          </form>
+        } @else if (picks().length) {
+          <p role="status">
+            {{ picks().length }}/{{ visit()!.carers - visit()!.staffIds.length }} open places
+            selected
+          </p>
+        }
+        <aside class="match-guide">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          <div>
+            <strong>Match score</strong>
+            <p>
+              Overall fit based on skills (40%), availability (20%), travel time and distance (15%),
+              double-up compatibility (10%), contracted-hours impact (10%) and past performance
+              (5%). Scores use the weights with recorded evidence.
+            </p>
+          </div>
+          <div>
+            <p><b>Skills match</b> shows verified skills out of all required skills.</p>
+            <p>
+              <b>Contracted-hours impact</b> shows added visit hours and remaining contract
+              capacity.
+            </p>
+            <p><b>Conflicts</b> lists schedule clashes and other assignment checks.</p>
+          </div>
+        </aside>
+      }
+    </section>
+  </div>
+}

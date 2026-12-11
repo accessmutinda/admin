@@ -14,9 +14,9 @@ describe('Service user profile header', () => {
     id: 'client-1',
     name: 'Demo Person',
     reference: 'DEMO-1',
-    phone: '07700900123',
     address: 'Demo Road',
     postcode: 'HA1 1AA',
+    phone: '07700 900123',
     priority: 'Standard',
     funding: 'Private',
     active: true,
@@ -106,10 +106,10 @@ describe('Service user profile header', () => {
       'Full Name',
       'Date of Birth',
       'NHS Number',
-      'Contact No',
+      'Phone',
     ]);
-    expect(details?.querySelector('a[href="tel:07700900123"]')?.textContent).toBe('07700900123');
-    expect(userCard.textContent).not.toContain('Service User ID');
+    expect(details?.textContent).toContain('07700 900123');
+    expect(details?.textContent).not.toContain('DEMO-1');
     expect(details?.textContent).toContain('12 Feb 1948');
     expect(details?.querySelector('#client-record-name + .badge.success')?.textContent).toBe(
       'Active',
@@ -126,8 +126,21 @@ describe('Service user profile header', () => {
     expect(providerPreview.textContent).not.toContain('Recorded Coordinator');
     const userDialog = userCard.querySelector('dialog')!;
     const providerDialog = providerCard.querySelector('dialog')!;
-    expect(userDialog.querySelectorAll('th')).toHaveLength(9);
+    expect(userDialog.querySelectorAll('th')).toHaveLength(10);
     expect(userDialog.textContent).toContain('Demo Road');
+    const idRow = [...userDialog.querySelectorAll('tr')].find(
+      (row) => row.querySelector('th')?.textContent === 'Service User ID',
+    );
+    expect(idRow?.querySelector('td')?.textContent?.trim()).toBe('DEMO-1');
+    const phoneRow = [...userDialog.querySelectorAll('tr')].find(
+      (row) => row.querySelector('th')?.textContent === 'Phone',
+    );
+    expect(phoneRow?.querySelector('td')?.textContent?.trim()).toBe('07700 900123');
+
+    fixture.componentRef.setInput('client', { ...client, phone: '' });
+    fixture.detectChanges();
+    expect(phoneRow?.querySelector('td')?.textContent?.trim()).toBe('Not recorded');
+    expect(details?.querySelector('tr:last-child td')?.textContent?.trim()).toBe('Not recorded');
     expect(providerDialog.querySelectorAll('th')).toHaveLength(7);
     const provider = providerDialog.textContent;
     expect(provider).toContain('Recorded Provider');

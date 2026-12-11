@@ -5,6 +5,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { SurveyAnswers } from './survey-answers';
 import {
   ACTION_TYPES,
   ActionPlan,
@@ -27,7 +28,7 @@ const PAGE_SIZE = 7;
 
 @Component({
   selector: 'cv-survey-review',
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink, SurveyAnswers],
   templateUrl: './survey-review.html',
 })
 export class SurveyReview {

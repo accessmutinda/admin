@@ -103,7 +103,7 @@
         ><input
           id="find-assignment"
           type="search"
-          placeholder="Search surveys…"
+          placeholder="Search surveys or recipients…"
           [ngModel]="search()"
           (ngModelChange)="search.set($event)"
         />
@@ -124,6 +124,7 @@
         <thead>
           <tr>
             <th>Survey</th>
+            <th>Recipient</th>
             <th>Schedule Type</th>
             <th>Due Date</th>
             <th>Delivery Methods</th>
@@ -141,6 +142,7 @@
                   title(item.surveyId)
                 }}</a>
               </td>
+              <td>{{ recipientName(item) }}</td>
               <td>{{ item.schedule }}</td>
               <td>{{ item.due | date: 'd MMM yyyy' }}</td>
               <td>
@@ -186,7 +188,7 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="8">No matching assignments.</td>
+              <td colspan="9">No matching assignments.</td>
             </tr>
           }
         </tbody>
@@ -203,41 +205,80 @@
         <button class="button" (click)="cancel()">Close Editor</button>
       </div>
       <div class="grid four-fields">
-        <label
-          >Survey<select
+        <div>
+          <label id="assignment-survey-label">Survey</label>
+          <mat-select
+            cvSelect
+            aria-labelledby="assignment-survey-label"
+            placeholder="Select a survey…"
             [disabled]="surveyLocked()"
             [ngModel]="item.surveyId"
             (ngModelChange)="chooseSurvey($event)"
           >
-            <option value="">Select a survey…</option>
             @for (survey of surveys(); track survey.id) {
-              <option [value]="survey.id">
+              <mat-option [value]="survey.id">
                 {{ survey.title }}{{ survey.status === 'Draft' ? ' (Draft)' : '' }}
-              </option>
+              </mat-option>
             }
-          </select></label
-        >
-        @if (item.audience !== 'Staff') {
-          <label
-            >Service user<select
+          </mat-select>
+        </div>
+        <div>
+          <label for="assignment-recipient">
+            {{ item.audience === 'Staff' ? 'Staff recipient' : 'Service user' }}
+          </label>
+          <div class="recipient-picker">
+            <input
+              #recipientInput
+              id="assignment-recipient"
+              type="text"
+              autocomplete="off"
+              [placeholder]="item.audience === 'Staff' ? 'Search staff' : 'Search service users'"
               [disabled]="surveyLocked()"
-              [ngModel]="item.serviceUserId || ''"
-              (ngModelChange)="set('serviceUserId', $event)"
-            >
-              <option value="">Choose a service user…</option>
-              @for (client of api.clients(); track client.id) {
-                <option [value]="client.id">{{ client.label }}</option>
-              }
-            </select></label
+              [ngModel]="selectedRecipient()"
+              [matAutocomplete]="recipientPicker"
+              (focus)="recipientInput.select()"
+              (input)="recipientSearch.set(recipientInput.value)"
+            />
+            <span class="material-symbols-outlined" aria-hidden="true">arrow_drop_down</span>
+          </div>
+          <mat-autocomplete
+            #recipientPicker="matAutocomplete"
+            class="cv-select-panel"
+            [displayWith]="displayRecipient"
+            (optionSelected)="chooseRecipient($event.option.value)"
+            (closed)="closeRecipientPicker(recipientInput)"
           >
-        }
-        <label
-          >Schedule type<select [ngModel]="item.schedule" (ngModelChange)="set('schedule', $event)">
-            @for (value of scheduleTypes(); track value) {
-              <option>{{ value }}</option>
+            @for (recipient of recipients(); track recipient.id) {
+              <mat-option [value]="recipient.id">{{ recipient.label }}</mat-option>
+            } @empty {
+              <mat-option disabled>No matching recipients</mat-option>
             }
-          </select></label
-        >
+          </mat-autocomplete>
+          @if (allServiceUsers()) {
+            <small
+              >Creates a separate schedule for each active service user at the time of
+              saving.</small
+            >
+          } @else if (item.audience === 'Family / Advocates') {
+            <small
+              >Feedback is requested from eligible family members or advocates linked to this
+              service user.</small
+            >
+          }
+        </div>
+        <div>
+          <label id="assignment-schedule-label">Schedule type</label>
+          <mat-select
+            cvSelect
+            aria-labelledby="assignment-schedule-label"
+            [ngModel]="item.schedule"
+            (ngModelChange)="set('schedule', $event)"
+          >
+            @for (value of scheduleTypes(); track value) {
+              <mat-option [value]="value">{{ value }}</mat-option>
+            }
+          </mat-select>
+        </div>
         <label
           >Start date<input
             type="date"
@@ -335,6 +376,15 @@
             />
             Anonymous mode</label
           >
+          @if (
+            item.audience === 'Service Users' &&
+            (item.anonymous || selectedSurvey()?.settings?.anonymous)
+          ) {
+            <small
+              >Anonymous responses appear in Response Review without a link to the service user’s
+              record.</small
+            >
+          }
           <label class="checkbox"
             ><input
               type="checkbox"
@@ -423,6 +473,7 @@
           <label class="checkbox"
             ><input
               type="checkbox"
+              [disabled]="(item.audience === 'Staff' && !!item.staffUserId) || allServiceUsers()"
               [ngModel]="item.autoAssign"
               (ngModelChange)="set('autoAssign', $event)"
             />

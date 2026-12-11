@@ -14,6 +14,7 @@ import {
   emptyGovernance,
 } from './academy-governance.models';
 import { Injectable, computed, inject } from '@angular/core';
+import { ApiError } from '../../../../core/auth/auth-api';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ROLES } from '../../../../core/auth/models/role';
 import { ManagementStore } from '../../shared/management.store';
@@ -141,11 +142,9 @@ export class AcademyService {
       await this.api.bank(courseId, questions, groups, expected, publishQuestionId);
       return null;
     } catch (e) {
-      const error = e as Error & { fieldErrors?: Record<string, string[]> };
-      const fields = Object.entries(error.fieldErrors ?? {})
-        .map(([field, values]) => `${field}: ${values.join(' ')}`)
-        .join(' ');
-      return fields || error.message;
+      if (e instanceof ApiError && Object.keys(e.fieldErrors).length)
+        return 'Review the questions and their settings, then try saving the question bank again.';
+      return e instanceof Error ? e.message : 'The question bank could not be saved. Try again.';
     }
   }
   readonly editableCourses = computed(() => [

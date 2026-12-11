@@ -59,6 +59,7 @@ export class SurveyBuilder {
   });
   private draggedType?: QuestionType;
   private draggedItem?: string;
+  private anonymousSettingChosen = this.query().has('survey');
 
   constructor() {
     let loaded = this.query();
@@ -69,6 +70,7 @@ export class SurveyBuilder {
       untracked(() => {
         if (!query.has('copy') && query.get('survey') === this.draft().id) return;
         this.draft.set(this.initial());
+        this.anonymousSettingChosen = query.has('survey');
         this.expanded.set([]);
         this.clear();
       });
@@ -101,15 +103,23 @@ export class SurveyBuilder {
 
   protected changeAudience(audience: Audience): void {
     if (audience === this.draft().audience) return;
+    const defaults = emptySurvey(audience);
     this.draft.update((draft) => ({
       ...draft,
       audience,
-      category: emptySurvey(audience).category,
+      category: defaults.category,
+      settings: {
+        ...draft.settings,
+        anonymous: this.anonymousSettingChosen
+          ? draft.settings.anonymous
+          : defaults.settings.anonymous,
+      },
     }));
     this.clear();
   }
 
   protected toggleSetting(key: keyof Survey['settings'], value: boolean): void {
+    if (key === 'anonymous') this.anonymousSettingChosen = true;
     this.set('settings', { ...this.draft().settings, [key]: value });
   }
 

@@ -1,8 +1,10 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Component, input, output, signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { ApiError } from '../../../core/auth/auth-api';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ServiceUsersApi } from '../clients/service-users-api.service';
@@ -10,6 +12,7 @@ import { VisitPlanner } from './visit-planner';
 import { ProfileVisits } from './profile-visits';
 import { CareHeader } from './care-header';
 import { rosterVisit, rosterWorkspace } from '../rota/roster.spec-fixtures';
+import { londonDate } from '../rota/rota.models';
 @Component({ selector: 'cv-care-header', template: '' })
 class HeaderStub {
   client = input<any>();
@@ -101,6 +104,47 @@ describe('Service user visits and allocation', () => {
     expect(
       request.mock.calls.filter((c) => c[0].includes('/service-users/client/visits?')).length,
     ).toBe(1);
+  });
+  it('adds a call package from Visits & Allocation and refreshes the allocation options', async () => {
+    const fixture = TestBed.createComponent(VisitPlanner);
+    await settle(fixture);
+    const router = TestBed.inject(Router);
+    const originalUrl = router.url;
+    const root: HTMLElement = fixture.nativeElement;
+    root.querySelector<HTMLButtonElement>('.add-call-package')!.click();
+    await settle(fixture);
+
+    const dialog = document.querySelector<HTMLFormElement>('.new-call-package')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Add Call Package');
+    expect(dialog.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('Recorded person');
+    const name = dialog.querySelector<HTMLInputElement>('input[name="name"]')!;
+    name.value = 'Evening support';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    request.mockImplementationOnce(async () => {
+      workspace.calls.push({
+        ...workspace.calls[0],
+        id: 'evening',
+        name: 'Evening support',
+      });
+      return { company_id: 'north', ids: ['evening'] };
+    });
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle(fixture);
+
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining('/service-users/client/visits/call-packages'),
+      expect.objectContaining({ clientId: 'client', name: 'Evening support' }),
+      'POST',
+      expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+    );
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(document.querySelector('.new-call-package')).toBeNull();
+      expect(root.querySelector('.allocation-panel .call-options')?.textContent).toContain(
+        'Evening support',
+      );
+    });
+    expect(router.url).toBe(originalUrl);
   });
   it('keeps the visits workspace usable when access is refreshed with the same permissions', async () => {
     const fixture = TestBed.createComponent(VisitPlanner);
@@ -195,6 +239,46 @@ describe('Service user visits and allocation', () => {
       fixture.nativeElement.querySelector('[role="dialog"].service-user-popup'),
     ).not.toBeNull();
     expect(fixture.nativeElement.querySelector('input[name="start"]').value).toBe('08:00');
+  });
+  it('stops a recurring package directly from the service user calendar', async () => {
+    workspace.calls[0].beginsOn = londonDate();
+    workspace.visits[0].date = londonDate();
+    const fixture = TestBed.createComponent(VisitPlanner);
+    await settle(fixture);
+
+    fixture.nativeElement.querySelector('cv-profile-visits button.visit').click();
+    await settle(fixture);
+    fixture.nativeElement.querySelector('.visit-details-drawer .package-stop-button').click();
+    await settle(fixture);
+    const dialog = document.querySelector<HTMLFormElement>('.package-lifecycle')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Stop recurring visits');
+    expect(dialog.textContent).toContain('Morning care · Recorded person');
+    expect(request.mock.calls.some(([, , method]) => method === 'POST')).toBe(false);
+
+    const loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const reason = await loader.getHarness(
+      MatSelectHarness.with({ selector: '[name="lifecycleReason"]' }),
+    );
+    await reason.clickOptions({ text: 'Service user request' });
+    request.mockImplementationOnce(async () => {
+      workspace.calls[0].active = false;
+      workspace.visits[0].state = 'Cancelled';
+      return { company_id: 'north', ids: ['call'] };
+    });
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle(fixture);
+
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining('/service-users/client/visits/call-packages/call/close'),
+      expect.objectContaining({ immediate: true, category: 'Service user request' }),
+      'POST',
+      expect.objectContaining({ 'If-Match': '"v1"' }),
+    );
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.visit-details-drawer')).toBeNull();
+      expect(fixture.nativeElement.querySelector('cv-profile-visits button.visit')).toBeNull();
+    });
   });
   it('keeps entered edits and the popup open when a save is rejected', async () => {
     const fixture = TestBed.createComponent(VisitPlanner);

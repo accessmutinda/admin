@@ -134,6 +134,20 @@
         </div>
       </section>
       <section class="panel">
+        <h2>
+          <span class="material-symbols-outlined" aria-hidden="true">accessibility_new</span>
+          Accessibility Options in Use
+        </h2>
+        <p>How people are choosing to take part.</p>
+        @for (item of featureStats(); track item.label) {
+          <div class="bar-row">
+            <span>{{ item.label }}</span
+            ><progress [value]="item.percent" max="100"></progress
+            ><strong>{{ item.percent }}%</strong>
+          </div>
+        }
+      </section>
+      <section class="panel survey-recent">
         <div class="spread">
           <h2>
             <span class="material-symbols-outlined" aria-hidden="true">chat</span> Recent Responses
@@ -151,23 +165,11 @@
               ><small>{{ item.audience }} · {{ item.date | date: 'd MMM' }}</small></span
             ><span class="badge" [attr.data-status]="item.sentiment">{{ item.sentiment }}</span></a
           >
+        } @empty {
+          <p>No responses have been submitted yet.</p>
         }
       </section>
-      <section class="panel">
-        <h2>
-          <span class="material-symbols-outlined" aria-hidden="true">accessibility_new</span>
-          Accessibility Options in Use
-        </h2>
-        <p>How people are choosing to take part.</p>
-        @for (item of featureStats(); track item.label) {
-          <div class="bar-row">
-            <span>{{ item.label }}</span
-            ><progress [value]="item.percent" max="100"></progress
-            ><strong>{{ item.percent }}%</strong>
-          </div>
-        }
-      </section>
-      <section class="panel">
+      <section class="panel survey-performance">
         <div class="spread">
           <h2>
             <span class="material-symbols-outlined" aria-hidden="true">monitoring</span> Survey
@@ -189,46 +191,6 @@
           >Explore analytics <span aria-hidden="true">→</span></a
         >
       </section>
-      <section class="panel">
-        <h2>
-          <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span> Open a
-          Respondent Portal
-        </h2>
-        @for (
-          view of [
-            {
-              label: 'Staff Survey',
-              hint: 'Staff Portal',
-              icon: 'group',
-              path: '/staff-portal/surveys',
-            },
-            {
-              label: 'Service User Surveys',
-              hint: 'Easy Read, Visual Choice and Voice Assisted',
-              icon: 'accessibility_new',
-              path: '/manage/clients',
-            },
-            {
-              label: 'Family & Advocate Survey',
-              hint: 'Family Portal',
-              icon: 'diversity_3',
-              path: '/family-portal/surveys',
-            },
-          ];
-          track view.path
-        ) {
-          <a
-            class="list-link"
-            [routerLink]="view.path"
-            [queryParams]="view.hint === 'Family Portal' ? { preview: 1 } : null"
-            ><span class="material-symbols-outlined tile" aria-hidden="true">{{ view.icon }}</span
-            ><span
-              ><strong>{{ view.label }}</strong
-              ><small>{{ view.hint }}</small></span
-            ><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></a
-          >
-        }
-      </section>
     </div>
     <section class="panel">
       <h2>
@@ -245,33 +207,7 @@
         }
       </div>
     </section>
-    <section class="panel">
-      <h2>
-        <span class="material-symbols-outlined" aria-hidden="true">library_books</span> Survey
-        Library
-      </h2>
-      @for (survey of api.surveys(); track survey.id) {
-        <div class="survey-list-item spread">
-          <div>
-            <h3>{{ survey.title }}</h3>
-            <p>{{ survey.audience }} · {{ survey.status }}</p>
-          </div>
-          <div class="actions">
-            <a
-              class="button"
-              routerLink="/manage/surveys/builder"
-              [queryParams]="{ survey: survey.id, copy: 1 }"
-              >Copy</a
-            ><a
-              class="button"
-              routerLink="/manage/surveys/builder"
-              [queryParams]="{ survey: survey.id }"
-              >Edit Survey</a
-            >
-          </div>
-        </div>
-      }
-    </section>
+    <cv-survey-library-table [surveys]="api.recentSurveys().slice(0, 5)" preview />
   } @else {
     <div class="grid survey-overview-grid">
       <section class="panel">

@@ -36,6 +36,7 @@ interface Field {
   choices?: { id: string; name: string }[];
   multiple?: boolean;
   hint?: string;
+  placeholder?: string;
   maxLength?: number;
   required?: boolean;
 }
@@ -51,6 +52,11 @@ export type OverviewCard =
   | 'goal'
   | 'record-section'
   | 'record-entry';
+const UK_PHONE_FIELD = {
+  key: 'phone',
+  type: 'tel',
+  placeholder: 'e.g. 020 7946 0958 or +44 20 7946 0958',
+} as const;
 const FIELDS: Record<OverviewCard, Field[]> = {
   'record-section': [],
   'record-entry': [],
@@ -77,7 +83,7 @@ const FIELDS: Record<OverviewCard, Field[]> = {
   family: [
     { key: 'name', label: 'Contact name' },
     { key: 'relationship', label: 'Relationship' },
-    { key: 'phone', label: 'Contact phone', type: 'tel' },
+    { ...UK_PHONE_FIELD, label: 'Contact phone' },
     { key: 'email', label: 'Contact email', type: 'email' },
     { key: 'approved', label: 'Approved information to share', type: 'textarea' },
     { key: 'preferences', label: 'Contact preferences and restrictions', type: 'textarea' },
@@ -111,7 +117,7 @@ const FIELDS: Record<OverviewCard, Field[]> = {
     { key: 'postcode', label: 'Postcode', required: true },
     { key: 'living', label: 'Living arrangement' },
     { key: 'sexuality', label: 'Sexuality', options: ['', ...SEXUALITY_OPTIONS] },
-    { key: 'phone', label: 'Phone', type: 'tel' },
+    { ...UK_PHONE_FIELD, label: 'Phone' },
     { key: 'email', label: 'Email', type: 'email' },
     { key: 'likes', label: 'Likes', type: 'textarea' },
     { key: 'dislikes', label: 'Dislikes', type: 'textarea' },
@@ -181,7 +187,7 @@ const FIELDS: Record<OverviewCard, Field[]> = {
   contact: [
     { key: 'name', label: 'Contact name' },
     { key: 'relationship', label: 'Relationship' },
-    { key: 'phone', label: 'Contact phone' },
+    { ...UK_PHONE_FIELD, label: 'Contact phone' },
     { key: 'email', label: 'Contact email', type: 'email' },
   ],
 };
@@ -284,6 +290,7 @@ const FIELDS: Record<OverviewCard, Field[]> = {
                   [name]="field.key"
                   [attr.name]="field.key"
                   [type]="field.type || 'text'"
+                  [attr.placeholder]="field.placeholder ?? null"
                   [attr.autocomplete]="field.key === 'code' ? 'off' : null"
                   [attr.max]="
                     field.key === 'dob' || field.key === 'capacity_assessed_on' ? localDate : null

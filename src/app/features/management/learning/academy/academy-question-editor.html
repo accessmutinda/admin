@@ -20,7 +20,10 @@
     </mat-select></label
   >
 </div>
-<cv-academy-message [error]="error() || academy.api.error()" [notice]="notice()" />
+<cv-academy-message
+  [error]="error() || validationMessage() || academy.api.error()"
+  [notice]="notice()"
+/>
 @if (unavailable || !course) {
   <section class="panel empty">
     <h2>Question bank unavailable</h2>
@@ -29,6 +32,13 @@
   </section>
 } @else {
   <cv-academy-course-steps [courseId]="course.id" [current]="4" />
+  @if (!lessons().length) {
+    <p class="notice">
+      This course has no saved lessons. Add a lesson in
+      <a [routerLink]="['/manage/learning/structure', course.id]">Modules &amp; Lessons</a>
+      before saving questions.
+    </p>
+  }
   <div class="bank-toolbar">
     <div class="actions">
       <button class="academy-button add-question" (click)="add()">
@@ -240,11 +250,19 @@
                 <option value="Moving & Handling"></option></datalist></label
             ><label class="field wide"
               >Question text *<textarea
+                #questionText
                 aria-label="Question text"
+                aria-required="true"
+                [attr.aria-invalid]="fieldError('text') ? 'true' : null"
+                [attr.aria-describedby]="fieldError('text') ? 'question-text-error' : null"
+                [class.question-field-invalid]="fieldError('text')"
                 rows="2"
                 maxlength="2000"
                 [(ngModel)]="draft.text"
               ></textarea>
+              @if (fieldError('text'); as message) {
+                <small class="question-field-error" id="question-text-error">{{ message }}</small>
+              }
             </label>
           </div>
           @if (isSurvey()) {
@@ -411,7 +429,7 @@
               </table>
             </div>
           </details>
-          <details class="additional-settings">
+          <details #placementSettings class="additional-settings">
             <summary>
               Question placement &amp; approval
               <span class="badge">{{ draft.status }} · v{{ draft.version }}</span>
@@ -430,8 +448,15 @@
                 </mat-select></label
               ><label class="field"
                 >Related lesson *<mat-select
+                  #questionLesson
                   cvSelect
                   aria-label="Question lesson"
+                  required
+                  [disabled]="!lessons().length"
+                  [placeholder]="lessons().length ? 'Select a lesson' : 'No saved lessons'"
+                  [attr.aria-invalid]="fieldError('lessonId') ? 'true' : null"
+                  [attr.aria-describedby]="fieldError('lessonId') ? 'question-lesson-error' : null"
+                  [class.question-field-invalid]="fieldError('lessonId')"
                   [(ngModel)]="draft.lessonId"
                 >
                   @for (lesson of lessons(); track lesson.id) {
@@ -440,7 +465,11 @@
                       }}{{ lesson.title }}</mat-option
                     >
                   }
-                </mat-select></label
+                </mat-select>
+                @if (fieldError('lessonId'); as message) {
+                  <small class="question-field-error" id="question-lesson-error">{{ message }}</small>
+                }
+              </label
               ><label class="field"
                 >Difficulty<mat-select
                   cvSelect

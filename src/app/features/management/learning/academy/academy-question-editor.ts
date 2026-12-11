@@ -1,8 +1,19 @@
-import { Component, HostListener, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { A11yModule } from '@angular/cdk/a11y';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelect, MatSelectModule } from '@angular/material/select';
 import { MatMenuModule } from '@angular/material/menu';
 import { CvSelect } from '../../../../shared/ui/select';
 import { AcademyService } from './academy.service';
@@ -17,6 +28,9 @@ import { AcademyAdminNav, AcademyMessage } from './academy-shared';
 import { AcademyImage } from './academy-image';
 import { AcademyDate } from './academy-date';
 import type { AcademyQuestionHistoryEntry } from './academy.generated';
+
+const lessonUuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
 @Component({
   host: {
     class: 'module-page academy-page',
@@ -44,6 +58,11 @@ export class AcademyQuestionEditor {
   protected readonly academy = inject(AcademyService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly questionText = viewChild<ElementRef<HTMLTextAreaElement>>('questionText');
+  private readonly questionLesson = viewChild<MatSelect>('questionLesson');
+  private readonly placementSettings = viewChild<ElementRef<HTMLDetailsElement>>('placementSettings');
+  private readonly attemptedSave = signal(false);
   private readonly workspace = this.academy.store.companyId();
   private readonly id = this.route.snapshot.paramMap.get('questionId');
   private readonly source = this.academy.editableQuestions().find((q) => q.id === this.id);
@@ -173,6 +192,7 @@ export class AcademyQuestionEditor {
     this.selectedGroupId = this.draft.groupId === 'final' ? '' : this.draft.groupId || '';
     this.tags = this.draft.tags.join(', ');
     this.original = this.snapshot();
+    this.attemptedSave.set(false);
     this.error.set('');
     this.notice.set('');
   }
@@ -395,10 +415,52 @@ export class AcademyQuestionEditor {
     const count = this.bank.filter((q) => q.status !== 'Archived').length;
     return count ? Math.round((this.count(type) * 100) / count) : 0;
   }
+  private validationErrors(question: AcademyQuestion) {
+    const lessons = this.lessons().filter((lesson) => lessonUuid.test(lesson.id));
+    return {
+      text: question.text.trim() ? '' : 'Enter the question text.',
+      lessonId: lessons.some((lesson) => lesson.id === question.lessonId)
+        ? ''
+        : lessons.length
+          ? 'Select a related lesson from this course.'
+          : 'Add and save a lesson in Modules & Lessons before saving the question.',
+    };
+  }
+  protected fieldError(field: 'text' | 'lessonId') {
+    return this.attemptedSave() ? this.validationErrors(this.draft)[field] : '';
+  }
+  private firstInvalidQuestion() {
+    return this.bank.find((question) => {
+      const { text, lessonId } = this.validationErrors(question);
+      return text || lessonId;
+    });
+  }
+  protected validationMessage() {
+    const question = this.attemptedSave() ? this.firstInvalidQuestion() : undefined;
+    return question ? `Check the highlighted fields in question ${this.number(question)}.` : '';
+  }
   protected async save(publish = false) {
-    if (!this.course) return;
+    if (!this.course) return false;
     this.syncTags();
     this.notice.set('');
+    this.error.set('');
+    this.attemptedSave.set(true);
+    const invalid = this.firstInvalidQuestion();
+    if (invalid) {
+      this.select(invalid);
+      const { text, lessonId } = this.validationErrors(invalid);
+      afterNextRender(
+        () => {
+          if (this.draft !== invalid) return;
+          const placement = this.placementSettings()?.nativeElement;
+          if (lessonId && placement) placement.open = true;
+          if (text) this.questionText()?.nativeElement.focus();
+          else this.questionLesson()?.focus();
+        },
+        { injector: this.injector },
+      );
+      return false;
+    }
     const candidates = this.bank.map((q) => {
       const old = this.originalBank.find((v) => v.id === q.id);
       const changed = JSON.stringify(old) !== JSON.stringify(q);
@@ -423,7 +485,7 @@ export class AcademyQuestionEditor {
       publish ? this.draft.id : undefined,
     );
     this.error.set(error ?? '');
-    if (error) return;
+    if (error) return false;
     this.loadCourse(this.course.id, id);
     if (this.selectedGroupId !== groupId) this.chooseGroup(groupId);
     this.notice.set(
@@ -431,17 +493,16 @@ export class AcademyQuestionEditor {
         ? 'Selected question published. Publish the approved course version to use this bank for new assignments.'
         : 'Question bank saved. Edited and new questions remain drafts until approved and published.',
     );
+    return true;
   }
   protected async back() {
     this.syncTags();
-    if (this.snapshot() !== this.original) await this.save();
-    else this.error.set('');
-    if (!this.error() && this.course)
+    if (this.snapshot() !== this.original && !(await this.save())) return;
+    if (this.course)
       void this.router.navigate(['/manage/learning/structure', this.course.id]);
   }
   protected async saveContinue() {
-    await this.save();
-    if (!this.error() && this.course)
+    if ((await this.save()) && this.course)
       void this.router.navigate(['/manage/learning/rules', this.course.id]);
   }
   protected lessons() {

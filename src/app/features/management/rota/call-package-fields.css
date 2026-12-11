@@ -1,0 +1,43 @@
+:host > .full-width {
+  grid-column: 1 / -1;
+}
+
+:host > label {
+  min-width: 0;
+  color: #10355e;
+  font-weight: 700;
+}
+
+.call-check-row,
+.rota-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.rota-weekdays {
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+}
+
+.check-label,
+.rota-weekdays label,
+.call-icon-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.call-icon-option img {
+  width: 34px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.call-instructions-field > span {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 700;
+}

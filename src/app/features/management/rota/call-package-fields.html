@@ -1,0 +1,251 @@
+@let call = editor().call;
+@if (clientName()) {
+  <label class="full-width">
+    Service user
+    <input [value]="clientName()" readonly />
+  </label>
+} @else if (!call.etag) {
+  <label class="full-width">
+    Service user
+    <mat-select
+      cvSelect
+      name="callClient"
+      aria-label="Call service user"
+      required
+      [(ngModel)]="call.clientId"
+    >
+      @for (person of service.data().clients; track person.id) {
+        @if (person.active) {
+          <mat-option [value]="person.id">{{ person.name }} · {{ person.reference }}</mat-option>
+        }
+      }
+    </mat-select>
+  </label>
+}
+<label
+  >Apply call-type defaults<mat-select
+    cvSelect
+    name="callType"
+    aria-label="Call type defaults"
+    [ngModel]="editor().callTypeChoice"
+    (ngModelChange)="editor().setCallType($event)"
+  >
+    @for (name of editor().callTypes(); track name) {
+      <mat-option [value]="name">{{ name }}</mat-option>
+    }
+    @if (editor().canAddCallType()) {
+      <mat-option [value]="editor().callTypeAdd">Add new</mat-option>
+    }
+  </mat-select></label
+><label>Call name<input name="name" [(ngModel)]="call.name" required /></label>
+@if (editor().callTypeChoice === editor().callTypeAdd) {
+  <label class="full-width"
+    >New call type<span class="call-type-add"
+      ><input
+        name="callTypeName"
+        aria-label="New call type"
+        maxlength="150"
+        [ngModel]="editor().callTypeName"
+        (ngModelChange)="editor().setCallTypeName($event)"
+        (keydown.enter)="$event.preventDefault(); editor().addCallType()"
+      /><button
+        class="button"
+        type="button"
+        [disabled]="editor().callTypeSaving()"
+        (click)="editor().addCallType()"
+      >
+        Add call type
+      </button></span
+    ></label
+  >
+  @if (editor().callTypeError()) {
+    <small class="care-error full-width" role="alert">{{ editor().callTypeError() }}</small>
+  }
+}
+<label>
+  Icon
+  <mat-select
+    cvSelect
+    name="callIcon"
+    aria-label="Call icon"
+    placeholder="Choose an icon"
+    [(ngModel)]="call.icon"
+  >
+    <mat-select-trigger>
+      @if (editor().selectedCallIcon; as icon) {
+        <span class="call-icon-option">
+          <img [src]="editor().callIconSrc(icon.file)" alt="" />
+          <span>{{ icon.label }}</span>
+        </span>
+      }
+    </mat-select-trigger>
+    @for (icon of editor().callIcons; track icon.file) {
+      <mat-option [value]="icon.file">
+        <span class="call-icon-option">
+          <img [src]="editor().callIconSrc(icon.file)" alt="" loading="lazy" />
+          <span>{{ icon.label }}</span>
+        </span>
+      </mat-option>
+    }
+  </mat-select>
+</label>
+<label>
+  Call priority
+  <mat-select cvSelect name="callPriority" aria-label="Call priority" [(ngModel)]="call.priority">
+    <mat-option value="Standard">Standard</mat-option>
+    <mat-option value="High">High</mat-option>
+  </mat-select>
+</label>
+<label>
+  Package start date
+  <input
+    type="date"
+    name="beginsOn"
+    [(ngModel)]="call.beginsOn"
+    [readonly]="editor().callHadRecurrence"
+    [required]="!call.etag"
+  />
+</label>
+<label>
+  Package end date (optional)
+  <input
+    type="date"
+    name="endsOn"
+    [(ngModel)]="call.endsOn"
+    [min]="call.beginsOn ?? ''"
+    [readonly]="editor().callHadRecurrence"
+  />
+  @if (!editor().callHadRecurrence) {
+    <small
+      >Leave blank to repeat until stopped. The rota checks daily and tops up the next 60
+      days.</small
+    >
+  }
+</label>
+<label>
+  Start time (UK)
+  <input type="time" name="start" [(ngModel)]="call.start" required />
+</label>
+<label>
+  End time (UK)
+  <input type="time" name="end" [(ngModel)]="call.end" />
+</label>
+<small class="full-width"
+  >Leave the end time blank to use the call-type length. An earlier end time means the call finishes
+  the next day.</small
+>
+<div class="full-width call-check-row">
+  <label class="check-label"
+    ><input type="checkbox" name="timeSensitive" [(ngModel)]="call.timeSensitive" />Time-sensitive
+    visit</label
+  >
+  <label class="check-label"
+    ><input type="checkbox" name="flexible" [(ngModel)]="call.flexible" />Flexible visit</label
+  >
+  <label class="check-label"
+    ><input type="checkbox" name="driverRequired" [(ngModel)]="call.driverRequired" />Driver
+    required</label
+  >
+</div>
+<label class="full-width"
+  >Tolerance (minutes)<input
+    type="number"
+    min="0"
+    max="120"
+    name="toleranceMinutes"
+    [(ngModel)]="call.toleranceMinutes"
+/></label>
+<label
+  >Location<mat-select
+    cvSelect
+    name="location"
+    aria-label="Call location"
+    [(ngModel)]="call.location"
+    ><mat-option value="Home">Home</mat-option
+    ><mat-option value="Community">Community</mat-option></mat-select
+  ></label
+>
+<label>Task category<input name="taskType" [(ngModel)]="call.taskType" /></label>
+<label
+  >Mileage<input type="number" min="0" step="0.1" name="mileage" [(ngModel)]="call.mileage"
+/></label>
+<label
+  >Backup carer<mat-select
+    cvSelect
+    name="backupStaffId"
+    aria-label="Backup carer"
+    [(ngModel)]="call.backupStaffId"
+    ><mat-option value="">None</mat-option>
+    @for (person of store.staff(); track person.id) {
+      <mat-option [value]="person.id">{{ person.name }}</mat-option>
+    }
+  </mat-select></label
+>
+<fieldset class="full-width rota-weekdays">
+  <legend>Days of the week</legend>
+  @for (d of editor().weekdays; track d.id) {
+    <label [class.is-selected]="call.weekdays.includes(d.id)"
+      ><input
+        type="checkbox"
+        [checked]="call.weekdays.includes(d.id)"
+        (change)="editor().toggleDay(d.id)"
+      />{{ d.name }}</label
+    >
+  }
+</fieldset>
+<label
+  >Carers required<mat-select
+    cvSelect
+    aria-label="Carers required"
+    name="carers"
+    [(ngModel)]="call.carers"
+    ><mat-option [value]="1">One carer</mat-option
+    ><mat-option [value]="2">Two carers</mat-option></mat-select
+  ></label
+><label
+  >Training requirements<mat-select
+    cvSelect
+    multiple
+    aria-label="Call training requirements"
+    name="skills"
+    [(ngModel)]="call.skills"
+  >
+    @for (c of courses(); track c.id) {
+      <mat-option [value]="c.id">{{ c.title }}</mat-option>
+    }
+  </mat-select></label
+><label class="full-width"
+  >Regular carers (optional)<mat-select
+    cvSelect
+    multiple
+    aria-label="Regular carers"
+    name="staff"
+    [(ngModel)]="call.regularStaffIds"
+  >
+    @for (p of store.staff(); track p.id) {
+      <mat-option [value]="p.id">{{ p.name }}</mat-option>
+    }</mat-select
+  ><small>Used when planning regular calls. Leave empty to plan unallocated visits.</small></label
+>
+<div class="full-width call-instructions-field">
+  <span>Care tasks / instructions</span>
+  <cv-care-plan-rich-text
+    label="Care tasks / instructions"
+    guidance="Use headings and bullet lists to organise the carer's instructions."
+    [text]="call.tasks"
+    [html]="call.tasksHtml ?? ''"
+    [allowLinks]="false"
+    [disabled]="service.saving()"
+    (valueChange)="editor().updateCallInstructions($event)"
+  />
+</div>
+<label class="check-label full-width"
+  ><input
+    type="checkbox"
+    name="active"
+    [(ngModel)]="call.active"
+    [disabled]="
+      (editor().callWasActive && !service.can('archive')) || (!!call.etag && !!call.beginsOn)
+    "
+  />Active call package</label
+>

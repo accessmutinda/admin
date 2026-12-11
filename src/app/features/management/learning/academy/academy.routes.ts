@@ -50,23 +50,6 @@ const access =
       }),
     );
   };
-const uploadsPlaced: CanActivateFn = (route) => {
-  const context = inject(EnvironmentInjector);
-  return import('./academy.service').then((m) =>
-    runInInjectionContext(context, () => {
-      const academy = inject(m.AcademyService);
-      const id =
-        route.paramMap.get('courseId') ??
-        academy.editableQuestions().find((q) => q.id === route.paramMap.get('questionId'))
-          ?.courseId ??
-        route.queryParamMap.get('course') ??
-        academy.editableCourses()[0]?.id;
-      return id && academy.course(id)?.pendingLessons?.some((l) => !!l.videoId)
-        ? inject(Router).createUrlTree(['/manage/learning/structure', id])
-        : true;
-    }),
-  );
-};
 const capability =
   (value: import('./academy-governance.models').AcademyCapability): CanActivateFn =>
   () => {
@@ -244,19 +227,35 @@ const assignmentsLoaded: CanActivateFn = async () => {
   return true;
 };
 
-const academyLoaded: CanActivateFn = async (route) => {
-  const context = inject(EnvironmentInjector);
-  const m = await import('./academy.service');
-  const academy = runInInjectionContext(context, () => inject(m.AcademyService));
-  try {
-    await academy.api.load(true);
+const loadAcademy =
+  (checkStructure?: 'questions' | 'uploads'): CanActivateFn =>
+  async (route) => {
+    const context = inject(EnvironmentInjector);
+    const router = inject(Router);
+    const m = await import('./academy.service');
+    const academy = runInInjectionContext(context, () => inject(m.AcademyService));
     const id = route.paramMap.get('courseId') ?? route.queryParamMap.get('course');
-    if (id) await academy.api.detail(id);
-  } catch {
-    /* The page displays the unavailable state. */
-  }
-  return true;
-};
+    try {
+      await academy.api.load(true);
+      if (id) await academy.api.detail(id);
+    } catch {
+      return true;
+    }
+    if (!checkStructure) return true;
+
+    const selectedId =
+      id ??
+      academy.editableQuestions().find((q) => q.id === route.paramMap.get('questionId'))?.courseId;
+    const course = academy.course(selectedId ?? academy.editableCourses()[0]?.id ?? '');
+    const writingQuestions =
+      checkStructure === 'questions' && (!!selectedId || route.routeConfig?.path === 'questions/new');
+    return course &&
+      (course.pendingLessons?.some((l) => !!l.videoId) ||
+        (writingQuestions && !course.lessons.length))
+      ? router.createUrlTree(['/manage/learning/structure', course.id])
+      : true;
+  };
+const academyLoaded = loadAcademy();
 const previewLoaded: CanActivateFn = async (route) => {
   if (route.queryParamMap.get('preview') !== '1') return true;
   const context = inject(EnvironmentInjector);
@@ -340,21 +339,22 @@ export const ACADEMY_ADMIN_ROUTES: Routes = [
   })),
   ...['questions', 'questions/new', 'questions/:questionId'].map((path) => ({
     path,
-    canActivate: [admin, academyLoaded, uploadsPlaced],
+    canActivate: [admin, loadAcademy('questions')],
+    runGuardsAndResolvers: 'paramsOrQueryParamsChange' as const,
     canDeactivate: [leave],
     title: 'Question builder · CareVerity',
     loadComponent: () => import('./academy-question-editor').then((m) => m.AcademyQuestionEditor),
   })),
   ...['publish', 'publish/:courseId'].map((path) => ({
     path,
-    canActivate: [capability('publish'), academyLoaded, uploadsPlaced],
+    canActivate: [capability('publish'), loadAcademy('uploads')],
     canDeactivate: [leave],
     title: 'Review & publish course · CareVerity',
     loadComponent: () => import('./academy-publishing').then((m) => m.AcademyPublishing),
   })),
   ...['rules', 'rules/:courseId'].map((path) => ({
     path,
-    canActivate: [capability('assign'), academyLoaded, assignmentsLoaded, uploadsPlaced],
+    canActivate: [capability('assign'), loadAcademy('uploads'), assignmentsLoaded],
     canDeactivate: [leave],
     title: 'Assessment rules & staff assignments · CareVerity',
     loadComponent: () =>

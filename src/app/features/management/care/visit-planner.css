@@ -234,37 +234,6 @@
 :host .care-grid.planner-schedule-only {
   grid-template-columns: minmax(0, 1fr);
 }
-.planner-candidate {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--color-line);
-}
-.planner-candidate p {
-  margin: 6px 0;
-}
-.planner-route-legs {
-  margin: 6px 0;
-  padding-left: 18px;
-}
-.planner-route-legs strong {
-  display: block;
-}
-
-.planner-review {
-  padding: 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 9px;
-  background: var(--color-cloud);
-}
-.planner-review h3 {
-  margin-top: 0;
-}
-.planner-candidate-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-}
-
 .roster-cover-controls {
   padding-block: 8px;
   flex-wrap: wrap;
@@ -441,4 +410,13 @@
   .planner-list td[colspan] {
     grid-column: 1 / -1;
   }
+}
+
+.repeat-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-inline-size: 0;
+  border: 1px solid #dfe6eb;
+  border-radius: 5px;
 }

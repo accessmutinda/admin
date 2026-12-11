@@ -1036,6 +1036,8 @@
                 name="phone"
                 [(ngModel)]="draft.phone"
                 type="tel"
+                autocomplete="tel"
+                placeholder="e.g. 020 7946 0958 or +44 20 7946 0958"
                 [attr.aria-invalid]="!!fieldError('phone')"
                 [attr.aria-describedby]="fieldError('phone') ? 'su-phone-error' : null"
                 (ngModelChange)="clearFieldError('phone')"
@@ -1225,6 +1227,7 @@
                 name="representativePhone"
                 [(ngModel)]="draft.representative!.phone"
                 type="tel"
+                placeholder="e.g. 020 7946 0958 or +44 20 7946 0958"
                 [attr.aria-invalid]="!!fieldError('representative.phone')"
                 [attr.aria-describedby]="
                   fieldError('representative.phone') ? 'su-representative-phone-error' : null

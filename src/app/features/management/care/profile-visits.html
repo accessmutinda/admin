@@ -39,6 +39,9 @@
         </select></label
       >
       @if (service.can('create')) {
+        <button type="button" class="add-call-package" (click)="addCallPackage()">
+          <span aria-hidden="true">＋</span> Add Call Package
+        </button>
         <button type="button" class="primary" (click)="formOpen.set(true)">
           <span aria-hidden="true">＋</span> Allocate Carer
         </button>
@@ -250,9 +253,18 @@
               }
             </div>
           </fieldset>
-          <label
-            >Start Date<input type="date" name="from" [(ngModel)]="form.from" required /></label
-          >
+          <div class="form-row">
+            <label
+              >Start Date<input type="date" name="from" [(ngModel)]="form.from" required /></label
+            ><label
+              >End Date (optional)<input
+                type="date"
+                name="to"
+                [(ngModel)]="form.to"
+                [min]="form.from"
+                aria-describedby="allocation-date-hint"
+            /></label>
+          </div>
           <fieldset>
             <legend>Repeat On</legend>
             <div class="repeat">
@@ -292,8 +304,8 @@
           </div>
           <div class="form-row">
             <label
-              >Carer (optional)<select name="primary" [(ngModel)]="form.primary">
-                <option value="">Allocate later</option>
+              >Primary Carer<select name="primary" [(ngModel)]="form.primary">
+                <option value="">Leave unallocated</option>
                 @for (p of store.staff(); track p.id) {
                   <option [value]="p.id">{{ p.name }} ({{ initials(p.name) }})</option>
                 }
@@ -362,8 +374,12 @@
             </button>
           </div>
           <p class="form-hint" id="allocation-date-hint">
-            A carer can be left blank and allocated later. Permanent visits repeat on the selected
-            days from the start date until the call is stopped. Existing visits are retained.
+            @if (form.temporary) {
+              Leave the end date blank to allocate the start date only. Allocate up to 31 days at a time.
+            } @else {
+              For a new schedule, leave the end date blank to repeat until stopped.
+              Manage end dates for existing schedules in Call Packages.
+            }
           </p>
         </form>
       </section>

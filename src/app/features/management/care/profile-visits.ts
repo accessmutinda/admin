@@ -1,6 +1,8 @@
 import {
   Component,
   ChangeDetectorRef,
+  DestroyRef,
+  ViewContainerRef,
   computed,
   effect,
   HostListener,
@@ -13,6 +15,9 @@ import {
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NewCallPackageDialog } from '../rota/new-call-package-dialog';
 import { RosterApi } from '../rota/roster-api.service';
 import { RotaClient, RotaVisit, addDays, londonDate, minutes } from '../rota/rota.models';
 import { age } from './care.models';
@@ -21,7 +26,7 @@ import { ServiceUserState } from '../shared/service-user-state';
 
 @Component({
   selector: 'cv-profile-visits',
-  imports: [DatePipe, FormsModule, RouterLink, CareHeader, ServiceUserState],
+  imports: [DatePipe, FormsModule, RouterLink, MatDialogModule, CareHeader, ServiceUserState],
   templateUrl: './profile-visits.html',
   styleUrls: [
     './service-user-spacing.css',
@@ -33,8 +38,13 @@ import { ServiceUserState } from '../shared/service-user-state';
 export class ProfileVisits {
   readonly client = input.required<RotaClient>();
   readonly visitSelected = output<RotaVisit>();
+  private readonly clientId = computed(() => this.client().id);
   protected readonly service = inject(RosterApi);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly dialogs = inject(MatDialog);
+  private readonly viewContainer = inject(ViewContainerRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private callPackageDialog?: MatDialogRef<NewCallPackageDialog, boolean>;
   protected readonly store = this.service.store;
   protected readonly today = londonDate();
   protected readonly anchor = signal(this.today);
@@ -274,7 +284,7 @@ export class ProfileVisits {
   constructor() {
     effect(() => {
       const scope = this.service.scope();
-      const id = this.client().id;
+      const id = this.clientId();
       const days = this.days();
       const start = days[0];
       const end = days.at(-1)!;
@@ -287,10 +297,37 @@ export class ProfileVisits {
     });
     effect(() => {
       this.service.scope();
-      const id = this.client().id;
+      const id = this.clientId();
+      untracked(() => this.callPackageDialog?.close());
       if (id !== this.sourceId) {
         this.sourceId = id;
         this.reset();
+      }
+    });
+    this.destroyRef.onDestroy(() => this.callPackageDialog?.close());
+  }
+  protected addCallPackage(): void {
+    if (!this.service.can('create') || this.service.saving() || this.callPackageDialog) return;
+    const { id, name } = this.client();
+    const scope = this.service.scope();
+    const dialog = this.dialogs.open<NewCallPackageDialog, Pick<RotaClient, 'id' | 'name'>, boolean>(
+      NewCallPackageDialog,
+      {
+        data: { id, name },
+        viewContainerRef: this.viewContainer,
+        width: '680px',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: '90dvh',
+        panelClass: 'service-user-dialog',
+        backdropClass: 'service-user-dialog-backdrop',
+      },
+    );
+    this.callPackageDialog = dialog;
+    dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((saved) => {
+      this.callPackageDialog = undefined;
+      if (saved && scope === this.service.scope() && id === this.client().id) {
+        this.formOpen.set(true);
+        this.notice.set('Call package added.');
       }
     });
   }

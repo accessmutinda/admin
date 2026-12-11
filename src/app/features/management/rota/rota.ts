@@ -1,5 +1,4 @@
 import { CarePlanPackageHandoffs } from '../care/care-plan-package-handoffs';
-import { CarePlanRichText, CareRichTextValue } from '../care/care-plan-rich-text';
 import { ModuleDesign } from '../shared/module-design';
 import {
   Component,
@@ -10,6 +9,7 @@ import {
   untracked,
   inject,
   signal,
+  ViewContainerRef,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,12 +18,17 @@ import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dial
 import { A11yModule } from '@angular/cdk/a11y';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CvSelect } from '../../../shared/ui/select';
-import { ApiError } from '../../../core/auth/auth-api';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { RosterApi } from './roster-api.service';
+import {
+  canStopRecurringPackage,
+  openPackageLifecycle,
+  PackageLifecycleDialog,
+} from './package-lifecycle-dialog';
 import { AccessRequired } from '../shared/access-required';
 import { validVacancyDate } from '../recruitment/vacancy-deadline';
-import { CALL_ICONS, callIconFile, callIconSrc } from './call-icons';
+import { CallPackageEditor } from './call-package-editor';
+import { CallPackageFields } from './call-package-fields';
 import { CallInstructions } from './call-instructions';
 import {
   RotaCall,
@@ -31,10 +36,8 @@ import {
   RotaVisit,
   addDays,
   completedVisit,
-  londonDate,
   londonInstant,
   minutes,
-  validTime,
   visitAttendance,
   RISK_FLAGS,
 } from './rota.models';
@@ -45,7 +48,7 @@ import {
   imports: [
     ModuleDesign,
     CarePlanPackageHandoffs,
-    CarePlanRichText,
+    CallPackageFields,
     CallInstructions,
     DatePipe,
     FormsModule,
@@ -62,16 +65,18 @@ import {
     'form.ng-submitted input.ng-invalid { border-color: #b42318; outline: 1px solid #b42318; }',
   ],
   templateUrl: './rota.html',
-  styleUrls: ['./call-package-instructions.css', './call-packages.css'],
+  styleUrls: ['./call-package-instructions.css', './call-packages.css', './package-stop-button.css'],
 })
-export class Rota {
-  protected readonly service = inject(RosterApi);
-  protected readonly store = this.service.store;
+export class Rota extends CallPackageEditor {
+  protected get usePackageDefaults(): boolean {
+    return this.section === 'call-packages';
+  }
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly dialogs = inject(MatDialog);
   private packageDialog?: MatDialogRef<unknown>;
-  protected readonly today = londonDate();
+  private readonly viewContainer = inject(ViewContainerRef);
+  private lifecycleDialog?: MatDialogRef<PackageLifecycleDialog, boolean>;
   private readonly route = inject(ActivatedRoute);
   protected readonly workspaceView = this.route.snapshot.data['visitsWorkspace'] === true;
   protected readonly section = this.route.snapshot.data['rotaSection'] as string | undefined;
@@ -84,40 +89,6 @@ export class Rota {
   protected readonly handoffClientId = this.route.snapshot.queryParamMap.get('client') || '';
   protected readonly clientFiles = !!this.route.snapshot.data['clientFiles'];
   protected readonly riskFlags = RISK_FLAGS;
-  private readonly apiCallStyles = signal<Record<
-    string,
-    {
-      duration?: number;
-      priority?: 'Standard' | 'High';
-      skills?: string[];
-      active?: boolean;
-    }
-  > | null>(null);
-  private readonly callStyles = computed(() => {
-    const recorded = this.apiCallStyles() ?? this.service.data().ecm?.styles ?? {};
-    if (this.section === 'call-packages') {
-      const defaults: Record<
-        string,
-        {
-          duration?: number;
-          priority?: 'Standard' | 'High';
-          skills?: string[];
-          active?: boolean;
-        }
-      > = { ...recorded };
-      for (const call of this.service.data().calls)
-        if (call.scheduleRecorded && call.active && !defaults[call.name])
-          defaults[call.name] = {
-            duration: (minutes(call.end) - minutes(call.start) + 1440) % 1440,
-            priority: call.priority,
-            skills: call.skills,
-            active: call.active,
-          };
-      return defaults;
-    }
-    return recorded;
-  });
-  protected readonly callTypes = computed(() => Object.keys(this.callStyles()));
   protected readonly tab = signal('Overview');
   protected readonly tabs = [
     'Overview',
@@ -195,17 +166,6 @@ export class Rota {
   private openGeneration = 0;
   private readonly selectedVersions = new Map<string, string>();
   private linkedReview = false;
-  protected callWasActive = false;
-  protected callHadRecurrence = false;
-  protected readonly weekdays = [
-    { id: 1, name: 'Mon' },
-    { id: 2, name: 'Tue' },
-    { id: 3, name: 'Wed' },
-    { id: 4, name: 'Thu' },
-    { id: 5, name: 'Fri' },
-    { id: 6, name: 'Sat' },
-    { id: 0, name: 'Sun' },
-  ];
   protected readonly query = signal('');
   protected readonly from = signal(this.today);
   protected readonly to = signal(addDays(this.today, 30));
@@ -237,14 +197,6 @@ export class Rota {
     type: 'Regular' as RotaVisit['allocation'],
   };
   protected client: RotaClient = this.blankClient();
-  protected call: RotaCall = this.blankCall();
-  protected readonly callTypeAdd = '__add_call_type__';
-  protected readonly callIcons = CALL_ICONS;
-  protected readonly callIconSrc = callIconSrc;
-  protected callTypeChoice = '';
-  protected callTypeName = '';
-  protected readonly callTypeError = signal('');
-  protected readonly callTypeSaving = signal(false);
   protected cover = {
     staffIds: [] as string[],
     type: 'Temporary' as RotaVisit['allocation'],
@@ -423,6 +375,7 @@ export class Rota {
     ),
   );
   constructor() {
+    super();
     effect(() => {
       this.service.scope();
       const { from, to } = this.schedulePeriod();
@@ -454,7 +407,8 @@ export class Rota {
       untracked(() => {
         this.openGeneration++;
         this.packageDialog?.close();
-        this.call = this.blankCall();
+        this.lifecycleDialog?.close();
+        this.call = this.blankCall(this.packageClient());
         this.travel = null;
         this.modal.set('');
         this.selectedIds.set([]);
@@ -528,6 +482,7 @@ export class Rota {
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
       this.packageDialog?.close();
+      this.lifecycleDialog?.close();
     });
   }
   private async loadPeriod(
@@ -558,15 +513,19 @@ export class Rota {
     const { from, to } = this.schedulePeriod();
     void this.loadPeriod(from, to);
   }
-  private openedNewCall = false;
+  private openedCallFromLink = false;
+  private readonly linkedCall = this.route.snapshot.queryParamMap.get('callPackage');
   private async loadCallPackages(client: string): Promise<void> {
-    if (
-      (await this.service.loadPackages(client)) &&
+    if (!(await this.service.loadPackages(client)) || this.openedCallFromLink) return;
+    const linked = this.clientCalls(client).find((call) => call.id === this.linkedCall);
+    if (linked && this.canStopPackage(linked)) {
+      this.openedCallFromLink = true;
+      this.openLifecycle(linked);
+    } else if (
       this.route.snapshot.queryParamMap.get('newCall') === 'true' &&
-      this.service.can('create') &&
-      !this.openedNewCall
+      this.service.can('create')
     ) {
-      this.openedNewCall = true;
+      this.openedCallFromLink = true;
       await this.open('call');
     }
   }
@@ -586,54 +545,6 @@ export class Rota {
       representative: { name: '', relationship: '', phone: '', email: '' },
     };
   }
-  private blankCall(): RotaCall {
-    return {
-      id: crypto.randomUUID(),
-      clientId: this.packageClient(),
-      beginsOn: this.today,
-      endsOn: null,
-      timeSensitive: false,
-      toleranceMinutes: 30,
-      flexible: false,
-      location: 'Home',
-      taskType: '',
-      driverRequired: false,
-      backupStaffId: '',
-      name: 'Morning call',
-      icon: 'morning.jpeg',
-      start: '08:00',
-      end: '08:45',
-      weekdays: [1, 2, 3, 4, 5, 6, 0],
-      carers: 1,
-      skills: [],
-      regularStaffIds: [],
-      tasks: '',
-      active: true,
-      priority: 'Standard',
-    };
-  }
-  protected readonly packageReasons = [
-    'Hospitalised',
-    'Moved away',
-    'Moved into a care home',
-    'Deceased',
-    'Moved to live with family',
-    'Transferred to another care provider',
-    'Service user request',
-    'Safeguarding-related closure',
-    'Funding ended',
-    'Other',
-  ];
-  protected lifecycle = this.blankLifecycle();
-  private blankLifecycle() {
-    return {
-      action: 'close' as 'close' | 'suspend',
-      startsOn: '',
-      endsOn: '',
-      category: '',
-      detail: '',
-    };
-  }
   protected packageStatus(call: RotaCall): { label: string; active: boolean } {
     if (!call.active) return { label: 'Inactive', active: false };
     if (call.endsOn && call.endsOn < this.today) return { label: 'Ended', active: false };
@@ -651,118 +562,31 @@ export class Rota {
     }
     return { label: 'Active · Ends ' + call.endsOn, active: true };
   }
-  protected async saveLifecycle(): Promise<void> {
-    if (!this.service.can('archive') || !this.call.etag || this.service.saving()) return;
-    const scope = this.service.scope();
-    const generation = this.openGeneration;
-    const { action, startsOn, endsOn, category, detail } = this.lifecycle;
+  protected canEditPackage(call: RotaCall): boolean {
+    return this.service.can('edit') && (call.active || !call.beginsOn);
+  }
+  protected canStopPackage(call: RotaCall): boolean {
+    return canStopRecurringPackage(this.service, call, this.today);
+  }
+  protected openLifecycle(call: RotaCall): void {
     if (
-      !validVacancyDate(endsOn) ||
-      (action === 'suspend' && !validVacancyDate(startsOn)) ||
-      !category ||
-      (category === 'Other' && !detail.trim())
-    ) {
-      this.error.set('Enter the lifecycle dates and reason.');
+      !this.canStopPackage(call) ||
+      call.clientId !== this.packageClient() ||
+      this.service.saving() ||
+      this.lifecycleDialog
+    )
       return;
-    }
-    const error = await this.service.transitionPackage(this.call, action, {
-      startsOn: action === 'suspend' ? startsOn : undefined,
-      endsOn,
-      category,
-      detail,
+    const dialog = openPackageLifecycle(this.dialogs, this.viewContainer, {
+      call,
+      clientName: this.clientName(call.clientId),
     });
-    if (scope !== this.service.scope() || generation !== this.openGeneration) return;
-    this.error.set(error ?? '');
-    if (!error) {
-      this.modal.set('');
-      this.toast.success(
-        action === 'close' ? 'Package closure recorded.' : 'Package suspension recorded.',
-      );
-    }
+    this.lifecycleDialog = dialog;
+    dialog.afterClosed().subscribe(() => {
+      if (this.lifecycleDialog === dialog) this.lifecycleDialog = undefined;
+    });
   }
   protected clientRecord() {
     return this.service.data().clients.find((c) => c.id === this.packageClient());
-  }
-  protected canAddCallType(): boolean {
-    return this.service.access.can('care', 'ecm', 'edit');
-  }
-  protected get selectedCallIcon() {
-    return this.callIcons.find((icon) => icon.file === this.call.icon);
-  }
-  protected setCallType(value: string): void {
-    this.callTypeChoice = value;
-    this.callTypeError.set('');
-    if (value === this.callTypeAdd) return;
-    this.call.name = value;
-    this.call.icon = callIconFile('', value);
-    this.callDefaults();
-  }
-  protected setCallTypeName(value: string): void {
-    this.callTypeName = value;
-    this.callTypeError.set('');
-  }
-  protected async addCallType(): Promise<void> {
-    const name = this.callTypeName.trim();
-    if (!name || name.length > 150) {
-      this.callTypeError.set(
-        name ? 'Call type must be 150 characters or fewer.' : 'Enter a call type.',
-      );
-      return;
-    }
-    if (this.callTypeSaving()) return;
-    this.callTypeSaving.set(true);
-    this.callTypeError.set('');
-    try {
-      const created = await this.service.addCallType(name);
-      this.apiCallStyles.update((current) => ({
-        ...(current ?? this.service.data().ecm?.styles ?? {}),
-        [created.name]: created.style,
-      }));
-      this.callTypeName = '';
-      this.setCallType(created.name);
-    } catch (error) {
-      const conflict =
-        error instanceof ApiError && error.code === 'call_type_conflict'
-          ? await this.service.loadCallTypes()
-          : null;
-      const match = conflict
-        ? Object.entries(conflict).find(([label]) => label.toLowerCase() === name.toLowerCase())
-        : undefined;
-      if (match) {
-        this.apiCallStyles.set(conflict);
-        this.callTypeName = '';
-        this.setCallType(match[0]);
-        return;
-      }
-      this.callTypeError.set(
-        error instanceof ApiError && error.fieldErrors['name']
-          ? error.fieldErrors['name'].join(' ')
-          : error instanceof Error
-            ? error.message
-            : 'The call type could not be added.',
-      );
-    } finally {
-      this.callTypeSaving.set(false);
-    }
-  }
-  private applyOptionalEnd(): void {
-    if (this.call.end || !validTime(this.call.start)) return;
-    const duration = this.callStyles()[this.call.name]?.duration ?? 45;
-    const end = (minutes(this.call.start) + duration) % 1440;
-    this.call.end = `${Math.floor(end / 60)
-      .toString()
-      .padStart(2, '0')}:${(end % 60).toString().padStart(2, '0')}`;
-  }
-  protected callDefaults(): void {
-    const defaults = this.callStyles()[this.call.name];
-    if (!defaults) return;
-    const end = (minutes(this.call.start) + (defaults.duration ?? 45)) % 1440;
-    this.call.end = `${Math.floor(end / 60)
-      .toString()
-      .padStart(2, '0')}:${(end % 60).toString().padStart(2, '0')}`;
-    this.call.priority = defaults.priority ?? 'Standard';
-    this.call.skills = [...(defaults.skills ?? [])];
-    this.call.active = defaults.active !== false;
   }
   protected toggleRisk(flag: (typeof RISK_FLAGS)[number]): void {
     this.client.riskFlags = this.client.riskFlags?.includes(flag)
@@ -808,7 +632,14 @@ export class Rota {
     return this.service.data().clients.find((c) => c.id === id)?.name ?? 'Service user';
   }
   protected clientCalls(id: string): RotaCall[] {
-    return this.service.data().calls.filter((c) => c.clientId === id);
+    const rank = (call: RotaCall): number => {
+      if (!call.active) return 2;
+      return call.endsOn && call.endsOn < this.today ? 1 : 0;
+    };
+    return this.service
+      .data()
+      .calls.filter((call) => call.clientId === id)
+      .sort((first, second) => rank(first) - rank(second));
   }
   protected viewPackage(dialog: TemplateRef<unknown>, call: RotaCall): void {
     if (!this.service.can('view') || call.clientId !== this.packageClient()) return;
@@ -820,10 +651,6 @@ export class Rota {
       panelClass: 'service-user-dialog',
       backdropClass: 'service-user-dialog-backdrop',
     });
-  }
-  protected updateCallInstructions(value: CareRichTextValue): void {
-    this.call.tasks = value.text;
-    this.call.tasksHtml = value.text.trim() ? value.html : '';
   }
   protected packageCarers(ids: string[]): string {
     return ids.map((id) => this.personName(id)).join(', ') || 'Not allocated';
@@ -977,18 +804,18 @@ export class Rota {
         client !== this.packageClient()
       )
         return;
-      const styles = kind === 'call' ? await this.service.loadCallTypes() : null;
+      if (kind === 'call') await this.loadCallDefaults();
       if (
         scope !== this.service.scope() ||
         generation !== this.openGeneration ||
         client !== this.packageClient()
       )
         return;
-      if (styles) this.apiCallStyles.set(styles);
       if (call) {
         if (client && call.clientId !== client)
           throw Error('This call package belongs to another service user.');
-        this.call = call;
+        if (!this.canEditPackage(call))
+          throw Error('This recurring call was permanently stopped. Create a new call instead.');
       }
     } catch (e) {
       if (scope !== this.service.scope() || generation !== this.openGeneration) return;
@@ -1009,16 +836,7 @@ export class Rota {
             },
           }
         : this.blankClient();
-    if (kind === 'call') {
-      this.call = id ? this.call : this.blankCall();
-      this.lifecycle = this.blankLifecycle();
-      this.call.icon = callIconFile(this.call.icon, this.call.name);
-      this.callWasActive = !!id && this.call.active;
-      this.callHadRecurrence = !!id && !!this.call.beginsOn;
-      this.callTypeChoice = this.call.name;
-      this.callTypeName = '';
-      this.callTypeError.set('');
-    }
+    if (kind === 'call') this.prepareCall(call ?? this.blankCall(client), !!id);
     if (kind === 'allocation') {
       this.allocation = {
         clientId: this.packageClient(),
@@ -1055,11 +873,6 @@ export class Rota {
     this.modal.set('');
     this.error.set('');
   }
-  protected toggleDay(id: number): void {
-    this.call.weekdays = this.call.weekdays.includes(id)
-      ? this.call.weekdays.filter((d) => d !== id)
-      : [...this.call.weekdays, id];
-  }
   protected changeAllocationClient(): void {
     this.allocation.callIds = [];
     this.allocation.staffIds = [];
@@ -1088,18 +901,7 @@ export class Rota {
     let result: string | null = 'Choose a valid action.';
     const kind = this.modal();
     if (kind === 'client') result = await this.service.saveClient(this.client);
-    if (kind === 'call') {
-      if (!this.call.clientId) {
-        this.error.set('Choose a service user.');
-        return;
-      }
-      if ((!this.call.etag || this.call.beginsOn) && !validVacancyDate(this.call.beginsOn ?? '')) {
-        this.error.set('Enter the package start date.');
-        return;
-      }
-      this.applyOptionalEnd();
-      result = await this.service.saveCall(this.call);
-    }
+    if (kind === 'call') result = await this.savePackage();
     if (kind === 'allocation')
       result = await this.service.generate(
         this.allocation.clientId,

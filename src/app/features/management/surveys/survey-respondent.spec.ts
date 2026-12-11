@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { ResponseData, SurveyApi } from './survey-api';
-import { Audience, emptyAssignment, emptySurvey, question } from './survey-models';
+import { Audience, emptyAssignment, emptySurvey, question, Response } from './survey-models';
 import { SurveyRespondent } from './survey-respondent';
 
 describe('Survey respondent', () => {
@@ -14,6 +14,11 @@ describe('Survey respondent', () => {
     completed = false,
     once = true,
     draft = null,
+    anonymous = true,
+    history = false,
+    responseId,
+    completedAnonymously,
+    viewCompletion = false,
   }: {
     enabled?: boolean;
     audience?: Audience;
@@ -21,12 +26,19 @@ describe('Survey respondent', () => {
     completed?: boolean;
     once?: boolean;
     draft?: ResponseData | null;
+    anonymous?: boolean;
+    history?: boolean;
+    responseId?: string;
+    completedAnonymously?: boolean;
+    viewCompletion?: boolean;
   }) {
     const survey = emptySurvey(audience);
-    survey.settings = { ...survey.settings, large: enabled, voice: enabled, once };
+    survey.settings = { ...survey.settings, large: enabled, voice: enabled, once, anonymous };
     survey.questions = [question('yes-no', 'Do you have the support you need?')];
     const assignment = emptyAssignment(survey);
-    const queryParamMap = convertToParamMap(list ? {} : { assignment: assignment.id });
+    const queryParamMap = convertToParamMap(
+      list ? {} : { assignment: assignment.id, ...(viewCompletion ? { completion: '1' } : {}) },
+    );
     TestBed.configureTestingModule({
       imports: [SurveyRespondent],
       providers: [
@@ -45,7 +57,17 @@ describe('Survey respondent', () => {
             useValue: {
               company: signal('company'),
               portal: async () => ({
-                entries: [{ survey, assignment, draft, completed, recipient: '' }],
+                entries: [
+                  {
+                    survey,
+                    assignment,
+                    draft,
+                    completed,
+                    recipient: '',
+                    responseId,
+                    completedAnonymously,
+                  },
+                ],
               }),
               respond: vi.fn().mockResolvedValue({}),
             },
@@ -55,6 +77,32 @@ describe('Survey respondent', () => {
     });
     const fixture = TestBed.createComponent(SurveyRespondent);
     fixture.componentRef.setInput('audience', audience);
+    if (history) {
+      const response: Response = {
+        id: 'response',
+        assignmentId: assignment.id,
+        surveyId: survey.id,
+        title: survey.title,
+        audience,
+        date: '2026-12-11',
+        location: 'Care service',
+        score: null,
+        sentiment: 'Unrated',
+        theme: 'Care & Kindness',
+        status: 'New',
+        message: 'Survey answers submitted.',
+        answers: [{ prompt: survey.questions[0].prompt, value: 'Yes' }],
+        mode: 'Easy Read',
+      };
+      fixture.componentRef.setInput('responseHistory', [
+        {
+          ...response,
+          id: 'other',
+          answers: [{ prompt: survey.questions[0].prompt, value: 'No' }],
+        },
+        response,
+      ]);
+    }
     await fixture.whenStable();
     return fixture;
   }
@@ -128,12 +176,56 @@ describe('Survey respondent', () => {
       audience: 'Service Users',
       list: true,
       completed: true,
+      responseId: 'response',
     });
     const host: HTMLElement = fixture.nativeElement;
     const card = host.querySelector('article')!;
-    expect(card.querySelector('[data-status="Completed"]')?.textContent).toBe('Completed');
+    expect(card.querySelector('[data-status="Completed"]')?.textContent?.trim()).toBe('Completed');
     expect(card.querySelectorAll('a')).toHaveLength(1);
     expect(card.querySelector('a')?.textContent).toContain('View completion');
+  });
+
+  it.each([{ once: true }, { once: false, viewCompletion: true }])(
+    'shows the exact saved choices even after the assignment switches to anonymous',
+    async (state) => {
+      const fixture = await openAssignedSurvey({
+        audience: 'Service Users',
+        completed: true,
+        history: true,
+        responseId: 'response',
+        ...state,
+      });
+      const host: HTMLElement = fixture.nativeElement;
+      expect(host.querySelector('.completion-answers dt')?.textContent).toBe(
+        'Do you have the support you need?',
+      );
+      expect(host.querySelector('.completion-answers dd')?.textContent).toBe('Yes');
+    },
+  );
+
+  it('keeps anonymous answers out of the completion view', async () => {
+    const fixture = await openAssignedSurvey({
+      audience: 'Service Users',
+      completed: true,
+      anonymous: false,
+      history: true,
+      completedAnonymously: true,
+    });
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('.confirmation')?.textContent).toContain('submitted anonymously');
+    expect(host.querySelector('.completion-answers')).toBeNull();
+  });
+
+  it('labels anonymous completions in the list without offering a linked response', async () => {
+    const fixture = await openAssignedSurvey({
+      audience: 'Service Users',
+      list: true,
+      completed: true,
+      completedAnonymously: true,
+    });
+    const card: HTMLElement = fixture.nativeElement.querySelector('article');
+    expect(card.textContent).toContain('Completed anonymously');
+    expect(card.querySelector('a')).toBeNull();
   });
 
   it.each([
