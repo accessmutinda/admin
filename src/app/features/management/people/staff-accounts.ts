@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -9,6 +9,7 @@ import {
   MatDialogRef,
 } from '@angular/material/dialog';
 import { StaffAccountsApi, StaffAccount, SecurityAction } from './staff-accounts-api.service';
+import { StaffStatusBanner } from './staff-status-banner';
 
 const LABELS: Record<SecurityAction | 'provision', string> = {
   'reset-password': 'Reset password',
@@ -199,7 +200,7 @@ export class StaffSecurityDialog {
 
 @Component({
   selector: 'cv-staff-accounts',
-  imports: [FormsModule, RouterLink, DatePipe, MatDialogModule],
+  imports: [FormsModule, RouterLink, DatePipe, MatDialogModule, StaffStatusBanner],
   providers: [StaffAccountsApi],
   host: { class: 'module-page people-page staff-accounts-page' },
   templateUrl: './staff-accounts.html',
@@ -210,6 +211,10 @@ export class StaffAccounts {
   private readonly dialog = inject(MatDialog);
   protected readonly offset = signal(0);
   protected readonly labels = LABELS;
+  private readonly selectedId = signal('');
+  protected readonly selectedAccount = computed(() =>
+    this.api.canRead() ? this.api.page().results.find((row) => row.id === this.selectedId()) : null,
+  );
   protected search = '';
   protected status = '';
   constructor() {
@@ -219,12 +224,39 @@ export class StaffAccounts {
         this.offset.set(0);
         this.search = '';
         this.status = '';
+        this.selectedId.set('');
       });
     });
   }
   protected reload(offset = this.offset()): void {
     this.offset.set(offset);
+    this.selectedId.set('');
     void this.api.load(this.search.trim(), offset, this.status);
+  }
+  protected accountStage(row: StaffAccount): string | null {
+    if (!row.account_active) return 'Disabled';
+    if (row.status === 'suspended') return 'Suspended';
+    if (row.status === 'invited') return 'Invited';
+    return null;
+  }
+  protected accountGuidance(row: StaffAccount): string {
+    if (!row.account_active)
+      return 'Ask your administrator to review the disabled system account.';
+    if (row.status === 'invited')
+      return 'The staff member needs to accept their company invitation.';
+    return 'Review the staff member’s employment before restoring sign-in access.';
+  }
+  protected staffProfileLink(row: StaffAccount): string | null {
+    const link = '/manage/people/staff/' + row.employee_id + '/overview';
+    return row.employee_id &&
+      this.api.access.can('people', 'onboarding', 'read') &&
+      this.api.access.can('people', 'records', 'read')
+      ? link
+      : null;
+  }
+  protected reviewStatus(row: StaffAccount, banner: HTMLElement): void {
+    this.selectedId.set(row.id);
+    banner.focus();
   }
   protected actions(row: StaffAccount): SecurityAction[] {
     return [

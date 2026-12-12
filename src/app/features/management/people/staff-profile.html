@@ -87,6 +87,26 @@
       >
     </div>
   </div>
+  @if (statusBanner(); as banner) {
+    <cv-staff-status-banner
+      label="Employment status"
+      [title]="p.name + ' · ' + p.hr.status"
+      [guidance]="banner.guidance"
+      [progress]="banner.progress"
+    >
+      @if (banner.link) {
+        <a
+          class="hr-button primary"
+          [routerLink]="banner.link"
+          [queryParams]="banner.queryParams"
+          [fragment]="banner.fragment"
+        >
+          {{ banner.action }}
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </a>
+      }
+    </cv-staff-status-banner>
+  }
   <section
     class="hr-identity"
     [class.has-ring-summary]="section === 'documents' || section === 'training'"
@@ -650,7 +670,7 @@
         }
       </div>
       <div class="hr-employment-grid">
-        <section class="hr-panel">
+        <section class="hr-panel" id="staff-employment-summary">
           <div class="hr-panel-head">
             <h2>
               <span class="material-symbols-outlined" aria-hidden="true">work</span>Employment

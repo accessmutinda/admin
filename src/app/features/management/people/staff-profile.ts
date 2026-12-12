@@ -10,6 +10,7 @@ import { AcademyStaffTraining } from '../learning/academy/academy-staff-training
 import { CardTonePipe } from '../../../shared/ui/card-tone.pipe';
 import { PortalRecordSummary } from '../staff-portal/portal-record-summary';
 import { StaffAvailability } from './staff-availability';
+import { StaffStatusBanner } from './staff-status-banner';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
 import {
@@ -50,6 +51,7 @@ import { londonInstant } from '../rota/rota.models';
     CardTonePipe,
     PortalRecordSummary,
     StaffAvailability,
+    StaffStatusBanner,
     MatSelectModule,
     CvSelect,
     RouterLink,
@@ -155,6 +157,89 @@ export class StaffProfile {
   }
   protected readonly section = this.route.snapshot.data['staffSection'] as string;
   protected readonly person = this.staffApi.person;
+  protected readonly statusBanner = computed<{
+    guidance: string;
+    link: string | null;
+    action: string;
+    fragment?: string;
+    queryParams?: { lane: string; q: string };
+    progress?: { completed: number; total: number };
+  } | null>(() => {
+    const person = this.person();
+    if (!person || person.hr.status === 'Active') return null;
+
+    const profilePath = '/manage/people/staff/' + person.id;
+    const employmentLink = this.access.canPath(profilePath + '/employment')
+      ? profilePath + '/employment'
+      : null;
+    const reviewEmployment = {
+      link: employmentLink,
+      action: 'Review employment',
+      fragment: 'staff-employment-summary',
+    };
+    if (person.hr.status === 'Left' || person.hr.status === 'Inactive') {
+      return {
+        ...reviewEmployment,
+        guidance:
+          person.hr.status === 'Left'
+            ? 'Review the employment history with HR if this person is returning.'
+            : 'Ask HR to review the employment record and confirm whether it can be reinstated.',
+      };
+    }
+
+    const today = this.staffApi.localDate();
+    if (today && dateValid(person.start) && person.start > today) {
+      const start = this.formatDate(person.start);
+      if (person.hr.onboardingComplete) {
+        return {
+          ...reviewEmployment,
+          guidance: `Onboarding is complete. The recorded start date is ${start}.`,
+        };
+      }
+      return {
+        ...reviewEmployment,
+        guidance: `The recorded start date is ${start}. Activation can take place from that date once the required checks are complete.`,
+      };
+    }
+    if (this.staffApi.area() !== 'onboarding') {
+      const overview = profilePath + '/overview';
+      const canOpenOverview = this.access.canPath(overview);
+      return {
+        guidance: canOpenOverview
+          ? 'Open the staff overview to review the remaining onboarding requirements.'
+          : 'Ask HR to review the remaining onboarding requirements.',
+        link: canOpenOverview ? overview : null,
+        action: 'View onboarding requirements',
+      };
+    }
+
+    const readiness = this.staffApi.readiness();
+    const progress = readiness.total ? readiness : undefined;
+    const checklistLink = '/manage/people/onboarding';
+    if (readiness.ready) {
+      return {
+        guidance:
+          'All onboarding requirements are complete. An authorised HR approver can activate this staff member.',
+        link: this.access.canPath(checklistLink) ? checklistLink : null,
+        queryParams: { lane: 'ready', q: person.hr.reference || person.name },
+        action: 'Open activation checklist',
+        progress,
+      };
+    }
+
+    const task = readiness.next_task;
+    const next = readiness.next_section;
+    const nextPath = profilePath + '/' + next;
+    const canOpenTask = this.supported.includes(next) && this.access.canPath(nextPath);
+    return {
+      guidance: task
+        ? 'Next step · ' + task
+        : 'Review and complete the outstanding onboarding requirements.',
+      link: canOpenTask ? nextPath : null,
+      action: 'Review next step',
+      progress,
+    };
+  });
   protected readonly supported = [
     'overview',
     'personal',

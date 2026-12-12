@@ -27,6 +27,26 @@
 @if (api.error()) {
   <p class="hr-error" role="alert">{{ api.error() }}</p>
 }
+<div #accountStatus tabindex="-1" aria-live="polite">
+  @if (selectedAccount(); as row) {
+    @if (accountStage(row); as stage) {
+      <cv-staff-status-banner
+        label="Staff sign-in status"
+        [title]="row.name + ' · Sign-in ' + stage.toLowerCase()"
+        [guidance]="accountGuidance(row)"
+      >
+        @if (stage === 'Suspended' && api.canManage() && !api.isSelf(row)) {
+          <button class="hr-button primary" [disabled]="api.saving()" (click)="open(row, 'activate')">
+            Reactivate sign-in
+            <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+          </button>
+        } @else if (staffProfileLink(row); as link) {
+          <a class="hr-button primary" [routerLink]="link">View staff profile</a>
+        }
+      </cv-staff-status-banner>
+    }
+  }
+</div>
 <section class="hr-panel" [attr.aria-busy]="api.loading()">
   <form class="hr-filters" (ngSubmit)="reload(0)">
     <label
@@ -66,13 +86,27 @@
           @for (row of api.page().results; track row.id) {
             <tr>
               <td>
-                <strong>{{ row.name }}</strong
-                ><small>{{ row.email }}</small>
+                @if (staffProfileLink(row); as link) {
+                  <a [routerLink]="link"><strong>{{ row.name }}</strong></a>
+                } @else {
+                  <strong>{{ row.name }}</strong>
+                }
+                <small>{{ row.email }}</small>
               </td>
               <td>
                 {{ row.status }}
                 @if (!row.account_active) {
                   <small>System account disabled</small>
+                }
+                @if (accountStage(row)) {
+                  <button
+                    type="button"
+                    class="hr-button"
+                    [attr.aria-label]="'Review sign-in status for ' + row.name"
+                    (click)="reviewStatus(row, accountStatus)"
+                  >
+                    Review status
+                  </button>
                 }
               </td>
               <td>

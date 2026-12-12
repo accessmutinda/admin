@@ -95,6 +95,61 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('shows the onboarding stage, progress and the saved next task at the top', async () => {
+    setupProfile();
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const banner = harness.routeNativeElement!.querySelector('cv-staff-status-banner')!;
+    expect(banner.textContent).toContain('Alex Starter · Onboarding');
+    expect(banner.textContent).toContain('2 of 3 tasks complete');
+    expect(banner.textContent).toContain('DBS check');
+    expect(banner.querySelector('a')?.getAttribute('href')).toBe(
+      '/manage/people/staff/staff-1/compliance',
+    );
+  });
+
+  it('links a ready starter to their activation checklist', async () => {
+    const saved = profile();
+    saved.readiness = {
+      ...saved.readiness,
+      ready: true,
+      missing: [],
+      completed: 3,
+      next_task: null,
+    };
+    setupProfile(saved);
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const banner = harness.routeNativeElement!.querySelector('cv-staff-status-banner')!;
+    expect(banner.textContent).toContain('All onboarding requirements are complete');
+    expect(banner.querySelector('a')?.getAttribute('href')).toContain(
+      '/manage/people/onboarding?lane=ready',
+    );
+  });
+
+  it.each(['Inactive', 'Left', 'Active'] as const)(
+    'uses the saved %s employment status',
+    async (status) => {
+      const saved = profile();
+      (saved.person as ReturnType<typeof newStaff>).hr!.status = status;
+      setupProfile(saved);
+      const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      const banner = harness.routeNativeElement!.querySelector('cv-staff-status-banner');
+      if (status === 'Active') {
+        expect(banner).toBeNull();
+      } else {
+        expect(banner?.textContent).toContain('Alex Starter · ' + status);
+        expect(banner?.querySelector('a')?.getAttribute('href')).toBe(
+          '/manage/people/staff/staff-1/employment#staff-employment-summary',
+        );
+      }
+    },
+  );
+
   it('loads staff from the backend and saves the existing personal form without a browser workspace save', async () => {
     const { request, localSave } = setupProfile();
     const harness = await RouterTestingHarness.create(
