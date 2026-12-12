@@ -69,7 +69,7 @@
           >View Staff Record</a
         >
       }
-      @if (steps[section] !== undefined && !editing() && canEdit()) {
+      @if (section !== 'compliance' && steps[section] !== undefined && !editing() && canEdit()) {
         <button
           class="hr-button primary"
           [disabled]="busy() || uploadBusy()"
@@ -252,14 +252,14 @@
         [hidden]="!access.canPath('/manage/people/staff/' + id + '/' + t.key)"
         [routerLink]="['/manage/people/staff', id, t.key]"
         queryParamsHandling="merge"
-        [queryParams]="{ edit: null, evidenceFor: null }"
+        [queryParams]="{ edit: null, evidenceFor: null, editCheck: null }"
         [class.active]="section === t.key"
         [attr.aria-current]="section === t.key ? 'page' : null"
         >{{ t.label }}</a
       >
     }
   </nav>
-  @if (error() || staffApi.error() || reviewApi.error()) {
+  @if ((error() && !(section === 'compliance' && editing())) || staffApi.error() || reviewApi.error()) {
     <p class="hr-error" role="alert">{{ error() || staffApi.error() || reviewApi.error() }}</p>
   }
   @if (notice()) {
@@ -271,7 +271,7 @@
     }
   } @else if (!supported.includes(section)) {
     <cv-company-unavailable message="This staff section is not connected yet." />
-  } @else if (editing() && draft) {
+  } @else if (section !== 'compliance' && editing() && draft) {
     <cv-staff-fields
       [p]="draft"
       [staffId]="id"
@@ -1082,6 +1082,9 @@
                 <th scope="col">Review / Renewal</th>
                 <th scope="col">Reviewer</th>
                 <th scope="col">Evidence</th>
+                @if (canEdit()) {
+                  <th scope="col">Action</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -1113,6 +1116,17 @@
                       >
                     }
                   </td>
+                  @if (canEdit()) {
+                    <td>
+                      <button
+                        type="button"
+                        class="hr-button"
+                        [disabled]="busy() || uploadBusy() || editing()"
+                        [attr.aria-label]="'Edit ' + c.title"
+                        (click)="edit(c)"
+                      >Edit</button>
+                    </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -2486,6 +2500,41 @@
       </section>
     }
   }
+}
+
+@if (section === 'compliance' && person()?.id === id && editing() && canEdit() && draft; as checkDraft) {
+  <div class="modal-backdrop" (click)="closeCheckEditor()">
+    <section
+      class="hr-preview hr-panel hr-check-edit"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hr-check-edit-title"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      (keydown.escape)="closeCheckEditor()"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="hr-panel-head">
+        <h2 id="hr-check-edit-title" tabindex="-1" cdkFocusInitial>Edit {{ checkDraft.hr?.checks?.[0]?.title }}</h2>
+      </header>
+      <div class="hr-panel-body">
+        @if (error()) {
+          <p class="hr-error" role="alert">{{ error() }}</p>
+        }
+        <cv-staff-fields
+          [p]="checkDraft"
+          [staffId]="id"
+          [localDate]="staffApi.localDate()"
+          [step]="steps['compliance']"
+          [compact]="true"
+        />
+        <div class="hr-actions">
+          <button class="hr-button" type="button" [disabled]="busy()" (click)="closeCheckEditor()">Cancel</button>
+          <button class="hr-button primary" type="button" [disabled]="busy()" (click)="save()">Save check</button>
+        </div>
+      </div>
+    </section>
+  </div>
 }
 
 @if (preview(); as doc) {

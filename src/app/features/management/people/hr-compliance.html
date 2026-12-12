@@ -176,6 +176,15 @@
                 [fragment]="row.review_section === 'compliance' ? undefined : 'check-' + row.check.id"
                 >{{ row.state === 'Verified' ? 'View Check' : 'Review Check' }}</a
               >
+              @if (api.access.can('people', 'compliance', 'edit')) {
+                <a
+                  class="hr-button"
+                  [routerLink]="['/manage/people/staff', row.person.id, 'compliance']"
+                  [queryParams]="{ editCheck: row.check.id }"
+                  [attr.aria-label]="'Edit ' + row.check.title + ' for ' + row.person.name"
+                  >Edit</a
+                >
+              }
             </td>
           </tr>
         } @empty {

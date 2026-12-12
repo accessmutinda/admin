@@ -96,6 +96,52 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('opens only the selected compliance check and saves only changes to that row', async () => {
+    const saved = profile();
+    const person = saved.person as ReturnType<typeof newStaff>;
+    const target = person.hr!.checks.find((check) => check.title === 'Right to work')!;
+    const { request } = setupProfile(saved);
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/compliance');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    page.querySelector<HTMLButtonElement>('[aria-label="Edit Right to work"]')!.click();
+    harness.detectChanges();
+    const popup = page.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(popup.querySelector('#hr-check-edit-title')?.textContent).toContain('Edit Right to work');
+    expect(popup.querySelectorAll('.hr-check-editor .hr-panel')).toHaveLength(1);
+    expect(popup.textContent).not.toContain('DBS check');
+    const notes = Array.from(popup.querySelectorAll('label'))
+      .find((label) => label.textContent?.includes('Review notes'))!
+      .querySelector('input')!;
+    await harness.fixture.whenStable();
+    notes.value = 'Reviewed the evidence details';
+    notes.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    Array.from(popup.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Save check')!
+      .click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(page.querySelector('[role="dialog"]')).toBeNull();
+    });
+    expect(request).toHaveBeenCalledWith(
+      '/companies/north/staff/staff-1/workforce-compliance/checks',
+      { checks: [expect.objectContaining({ id: target.id, note: 'Reviewed the evidence details' })] },
+      'PATCH',
+      { 'If-Match': '"v1"' },
+    );
+    await harness.navigateByUrl('/manage/people/staff/staff-1/overview');
+    const dbs = person.hr!.checks.find((check) => check.title === 'DBS check')!;
+    await harness.navigateByUrl(`/manage/people/staff/staff-1/compliance?editCheck=${dbs.id}`);
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(harness.routeNativeElement!.querySelector('[role="dialog"]')?.textContent).toContain(
+        'Edit DBS check',
+      );
+    });
+  });
+
   it('opens Right to Work evidence and saves the linked check after upload and review', async () => {
     const saved = profile();
     const person = saved.person as ReturnType<typeof newStaff>;

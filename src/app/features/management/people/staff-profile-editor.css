@@ -47,3 +47,6 @@
     grid-column: 1/-1;
   }
 }
+.hr-check-edit {
+  width: min(580px, 94vw);
+}

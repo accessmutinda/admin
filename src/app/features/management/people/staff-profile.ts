@@ -31,7 +31,7 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { Router, RouterLink, ActivatedRoute } from '@angular/router';
 import { HrService } from './hr.service';
 import { StaffFields } from './staff-fields';
 import { StaffDocumentType } from './staff-document-type';
@@ -43,7 +43,7 @@ import { londonInstant } from '../rota/rota.models';
   selector: 'cv-staff-profile',
   host: {
     class: 'module-page module-record-tabs people-page hr-profile-page',
-    '[class.hr-profile-editing]': 'editing()',
+    '[class.hr-profile-editing]': "editing() && section !== 'compliance'",
   },
   providers: [OnboardingStaffApi, AvailabilityLeaveApi, StaffReviewsApi],
   imports: [
@@ -146,7 +146,12 @@ export class StaffProfile {
             void this.reviewApi.load('', '', id);
           if (!this.period) this.period = this.staffApi.localDate().slice(0, 7);
           if (this.section === 'availability') void this.leaveApi.load('', '', id);
-          if (
+          if (this.section === 'compliance') {
+            const check = this.person()?.hr.checks.find(
+              (item) => item.id === this.queryParams().get('editCheck'),
+            );
+            if (check) this.edit(check);
+          } else if (
             this.route.snapshot.queryParamMap.get('edit') === 'true' &&
             this.steps[this.section] !== undefined
           )
@@ -156,6 +161,7 @@ export class StaffProfile {
     });
   }
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly companyId = this.staffApi.companyId();
   private readonly params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
@@ -555,7 +561,7 @@ export class StaffProfile {
         icon: 'badge',
         color: '#00a34e',
         section: 'compliance',
-        evidenceFor: this.checkId('DBS check'),
+        evidenceFor: this.checkId('Right to work'),
       },
       {
         label: 'DBS Check',
@@ -565,7 +571,7 @@ export class StaffProfile {
         icon: 'verified_user',
         color: '#00a34e',
         section: 'compliance',
-        evidenceFor: this.checkId('Right to work'),
+        evidenceFor: this.checkId('DBS check'),
       },
       {
         label: 'Training',
@@ -1221,10 +1227,15 @@ export class StaffProfile {
   protected course(id: string): string {
     return this.courses.find((c) => c.id === id)?.title ?? id;
   }
-  protected edit(): void {
+  protected edit(check?: StaffCheck): void {
     const p = this.person();
-    if (!p || !this.canEdit()) return;
+    if (!p || !this.canEdit() || this.busy() || this.uploadBusy()) return;
+    if (this.section === 'compliance' && !check) return;
     this.draft = structuredClone(p);
+    if (check && this.draft.hr) {
+      this.draft.hr.checks = [structuredClone(check)];
+      this.draft.documents = this.checkEvidenceFiles();
+    }
     this.baseline = JSON.stringify(this.draft);
     this.audit = this.staffApi.value()?.etag ?? '';
     this.editing.set(true);
@@ -1236,6 +1247,20 @@ export class StaffProfile {
     this.error.set('');
     if (reload) void this.staffApi.load(this.id, true);
   }
+  protected closeCheckEditor(): void {
+    if (this.busy() || !this.canLeave()) return;
+    this.cancel();
+    this.clearCheckEditLink();
+  }
+  private clearCheckEditLink(): void {
+    if (!this.queryParams().has('editCheck')) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { editCheck: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
   protected async save(): Promise<void> {
     if (!this.draft || this.busy()) return;
     if (this.draft.id !== this.id) {
@@ -1246,8 +1271,10 @@ export class StaffProfile {
     this.error.set('');
     try {
       await this.staffApi.save(this.draft as OnboardingPerson, this.section, this.audit);
+      const check = this.section === 'compliance' ? this.draft?.hr?.checks[0] : null;
       this.cancel();
-      this.notice.set('Staff details saved securely.');
+      if (check) this.clearCheckEditLink();
+      this.notice.set(check ? `${check.title} updated.` : 'Staff details saved securely.');
     } catch (error) {
       this.error.set(this.staffApi.message(error));
     } finally {

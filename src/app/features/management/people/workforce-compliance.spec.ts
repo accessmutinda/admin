@@ -88,6 +88,11 @@ describe('Workforce compliance integration', () => {
     expect(link.getAttribute('href')).toBe(
       '/manage/people/staff/staff-1/compliance?evidenceFor=check-1',
     );
+    expect(
+      harness.routeNativeElement!
+        .querySelector('[aria-label="Edit DBS check for Alex Worker"]')
+        ?.getAttribute('href'),
+    ).toBe('/manage/people/staff/staff-1/compliance?editCheck=check-1');
     expect(harness.routeNativeElement!.textContent).toContain('17');
   });
   it('asks the backend for the next page and preserves active filters', async () => {

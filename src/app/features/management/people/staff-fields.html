@@ -418,8 +418,8 @@
   @if (step === 6) {
     <div class="hr-check-editor">
       <div class="hr-notice">
-        Verification requires a reviewer, completion date and supporting document. Upload evidence
-        under Documents before verifying a check.
+        Verification requires a completion date and evidence that has passed security scanning.
+        The reviewer is recorded when the check is verified.
       </div>
       @for (c of h.checks; track c.id) {
         <section class="hr-panel">
@@ -450,7 +450,7 @@
               </mat-select></label
             ><label>Completed date<input type="date" [(ngModel)]="c.completed" /></label
             ><label>Review / Renewal date<input type="date" [(ngModel)]="c.expiry" /></label
-            ><label>Reviewer<input [(ngModel)]="c.reviewer" /></label
+            ><label>Reviewer<input [readonly]="!!staffId" [(ngModel)]="c.reviewer" /></label
             ><label
               >Evidence document<mat-select
                 cvSelect
