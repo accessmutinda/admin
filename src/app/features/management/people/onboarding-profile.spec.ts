@@ -96,6 +96,26 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('shows the current References status separately from the recorded approval', async () => {
+    const saved = profile();
+    const person = saved.person as ReturnType<typeof newStaff>;
+    const references = person.hr!.checks.find((check) => check.title === 'References')!;
+    Object.assign(references, { status: 'Verified', effectiveState: 'Needs evidence' });
+    setupProfile(saved);
+    const harness = await RouterTestingHarness.create(
+      `/manage/people/staff/staff-1/compliance?editCheck=${references.id}`,
+    );
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const editor = harness.routeNativeElement!.querySelector('[role="dialog"]')!;
+    expect(editor.querySelector('.hr-badge')?.textContent).toContain('Current status · Needs evidence');
+    expect(editor.querySelector('[aria-label="Recorded status"]')?.textContent).toContain('Verified');
+    expect(editor.textContent).toContain('verify an employment reference against');
+    expect(editor.querySelector('a')?.getAttribute('href')).toBe(
+      '/manage/people/staff/staff-1/employment?edit=true#employment-references',
+    );
+  });
+
   it('previews the latest linked PDF only on checks with uploaded evidence', async () => {
     const saved = profile();
     const person = saved.person as ReturnType<typeof newStaff>;

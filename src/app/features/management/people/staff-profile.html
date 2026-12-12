@@ -897,7 +897,7 @@
             </p>
           </div>
         </section>
-        <section class="hr-panel hr-reference-panel">
+        <section class="hr-panel hr-reference-panel" id="employment-references">
           <div class="hr-panel-head">
             <h2>
               <span class="material-symbols-outlined" aria-hidden="true">groups</span>Employment
@@ -982,6 +982,15 @@
               <h2 #evidenceHeading tabindex="-1" id="staff-check-evidence-title">{{ current.title }} evidence</h2>
               <span class="hr-badge">{{ checkState(current) }}</span>
             </header>
+            @if (current.title === 'References' && checkState(current) === 'Needs evidence') {
+              <div class="hr-panel-body">
+                <p>Attach current evidence here and verify an employment reference against the same document.</p>
+                <a class="hr-button" [routerLink]="['/manage/people/staff', id, 'employment']"
+                  [queryParams]="{ edit: canEdit() ? true : null }" fragment="employment-references"
+                  >Review employment references</a
+                >
+              </div>
+            }
             @if (canEdit()) {
               <div class="hr-panel-body hr-form">
                 <label>
@@ -2537,6 +2546,14 @@
           [compact]="true"
         />
         <div class="hr-actions">
+          @if (checkDraft.hr?.checks?.[0]; as check) {
+            @if (check.title === 'References' && checkState(check) === 'Needs evidence') {
+              <a class="hr-button" [routerLink]="['/manage/people/staff', id, 'employment']"
+                [queryParams]="{ edit: true }" fragment="employment-references"
+                >Review employment references</a
+              >
+            }
+          }
           <button class="hr-button" type="button" [disabled]="busy()" (click)="closeCheckEditor()">Cancel</button>
           <button class="hr-button primary" type="button" [disabled]="busy()" (click)="save()">Save check</button>
         </div>

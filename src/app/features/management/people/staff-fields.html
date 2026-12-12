@@ -346,12 +346,18 @@
           </label>
         </div>
       </section>
-      <section class="hr-panel">
+      <section #employmentReferences class="hr-panel" id="employment-references" tabindex="-1">
         <div class="hr-panel-head">
           <h2>Employment References</h2>
           <button class="hr-button" type="button" (click)="addReference()">Add reference</button>
         </div>
         <div class="hr-panel-body">
+          @if (reviewingReferences) {
+            <p class="hr-muted">
+              Verify a reference against the current document attached to the References check.
+              If it was verified against an earlier document, save it as Received, then verify it again.
+            </p>
+          }
           @for (r of h.references; track r.id) {
             <div class="hr-form">
               <label>Referee name<input [(ngModel)]="r.name" /></label
@@ -425,11 +431,11 @@
         <section class="hr-panel">
           <div class="hr-panel-head">
             <h2>{{ c.title }}</h2>
-            <span class="hr-badge">{{ checkState(c) }}</span>
+            <span class="hr-badge">Current status · {{ checkState(c) }}</span>
           </div>
           <div class="hr-panel-body hr-form">
             <label
-              >Status<mat-select cvSelect [(ngModel)]="c.status" aria-label="Status">
+              >Recorded status<mat-select cvSelect [(ngModel)]="c.status" aria-label="Recorded status">
                 <mat-option value="Not started">Not started</mat-option>
                 <mat-option value="Pending">Pending</mat-option>
                 <mat-option value="Recorded">Recorded</mat-option>
@@ -465,6 +471,16 @@
                 }
               </mat-select></label
             ><label>Review notes<input [(ngModel)]="c.note" /></label>
+            @if (c.effectiveState === 'Needs evidence') {
+              <p class="hr-muted wide">
+                @if (c.title === 'References') {
+                  Attach current evidence to this check and verify an employment reference against
+                  the same document.
+                } @else {
+                  This check needs current evidence before it can count as verified.
+                }
+              </p>
+            }
           </div>
         </section>
       }

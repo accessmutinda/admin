@@ -5,8 +5,12 @@ import { StaffAvailability } from './staff-availability';
 import { StaffDocumentType } from './staff-document-type';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
-import { Component, DestroyRef, Input, Output, EventEmitter, inject, signal } from '@angular/core';
+import {
+  Component, DestroyRef, ElementRef, Input, Output, EventEmitter,
+  afterNextRender, inject, signal, viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { COURSES, Person, StaffDocument } from '../shared/management.store';
 import { HrService } from './hr.service';
 import { StaffTraining, StaffCheck, checkState, today } from './hr.models';
@@ -38,9 +42,14 @@ export class StaffFields {
   protected readonly contractTypes = CONTRACT_TYPES;
   @Input() courses = COURSES;
   protected readonly checkState = (check: StaffCheck) =>
-    checkState(check, this.staffId ? this.staffApi.localDate() : today());
+    check.effectiveState ?? checkState(check, this.staffId ? this.staffApi.localDate() : today());
+  protected readonly reviewingReferences =
+    inject(ActivatedRoute, { optional: true })?.snapshot.fragment === 'employment-references';
+  private readonly employmentReferences = viewChild<ElementRef<HTMLElement>>('employmentReferences');
   private readonly photoUrls: string[] = [];
   constructor() {
+    if (this.reviewingReferences)
+      afterNextRender(() => this.employmentReferences()?.nativeElement.focus());
     inject(DestroyRef).onDestroy(() => this.photoUrls.forEach((url) => URL.revokeObjectURL(url)));
   }
   protected replacementId = '';

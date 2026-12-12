@@ -823,7 +823,15 @@ export class StaffProfile {
         'compliance',
         etag,
       );
-      this.notice.set(status === 'Verified' ? `${check.title} verified.` : 'Evidence attached. Check awaiting verification.');
+      const saved = this.person()?.hr.checks.find((item) => item.id === checkId);
+      const currentStatus = saved ? this.checkState(saved) : '';
+      this.notice.set(
+        status === 'Recorded'
+          ? 'Evidence attached. Check awaiting verification.'
+          : ['Verified', 'Due soon'].includes(currentStatus)
+            ? `${check.title} verified.`
+            : `Review saved. Current status · ${currentStatus || 'Unavailable'}.`,
+      );
     } catch (error) {
       this.error.set(this.staffApi.message(error));
     } finally {
