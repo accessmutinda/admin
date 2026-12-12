@@ -52,7 +52,7 @@ function setupProfile(response = profile()) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
-        ['overview', 'personal', 'employment', 'training'].map((section) => ({
+        ['overview', 'personal', 'employment', 'training', 'compliance'].map((section) => ({
           path: `manage/people/staff/:id/${section}`,
           component: StaffProfile,
           data: { staffSection: section },
@@ -95,6 +95,36 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('renders the staff photo using the Compliance tab’s attachment endpoint', async () => {
+    const saved = profile();
+    (saved.person as ReturnType<typeof newStaff>).hr!.personal.photoFileId = 'portrait';
+    const { request } = setupProfile(saved);
+    request.mockImplementation(async (path) =>
+      path.endsWith('/download')
+        ? new Blob(['portrait'], { type: 'image/png' })
+        : structuredClone(saved),
+    );
+    const photoUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:staff-portrait');
+
+    try {
+      const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/compliance');
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      expect(request).toHaveBeenCalledWith(
+        '/companies/north/staff/staff-1/workforce-compliance/files/portrait/download',
+        undefined,
+        undefined,
+        undefined,
+        'blob',
+      );
+      const photo = harness.routeNativeElement!.querySelector('.hr-profile-photo img');
+      expect(photo?.getAttribute('src')).toBe('blob:staff-portrait');
+      expect(photo?.getAttribute('alt')).toBe('Alex Starter');
+    } finally {
+      photoUrl.mockRestore();
+    }
+  });
+
   it('keeps the skeleton visible without flashing an unavailable staff record', async () => {
     const { request } = setupProfile();
     let finish!: (value: StaffOnboarding) => void;
