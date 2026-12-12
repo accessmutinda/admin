@@ -85,7 +85,9 @@ describe('Workforce compliance integration', () => {
     const link = [...harness.routeNativeElement!.querySelectorAll('a')].find((a) =>
       a.textContent?.includes('Review Check'),
     )!;
-    expect(link.getAttribute('href')).toBe('/manage/people/staff/staff-1/compliance#check-check-1');
+    expect(link.getAttribute('href')).toBe(
+      '/manage/people/staff/staff-1/compliance?evidenceFor=check-1',
+    );
     expect(harness.routeNativeElement!.textContent).toContain('17');
   });
   it('asks the backend for the next page and preserves active filters', async () => {

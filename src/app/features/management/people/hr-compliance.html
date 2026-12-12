@@ -140,7 +140,11 @@
               ><small>{{ row.person.hr?.reference }} · {{ row.person.location }}</small>
             </td>
             <td>
-              {{ row.check.title }}
+              <a
+                [routerLink]="['/manage/people/staff', row.person.id, 'compliance']"
+                [queryParams]="{ evidenceFor: row.check.id }"
+                >{{ row.check.title }}</a
+              >
               @if (row.state === 'Due soon' || row.state === 'Expired') {
                 <small>{{ row.check.title }} renewal</small>
               }
@@ -158,15 +162,18 @@
             <td>{{ row.check.expiry || 'Not set' }}</td>
             <td>{{ row.check.reviewer || 'Not assigned' }}</td>
             <td>
-              <a [routerLink]="['/manage/people/staff', row.person.id, 'documents']">{{
-                row.evidence?.name || 'Attach evidence'
-              }}</a>
+              <a
+                [routerLink]="['/manage/people/staff', row.person.id, 'compliance']"
+                [queryParams]="{ evidenceFor: row.check.id }"
+                >{{ row.evidence?.name || 'Attach evidence' }}</a
+              >
             </td>
             <td>
               <a
                 class="hr-button outline"
                 [routerLink]="['/manage/people/staff', row.person.id, row.review_section]"
-                [fragment]="'check-' + row.check.id"
+                [queryParams]="row.review_section === 'compliance' ? { evidenceFor: row.check.id } : null"
+                [fragment]="row.review_section === 'compliance' ? undefined : 'check-' + row.check.id"
                 >{{ row.state === 'Verified' ? 'View Check' : 'Review Check' }}</a
               >
             </td>

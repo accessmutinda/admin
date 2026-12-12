@@ -76,6 +76,7 @@ export interface StaffDocument {
   reviewedBy?: string;
   reviewedAt?: string;
   status?: 'Pending review' | 'Verified' | 'Archived';
+  scanState?: string;
   version?: number;
   replacesId?: string;
 }

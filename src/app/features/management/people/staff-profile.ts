@@ -17,6 +17,7 @@ import { CvSelect } from '../../../shared/ui/select';
 import {
   Component,
   DestroyRef,
+  ElementRef,
   HostListener,
   computed,
   effect,
@@ -112,6 +113,10 @@ export class StaffProfile {
       if (this.staffApi.area() !== 'performance') this.staffApi.area.set('compliance');
     inject(DestroyRef).onDestroy(() => this.closePreview());
     effect(() => {
+      const check = this.selectedEvidenceCheck();
+      if (check) this.evidenceHeading()?.nativeElement.focus();
+    });
+    effect(() => {
       const id = this.id;
       const scope = this.staffApi.scope();
       untracked(() => {
@@ -155,11 +160,30 @@ export class StaffProfile {
   private readonly params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
+  private readonly queryParams = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
   protected get id(): string {
     return this.params().get('id') ?? '';
   }
   protected readonly section = this.route.snapshot.data['staffSection'] as string;
   protected readonly person = this.staffApi.person;
+  private readonly evidenceHeading = viewChild<ElementRef<HTMLElement>>('evidenceHeading');
+  protected readonly selectedEvidenceCheck = computed(() => {
+    const id = this.queryParams().get('evidenceFor');
+    return this.person()?.hr.checks.find((check) => check.id === id);
+  });
+  protected readonly checkEvidenceFiles = computed(() => {
+    const docs = this.person()?.documents ?? [];
+    const replaced = new Set(docs.map((doc) => doc.replacesId).filter(Boolean));
+    return docs.filter(
+      (doc) =>
+        doc.scanState === 'clean' &&
+        !doc.sourceCertificateId &&
+        !replaced.has(doc.id) &&
+        (!doc.expiry || doc.expiry >= this.staffApi.localDate()),
+    );
+  });
   protected readonly statusBanner = computed<{
     guidance: string;
     link: string | null;
@@ -354,6 +378,9 @@ export class StaffProfile {
     const state = this.checkState(c);
     return state === 'Verified' ? (title === 'DBS check' ? 'Cleared' : 'Valid') : state;
   }
+  protected checkId(title: string): string | null {
+    return this.person()?.hr.checks.find((check) => check.title === title)?.id ?? null;
+  }
   protected nextReview(type: string): string {
     return (
       this.reviews()
@@ -419,7 +446,15 @@ export class StaffProfile {
       ? this.statTone(stat)
       : '';
   }
-  protected readonly profileStats = computed(() => {
+  protected readonly profileStats = computed<{
+    label: string;
+    value: string | number;
+    caption: string;
+    icon: string;
+    color: string;
+    section: string;
+    evidenceFor?: string | null;
+  }[]>(() => {
     const p = this.person();
     if (!p) return [];
     if (this.section === 'training')
@@ -520,6 +555,7 @@ export class StaffProfile {
         icon: 'badge',
         color: '#00a34e',
         section: 'compliance',
+        evidenceFor: this.checkId('DBS check'),
       },
       {
         label: 'DBS Check',
@@ -529,6 +565,7 @@ export class StaffProfile {
         icon: 'verified_user',
         color: '#00a34e',
         section: 'compliance',
+        evidenceFor: this.checkId('Right to work'),
       },
       {
         label: 'Training',
@@ -719,6 +756,77 @@ export class StaffProfile {
     event.preventDefault();
     const file = event.dataTransfer?.files[0];
     if (file) await this.uploadFile(file);
+  }
+  protected async uploadCheckEvidence(event: Event, check: StaffCheck): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.canEdit() || this.busy() || this.uploadBusy()) return;
+
+    const id = this.id;
+    const scope = this.staffApi.scope();
+    const category =
+      check.title === 'Right to work'
+        ? 'Right to work evidence'
+        : check.title === 'DBS check'
+          ? 'DBS certificate'
+          : 'Other Records';
+    this.uploadBusy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      const uploaded = await this.staffApi.upload(file, category);
+      if (id !== this.id || scope !== this.staffApi.scope()) return;
+      await this.saveCheckEvidence(check.id, uploaded.id, 'Recorded', '', '');
+    } catch (error) {
+      this.error.set(this.staffApi.message(error));
+    } finally {
+      this.uploadBusy.set(false);
+    }
+  }
+  protected async attachCheckEvidence(check: StaffCheck, fileId: string): Promise<void> {
+    if (this.uploadBusy() || check.documentId === fileId) return;
+    await this.saveCheckEvidence(check.id, fileId, 'Recorded', '', '');
+  }
+  protected async verifyCheckEvidence(
+    check: StaffCheck,
+    fileId: string,
+    completed: string,
+    expiry: string,
+  ): Promise<void> {
+    if (this.uploadBusy() || !completed || !this.staffApi.value()?.capabilities.approve) return;
+    await this.saveCheckEvidence(check.id, fileId, 'Verified', completed, expiry);
+  }
+  private async saveCheckEvidence(
+    checkId: string,
+    documentId: string,
+    status: 'Recorded' | 'Verified',
+    completed: string,
+    expiry: string,
+  ): Promise<void> {
+    const person = this.person();
+    const etag = this.staffApi.value()?.etag;
+    const check = person?.hr.checks.find((item) => item.id === checkId);
+    if (!person || !etag || !check || this.busy() || !this.canEdit()) return;
+    if (!this.checkEvidenceFiles().some((document) => document.id === documentId)) {
+      this.error.set('Choose current evidence that has passed security scanning.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await this.staffApi.save(
+        { ...person, hr: { ...person.hr, checks: [{ ...check, documentId, status, completed, expiry }] } },
+        'compliance',
+        etag,
+      );
+      this.notice.set(status === 'Verified' ? `${check.title} verified.` : 'Evidence attached. Check awaiting verification.');
+    } catch (error) {
+      this.error.set(this.staffApi.message(error));
+    } finally {
+      this.busy.set(false);
+    }
   }
   private async uploadFile(file: File): Promise<void> {
     if (!this.canEdit() || this.uploadBusy() || this.busy() || this.editing()) return;

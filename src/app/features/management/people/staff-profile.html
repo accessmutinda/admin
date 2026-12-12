@@ -203,12 +203,14 @@
           }}</span
         ><a
           [routerLink]="['/manage/people/staff', id, 'compliance']"
+          [queryParams]="{ evidenceFor: checkId('Right to work') }"
           class="hr-banner-chip"
           [class.good]="staffCheck('Right to work') === 'Valid'"
           ><span class="material-symbols-outlined" aria-hidden="true">verified_user</span>Right to
           Work <strong>{{ staffCheck('Right to work') }}</strong></a
         ><a
           [routerLink]="['/manage/people/staff', id, 'compliance']"
+          [queryParams]="{ evidenceFor: checkId('DBS check') }"
           class="hr-banner-chip"
           [class.good]="staffCheck('DBS check') === 'Cleared'"
           ><span class="material-symbols-outlined" aria-hidden="true">verified_user</span>DBS
@@ -230,7 +232,7 @@
           [attr.data-card-tone]="stat.color | cardTone"
           [routerLink]="['/manage/people/staff', id, stat.section]"
           queryParamsHandling="merge"
-          [queryParams]="{ edit: null }"
+          [queryParams]="{ edit: null, evidenceFor: stat.evidenceFor ?? null }"
           ><span class="material-symbols-outlined" aria-hidden="true">{{ stat.icon }}</span>
           <div>
             <small>{{ stat.label }}</small
@@ -250,7 +252,7 @@
         [hidden]="!access.canPath('/manage/people/staff/' + id + '/' + t.key)"
         [routerLink]="['/manage/people/staff', id, t.key]"
         queryParamsHandling="merge"
-        [queryParams]="{ edit: null }"
+        [queryParams]="{ edit: null, evidenceFor: null }"
         [class.active]="section === t.key"
         [attr.aria-current]="section === t.key ? 'page' : null"
         >{{ t.label }}</a
@@ -973,6 +975,93 @@
       }
     }
     @if (section === 'compliance') {
+      @if (selectedEvidenceCheck(); as check) {
+        @for (current of [check]; track current.id) {
+          <section class="hr-panel" aria-labelledby="staff-check-evidence-title">
+            <header class="hr-panel-head">
+              <h2 #evidenceHeading tabindex="-1" id="staff-check-evidence-title">{{ current.title }} evidence</h2>
+              <span class="hr-badge">{{ checkState(current) }}</span>
+            </header>
+            @if (canEdit()) {
+              <div class="hr-panel-body hr-form">
+                <label>
+                  Upload evidence
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                    [disabled]="busy() || uploadBusy()"
+                    (change)="uploadCheckEvidence($event, current)"
+                  />
+                </label>
+                <label>
+                  Existing evidence
+                  <mat-select
+                    cvSelect
+                    #evidenceChoice="matSelect"
+                    aria-label="Existing evidence"
+                    [value]="current.documentId"
+                    [disabled]="busy() || uploadBusy()"
+                    placeholder="Choose a scanned document"
+                  >
+                    @for (doc of checkEvidenceFiles(); track doc.id) {
+                      <mat-option [value]="doc.id">{{ doc.name }}</mat-option>
+                    }
+                  </mat-select>
+                </label>
+                @if (staffApi.access.can('people', staffApi.area(), 'export')) {
+                  <div class="hr-actions wide">
+                    <button
+                      type="button"
+                      class="hr-button"
+                      [disabled]="busy() || uploadBusy() || !evidenceChoice.value"
+                      (click)="download(evidenceChoice.value)"
+                    >Download selected evidence</button>
+                  </div>
+                }
+                @if (staffApi.value()?.capabilities?.approve) {
+                  <label>
+                    Completion date
+                    <input #completedDate type="date" [value]="current.completed || staffApi.localDate()"
+                      [max]="staffApi.localDate()" />
+                  </label>
+                  <label>
+                    Renewal date
+                    <input #renewalDate type="date" [value]="current.expiry" />
+                  </label>
+                  <div class="hr-actions wide">
+                    <button
+                      type="button"
+                      class="hr-button"
+                      [disabled]="busy() || uploadBusy() || !evidenceChoice.value || evidenceChoice.value === current.documentId"
+                      (click)="attachCheckEvidence(current, evidenceChoice.value)"
+                    >Attach evidence</button>
+                    <button
+                      type="button"
+                      class="hr-button primary"
+                      [disabled]="busy() || uploadBusy() || !evidenceChoice.value"
+                      (click)="verifyCheckEvidence(current, evidenceChoice.value, completedDate.value, renewalDate.value)"
+                    >Verify check</button>
+                  </div>
+                } @else {
+                  <div class="hr-actions wide">
+                    <button
+                      type="button"
+                      class="hr-button primary"
+                      [disabled]="busy() || uploadBusy() || !evidenceChoice.value || evidenceChoice.value === current.documentId"
+                      (click)="attachCheckEvidence(current, evidenceChoice.value)"
+                    >Attach evidence</button>
+                  </div>
+                }
+                @if (uploadBusy()) {
+                  <p class="hr-muted wide" role="status">Uploading and checking evidence…</p>
+                } @else {
+                  <p class="hr-muted wide">PDF, JPG, PNG, DOC or DOCX up to 1 MB. An authorised reviewer verifies the check after reviewing the evidence.</p>
+                }
+              </div>
+            }
+          </section>
+        }
+      }
       <div class="hr-notice">
         {{
           ready(p).ready
@@ -999,7 +1088,11 @@
               @for (c of p.hr.checks; track c.id) {
                 <tr [id]="'check-' + c.id">
                   <td>
-                    {{ c.title }}<small>{{ c.note }}</small>
+                    <a
+                      [routerLink]="['/manage/people/staff', id, 'compliance']"
+                      [queryParams]="{ evidenceFor: c.id }"
+                      >{{ c.title }}</a
+                    ><small>{{ c.note }}</small>
                   </td>
                   <td>
                     <span class="hr-badge">{{ checkState(c) }}</span>
@@ -1014,9 +1107,8 @@
                       </button>
                     } @else {
                       <a
-                        [routerLink]="['/manage/people/staff', id, 'documents']"
-                        queryParamsHandling="merge"
-                        [queryParams]="{ edit: null }"
+                        [routerLink]="['/manage/people/staff', id, 'compliance']"
+                        [queryParams]="{ evidenceFor: c.id }"
                         >Attach evidence →</a
                       >
                     }

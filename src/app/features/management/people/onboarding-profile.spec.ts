@@ -96,6 +96,78 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('opens Right to Work evidence and saves the linked check after upload and review', async () => {
+    const saved = profile();
+    const person = saved.person as ReturnType<typeof newStaff>;
+    const check = person.hr!.checks.find((row) => row.title === 'Right to work')!;
+    const document = {
+      id: 'proof-1',
+      name: 'Proof.pdf',
+      type: 'application/pdf',
+      category: 'Right to work evidence',
+      content: '',
+      scanState: 'clean',
+      status: 'Verified' as const,
+    };
+    const { request } = setupProfile(saved);
+    request.mockImplementation(async (path, body, method) => {
+      if (method === 'PATCH' && path.endsWith('/checks')) {
+        const [update] = body.checks;
+        Object.assign(check, update, { effectiveState: update.status });
+        saved.etag = update.status === 'Verified' ? '"v4"' : '"v3"';
+      }
+      return structuredClone(saved);
+    });
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/compliance');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    const row = page.querySelector(`[id="check-${check.id}"]`)!;
+    row.querySelector('a')!.click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(page.querySelector('#staff-check-evidence-title')?.textContent).toContain(
+        'Right to work evidence',
+      );
+    });
+    const api = (harness.routeDebugElement!.componentInstance as StaffProfile)['staffApi'];
+    const upload = vi.spyOn(api, 'upload').mockImplementation(async () => {
+      person.documents = [document];
+      saved.etag = '"v2"';
+      api.value.set(structuredClone(saved));
+      return document;
+    });
+    const uploadInput = page.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const pdf = new File(['%PDF-1.4'], 'Proof.pdf', { type: 'application/pdf' });
+    Object.defineProperty(uploadInput, 'files', { value: [pdf] });
+    uploadInput.dispatchEvent(new Event('change'));
+    const endpoint = '/companies/north/staff/staff-1/workforce-compliance/checks';
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(row.querySelector('.hr-badge')?.textContent?.trim()).toBe('Recorded');
+    });
+    expect(upload).toHaveBeenCalledWith(pdf, 'Right to work evidence');
+    expect(request).toHaveBeenCalledWith(
+      endpoint,
+      { checks: [expect.objectContaining({ id: check.id, documentId: 'proof-1', status: 'Recorded' })] },
+      'PATCH',
+      { 'If-Match': '"v2"' },
+    );
+    Array.from(page.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Verify check')!
+      .click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(row.querySelector('.hr-badge')?.textContent?.trim()).toBe('Verified');
+    });
+    expect(request).toHaveBeenCalledWith(
+      endpoint,
+      { checks: [expect.objectContaining({ id: check.id, documentId: 'proof-1', status: 'Verified', completed: saved.local_date })] },
+      'PATCH',
+      { 'If-Match': '"v3"' },
+    );
+  });
+
   it('opens, saves and switches the selected employee’s tasks within the HR profile', async () => {
     const { request } = setupProfile();
     request.mockImplementation(async (path: string, body?: { title: string }) => {
