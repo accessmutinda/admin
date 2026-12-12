@@ -23,6 +23,12 @@
   justify-self: start;
   margin: 0;
 }
+tr.staff-unavailable > td {
+  background: #f1f5f9;
+}
+tr.staff-unavailable strong {
+  color: #536276;
+}
 :host .assigned-course-list {
   display: inline-flex;
   align-items: center;

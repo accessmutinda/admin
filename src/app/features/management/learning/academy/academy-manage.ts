@@ -40,7 +40,7 @@ export class AcademyManage {
   private readonly route = inject(ActivatedRoute);
   private readonly staffContext = this.academy.assignmentApi
     .staff()
-    .find((p) => p.id === this.route.snapshot.queryParamMap.get('person'))?.id;
+    .find((p) => p.id === this.route.snapshot.queryParamMap.get('person'));
   protected search = '';
   protected branch = 'All';
   protected role = 'All';
@@ -49,7 +49,9 @@ export class AcademyManage {
   protected status = 'All';
   protected recurrence = 'All';
   protected page = 1;
-  protected selected = new Set<string>(this.staffContext ? [this.staffContext] : []);
+  protected selected = new Set<string>(
+    this.staffContext?.status === 'Active' ? [this.staffContext.id] : [],
+  );
   protected readonly assignableCourses = computed(() =>
     this.academy.assignmentApi
       .courses()
@@ -66,9 +68,13 @@ export class AcademyManage {
   protected message = '';
   protected notify = true;
   protected renew = this.route.snapshot.queryParamMap.get('action') === 'refresher';
-  protected readonly drawer = signal(this.staffContext ? 'assign' : '');
+  protected readonly drawer = signal(this.selected.size ? 'assign' : '');
   protected readonly error = signal('');
-  protected readonly notice = signal('');
+  protected readonly notice = signal(
+    this.staffContext && this.staffContext.status !== 'Active'
+      ? `${this.staffContext.name} · ${this.staffContext.status}. Only Active staff can be selected for training.`
+      : '',
+  );
   protected assignments(personId: string) {
     return this.academy.assignments().filter((a) => a.personId === personId && !a.archived);
   }
@@ -125,17 +131,26 @@ export class AcademyManage {
   protected pages() {
     return Math.max(1, Math.ceil(this.filtered().length / 8));
   }
-  protected toggle(id: string) {
-    this.selected.has(id) ? this.selected.delete(id) : this.selected.add(id);
+  protected toggle(person: AssignmentStaff) {
+    if (person.status !== 'Active') return;
+    this.selected.has(person.id) ? this.selected.delete(person.id) : this.selected.add(person.id);
+  }
+  protected selectableRows() {
+    return this.rows().filter((p) => p.status === 'Active');
   }
   protected selectPage(checked: boolean) {
-    this.rows().forEach((p) => (checked ? this.selected.add(p.id) : this.selected.delete(p.id)));
+    this.selectableRows().forEach((p) =>
+      checked ? this.selected.add(p.id) : this.selected.delete(p.id),
+    );
   }
   protected allSelected() {
-    return this.rows().length > 0 && this.rows().every((p) => this.selected.has(p.id));
+    const selectable = this.selectableRows();
+    return selectable.length > 0 && selectable.every((p) => this.selected.has(p.id));
   }
   protected selectedStaff(): AssignmentStaff[] {
-    return this.academy.assignmentApi.staff().filter((p) => this.selected.has(p.id));
+    return this.academy.assignmentApi
+      .staff()
+      .filter((p) => p.status === 'Active' && this.selected.has(p.id));
   }
   protected stats() {
     const staff = this.academy.assignmentApi.staff();

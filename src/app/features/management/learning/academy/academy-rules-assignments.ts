@@ -244,8 +244,8 @@ export class AcademyRulesAssignments {
   private team(person: AssignmentStaff) {
     return person.department;
   }
-  protected eligibleStaff() {
-    return this.activeStaff().filter(
+  protected workerOptions() {
+    return this.academy.assignmentApi.staff().filter(
       (p) => !this.course?.targetRoles?.length || this.course.targetRoles.includes(p.role),
     );
   }
@@ -254,6 +254,10 @@ export class AcademyRulesAssignments {
   }
   protected contextPerson() {
     return this.academy.assignmentApi.staff().find((p) => p.id === this.staffContext);
+  }
+  protected inactiveStaffContext() {
+    const person = this.contextPerson();
+    return !!person && person.status !== 'Active';
   }
   protected timed() {
     return !!this.course?.policy?.timeLimitMinutes;

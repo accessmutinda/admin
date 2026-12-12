@@ -9,9 +9,17 @@
     </p>
   </div>
   <div class="actions">
-    <button class="academy-button" [disabled]="!course || saving()" (click)="openReview()">
+    <button
+      class="academy-button"
+      [disabled]="!course || saving() || inactiveStaffContext()"
+      (click)="openReview()"
+    >
       <span class="material-symbols-outlined" aria-hidden="true">group_add</span>Assign Training</button
-    ><button class="academy-button" [disabled]="!course || saving()" (click)="openReview(true)">
+    ><button
+      class="academy-button"
+      [disabled]="!course || saving() || inactiveStaffContext()"
+      (click)="openReview(true)"
+    >
       <span class="material-symbols-outlined" aria-hidden="true">sync</span>Send Refresher</button
     ><button class="academy-button primary" [disabled]="!course || saving()" (click)="save()">
       <span class="material-symbols-outlined" aria-hidden="true">save</span>Save Rules &amp;
@@ -253,8 +261,10 @@
                 [(ngModel)]="plan.personIds"
                 placeholder="Select current staff"
               >
-                @for (person of eligibleStaff(); track person.id) {
-                  <mat-option [value]="person.id">{{ person.name }} · {{ person.role }}</mat-option>
+                @for (person of workerOptions(); track person.id) {
+                  <mat-option [value]="person.id" [disabled]="person.status !== 'Active'">
+                    {{ person.name }} · {{ person.role }} · {{ person.status }}
+                  </mat-option>
                 }
               </mat-select></label
             >
@@ -269,12 +279,14 @@
                 (ngModelChange)="plan.personIds = [$event]"
               >
                 @if (staffContext && contextPerson(); as person) {
-                  <mat-option [value]="person.id">{{ person.name }} · {{ person.role }}</mat-option>
+                  <mat-option [value]="person.id" [disabled]="person.status !== 'Active'">
+                    {{ person.name }} · {{ person.role }} · {{ person.status }}
+                  </mat-option>
                 } @else {
-                  @for (person of eligibleStaff(); track person.id) {
-                    <mat-option [value]="person.id"
-                      >{{ person.name }} · {{ person.role }}</mat-option
-                    >
+                  @for (person of workerOptions(); track person.id) {
+                    <mat-option [value]="person.id" [disabled]="person.status !== 'Active'">
+                      {{ person.name }} · {{ person.role }} · {{ person.status }}
+                    </mat-option>
                   }
                 }
               </mat-select></label

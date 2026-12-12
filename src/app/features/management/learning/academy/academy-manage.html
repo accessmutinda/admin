@@ -142,8 +142,9 @@
           <th scope="col">
             <input
               type="checkbox"
-              aria-label="Select visible staff"
+              aria-label="Select visible active staff"
               [checked]="allSelected()"
+              [disabled]="!selectableRows().length"
               (change)="selectPage($any($event.target).checked)"
             />
           </th>
@@ -157,18 +158,20 @@
       </thead>
       <tbody>
         @for (person of rows(); track person.id) {
-          <tr>
+          <tr [class.staff-unavailable]="person.status !== 'Active'">
             <td>
               <input
                 type="checkbox"
                 [attr.aria-label]="'Select ' + person.name"
-                [checked]="selected.has(person.id)"
-                (change)="toggle(person.id)"
+                [checked]="person.status === 'Active' && selected.has(person.id)"
+                [disabled]="person.status !== 'Active'"
+                (change)="toggle(person)"
               />
             </td>
             <td>
               <strong>{{ person.name }}</strong
               ><small>{{ person.email }}</small>
+              <span class="badge" [class.good]="person.status === 'Active'">{{ person.status }}</span>
             </td>
             <td>
               {{ person.role }}<small>{{ person.location }}</small>
