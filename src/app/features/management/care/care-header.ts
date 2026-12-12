@@ -26,6 +26,14 @@ import { age } from './care.models';
 import { emptyClientFile } from '../clients/client-file.models';
 import { CareContactsApi } from './care-contacts-api.service';
 import { CLIENT_PROFILE_SHELL } from './client-profile-shell.token';
+
+interface MarProfileRow {
+  label: string;
+  value: string;
+  identity?: boolean;
+  href?: string;
+}
+
 @Component({
   selector: 'cv-care-header',
   imports: [NgTemplateOutlet, RouterLink],
@@ -66,7 +74,7 @@ export class CareHeader {
   private readonly router = inject(Router);
   protected readonly age = (dob: string) => age(dob, this.client().overview?.local_date);
   protected readonly file = computed(() => this.client().file ?? emptyClientFile());
-  protected readonly marUserRows = computed(() => {
+  protected readonly marUserRows = computed((): MarProfileRow[] => {
     const client = this.client();
     const details = this.file().details;
     const dob = details['dob'];
@@ -414,7 +422,7 @@ export class CareHeader {
       ...this.profileContextSignals(),
     ];
   });
-  protected readonly marClinicalRows = computed(() => {
+  protected readonly marClinicalRows = computed((): MarProfileRow[] => {
     const client = this.client();
     const mar = client.overview?.mar_header;
     const escalation = client.overview?.clinical.emergency_escalation;
@@ -495,6 +503,7 @@ export class CareHeader {
       title: 'Service User Details',
       icon: 'person',
       sectionClass: 'mar-profile-details',
+      preview: 4,
       rows: this.marUserRows(),
     },
     {
@@ -502,6 +511,7 @@ export class CareHeader {
       title: 'Provider & Clinical Information',
       icon: 'clinical_notes',
       sectionClass: 'mar-profile-provider',
+      preview: 4,
       rows: this.marClinicalRows(),
     },
   ]);

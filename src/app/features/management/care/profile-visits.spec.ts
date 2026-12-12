@@ -320,7 +320,9 @@ describe('Service user visits and allocation', () => {
     const profile = fixture.debugElement.query(By.directive(ProfileVisits))
       .componentInstance as any;
     profile.toggleCall('call');
-    expect(fixture.nativeElement.querySelector('input[name="to"]')).toBeNull();
+    expect(
+      (fixture.nativeElement.querySelector('input[name="to"]') as HTMLInputElement).value,
+    ).toBe('');
     expect(profile.form.primary).toBe('');
     Object.assign(profile.form, { primary, from: '2026-11-11' });
     let resolve!: (value: any) => void;
