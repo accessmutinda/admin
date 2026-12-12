@@ -346,18 +346,12 @@
           </label>
         </div>
       </section>
-      <section #employmentReferences class="hr-panel" id="employment-references" tabindex="-1">
+      <section class="hr-panel">
         <div class="hr-panel-head">
           <h2>Employment References</h2>
           <button class="hr-button" type="button" (click)="addReference()">Add reference</button>
         </div>
         <div class="hr-panel-body">
-          @if (reviewingReferences) {
-            <p class="hr-muted">
-              Verify a reference against the current document attached to the References check.
-              If it was verified against an earlier document, save it as Received, then verify it again.
-            </p>
-          }
           @for (r of h.references; track r.id) {
             <div class="hr-form">
               <label>Referee name<input [(ngModel)]="r.name" /></label
@@ -472,14 +466,7 @@
               </mat-select></label
             ><label>Review notes<input [(ngModel)]="c.note" /></label>
             @if (c.effectiveState === 'Needs evidence') {
-              <p class="hr-muted wide">
-                @if (c.title === 'References') {
-                  Attach current evidence to this check and verify an employment reference against
-                  the same document.
-                } @else {
-                  This check needs current evidence before it can count as verified.
-                }
-              </p>
+              <p class="hr-muted wide">This check needs current evidence before it can count as verified.</p>
             }
           </div>
         </section>

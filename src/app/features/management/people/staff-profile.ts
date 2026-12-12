@@ -885,15 +885,6 @@ export class StaffProfile {
           tone: this.checkState(c) === 'Expired' ? 'bad' : 'warn',
         });
     }
-    const refs = p.hr.checks.find((c) => c.title === 'References');
-    if (refs?.status !== 'Not required' && !p.hr.references.length)
-      alerts.push({
-        title: 'References not recorded',
-        detail: 'Add the required employment references.',
-        section: 'employment',
-        button: 'Add reference',
-        tone: 'bad',
-      });
     const missing = p.hr.checks.filter((c) => c.status !== 'Not required' && !c.documentId).length;
     if (missing)
       alerts.push({

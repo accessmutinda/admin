@@ -179,11 +179,9 @@
             <td>
               <a
                 class="hr-button outline"
-                [routerLink]="['/manage/people/staff', row.person.id, row.review_section]"
-                [queryParams]="row.review_section === 'compliance' ? { evidenceFor: row.check.id } :
-                  { edit: api.access.can('people', 'compliance', 'edit') ? true : null }"
-                [fragment]="row.review_section === 'employment' ? 'employment-references' : undefined"
-                >{{ row.review_section === 'employment' ? 'Review references' : row.state === 'Verified' ? 'View Check' : 'Review Check' }}</a
+                [routerLink]="['/manage/people/staff', row.person.id, 'compliance']"
+                [queryParams]="{ evidenceFor: row.check.id }"
+                >{{ row.state === 'Verified' ? 'View Check' : 'Review Check' }}</a
               >
               @if (api.access.can('people', 'compliance', 'edit')) {
                 <a

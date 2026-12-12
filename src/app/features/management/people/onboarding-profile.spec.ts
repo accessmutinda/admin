@@ -110,10 +110,7 @@ describe('Existing onboarding profile editor', () => {
     const editor = harness.routeNativeElement!.querySelector('[role="dialog"]')!;
     expect(editor.querySelector('.hr-badge')?.textContent).toContain('Current status · Needs evidence');
     expect(editor.querySelector('[aria-label="Recorded status"]')?.textContent).toContain('Verified');
-    expect(editor.textContent).toContain('verify an employment reference against');
-    expect(editor.querySelector('a')?.getAttribute('href')).toBe(
-      '/manage/people/staff/staff-1/employment?edit=true#employment-references',
-    );
+    expect(editor.textContent).toContain('This check needs current evidence');
   });
 
   it('previews the latest linked PDF only on checks with uploaded evidence', async () => {
