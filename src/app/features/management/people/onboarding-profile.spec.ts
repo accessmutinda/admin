@@ -52,10 +52,11 @@ function setupProfile(response = profile()) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
-        ['overview', 'personal', 'employment', 'training', 'compliance'].map((section) => ({
+        ['overview', 'personal', 'employment', 'training', 'compliance', 'tasks'].map((section) => ({
           path: `manage/people/staff/:id/${section}`,
           component: StaffProfile,
           data: { staffSection: section },
+          canDeactivate: [(component: StaffProfile) => component.canLeave()],
         })),
       ),
       {
@@ -95,6 +96,75 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('opens, saves and switches the selected employee’s tasks within the HR profile', async () => {
+    const { request } = setupProfile();
+    request.mockImplementation(async (path: string, body?: { title: string }) => {
+      const id = path.includes('/staff-2/') ? 'staff-2' : 'staff-1';
+      const task = {
+        id: 'task-' + id,
+        title: id === 'staff-1' ? 'Alex follow-up' : 'Riley follow-up',
+        due: '2026-12-20',
+        status: 'Open',
+        priority: 'High',
+        assignedBy: 'HR reviewer',
+        etag: '"v1"',
+      };
+      if (body) return { ...task, title: body.title };
+      if (path.includes('/tasks?'))
+        return {
+          company_id: 'north',
+          staff_id: id,
+          next: null,
+          linked: true,
+          can_create: true,
+          can_edit: true,
+          results: [task],
+        };
+      const saved = profile();
+      Object.assign(saved.person, { id, name: id === 'staff-1' ? 'Alex Starter' : 'Riley Brown' });
+      return saved;
+    });
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const page = () => harness.routeNativeElement!;
+    const taskLink = Array.from(page().querySelectorAll<HTMLAnchorElement>('.hr-tabs a')).find(
+      (link) => link.textContent?.trim() === 'Tasks & Actions',
+    )!;
+    expect(taskLink.getAttribute('href')).toBe('/manage/people/staff/staff-1/tasks');
+    taskLink.click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(page().textContent).toContain('Tasks assigned to Alex Starter');
+    });
+    page().querySelector<HTMLButtonElement>('[aria-label="Open task Alex follow-up"]')!.click();
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const title = page().querySelector<HTMLInputElement>('input[name="title"]')!;
+    title.value = 'Updated follow-up';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    page().querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await vi.waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        '/companies/north/staff/staff-1/tasks/task-staff-1',
+        expect.objectContaining({ title: 'Updated follow-up' }),
+        'PATCH',
+        { 'If-Match': '"v1"' },
+      );
+      harness.detectChanges();
+      expect(page().textContent).toContain('Task updated.');
+    });
+    await harness.navigateByUrl('/manage/people/staff/staff-2/tasks?staff=ignored@example.test');
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(page().textContent).toContain('Tasks assigned to Riley Brown');
+      expect(page().textContent).toContain('Riley follow-up');
+      expect(page().textContent).not.toContain('Alex follow-up');
+    });
+    expect(request.mock.calls.some(([path]) => path.includes('/staff-portal/tasks'))).toBe(false);
+  });
+
   it('renders the staff photo using the Compliance tab’s attachment endpoint', async () => {
     const saved = profile();
     (saved.person as ReturnType<typeof newStaff>).hr!.personal.photoFileId = 'portrait';

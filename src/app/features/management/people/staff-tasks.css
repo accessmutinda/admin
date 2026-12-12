@@ -1,0 +1,31 @@
+.staff-task-toolbar,
+.staff-task-filters {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.staff-task-filters {
+  display: flex;
+  gap: 4px 10px;
+  padding: 0 10px 8px;
+}
+.staff-task-filters label {
+  flex: 0 1 220px;
+}
+.staff-task-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.staff-task-actions {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+@media (max-width: 760px) {
+  .staff-task-filters label {
+    flex-basis: 100%;
+  }
+  .staff-task-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

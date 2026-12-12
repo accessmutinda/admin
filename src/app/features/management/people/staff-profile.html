@@ -40,7 +40,9 @@
                             ? 'Compliance & Checks'
                             : section === 'performance'
                               ? p.role + ' Performance & Service Delivery'
-                              : 'Notes'
+                              : section === 'tasks'
+                                ? 'Tasks & Actions'
+                                : 'Notes'
         }}
       </h1>
       <p>Manage employment, evidence and professional development.</p>
@@ -243,9 +245,6 @@
     </div>
   }
   <nav class="hr-tabs" aria-label="Staff profile sections">
-    <a routerLink="/staff-portal/tasks" [queryParams]="{ staff: p.email.toLowerCase() }"
-      >Tasks & Actions ↗</a
-    >
     @for (t of tabs; track t.key) {
       <a
         [hidden]="!access.canPath('/manage/people/staff/' + id + '/' + t.key)"
@@ -264,7 +263,11 @@
   @if (notice()) {
     <p class="hr-notice" role="status">{{ notice() }}</p>
   }
-  @if (!supported.includes(section)) {
+  @if (section === 'tasks') {
+    @if (p.id === id) {
+      <cv-hr-staff-tasks [staffId]="p.id" [staffName]="p.name" />
+    }
+  } @else if (!supported.includes(section)) {
     <cv-company-unavailable message="This staff section is not connected yet." />
   } @else if (editing() && draft) {
     <cv-staff-fields

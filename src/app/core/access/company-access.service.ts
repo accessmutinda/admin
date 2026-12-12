@@ -383,6 +383,13 @@ export class CompanyAccessService {
       return !!inspectorEntryPath((route) => this.canPath(route, action));
     if (path === '/manage/reviews' || /^\/manage\/people\/staff\/[^/]+\/reviews$/.test(path))
       return this.can('people', 'records', 'read') && this.can('people', 'performance', action);
+    if (/^\/manage\/people\/staff\/[^/]+\/tasks$/.test(path))
+      return (
+        this.can('people', 'records', 'read') &&
+        this.can('people', 'onboarding', 'read') &&
+        this.can('care', 'recording', action) &&
+        (action === 'read' || this.can('people', 'records', 'edit'))
+      );
     if (/^\/manage\/people\/staff\/[^/]+\/(notes|audit)$/.test(path))
       return (
         this.can('people', 'records', 'read') &&

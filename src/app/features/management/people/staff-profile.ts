@@ -11,6 +11,7 @@ import { CardTonePipe } from '../../../shared/ui/card-tone.pipe';
 import { PortalRecordSummary } from '../staff-portal/portal-record-summary';
 import { StaffAvailability } from './staff-availability';
 import { StaffStatusBanner } from './staff-status-banner';
+import { StaffTasks } from './staff-tasks';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
 import {
@@ -22,6 +23,7 @@ import {
   untracked,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { A11yModule } from '@angular/cdk/a11y';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -52,6 +54,7 @@ import { londonInstant } from '../rota/rota.models';
     PortalRecordSummary,
     StaffAvailability,
     StaffStatusBanner,
+    StaffTasks,
     MatSelectModule,
     CvSelect,
     RouterLink,
@@ -242,6 +245,7 @@ export class StaffProfile {
   });
   protected readonly supported = [
     'overview',
+    'tasks',
     'personal',
     'employment',
     'compliance',
@@ -252,6 +256,7 @@ export class StaffProfile {
     'availability',
     'reviews',
   ];
+  private readonly staffTasks = viewChild(StaffTasks);
   protected canEdit(): boolean {
     return (
       this.supported.includes(this.section) &&
@@ -1526,13 +1531,14 @@ export class StaffProfile {
   }
   canLeave(): boolean {
     return (
-      !this.hasChanges() ||
-      window.confirm('You have unsaved staff details. Leave without saving them?')
+      (this.staffTasks()?.canLeave() ?? true) &&
+      (!this.hasChanges() ||
+        window.confirm('You have unsaved staff details. Leave without saving them?'))
     );
   }
   @HostListener('window:beforeunload', ['$event']) protected beforeUnload(
     event: BeforeUnloadEvent,
   ): void {
-    if (this.hasChanges()) event.preventDefault();
+    if (this.hasChanges() || this.staffTasks()?.hasChanges()) event.preventDefault();
   }
 }

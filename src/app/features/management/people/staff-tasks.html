@@ -1,0 +1,190 @@
+@if (loading() || (!record() && !error())) {
+  <cv-page-loading url="/manage/people/staff" />
+} @else if (record(); as data) {
+  <section class="hr-panel" aria-labelledby="hr-staff-tasks-title">
+    <header class="hr-panel-head staff-task-toolbar">
+      <h2 id="hr-staff-tasks-title">
+        <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
+        Tasks assigned to {{ staffName() }}
+      </h2>
+      @if (data.can_create) {
+        <button class="hr-button primary" type="button" [disabled]="saving()" (click)="open()">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span>Assign task
+        </button>
+      }
+    </header>
+    @if (notice()) {
+      <p class="hr-notice" role="status">{{ notice() }}</p>
+    }
+    @if (!data.linked) {
+      <p class="hr-empty">This staff member has no linked company login for tasks.</p>
+    } @else {
+      <div class="hr-filters staff-task-filters">
+        <label>
+          Search tasks
+          <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" />
+        </label>
+        <label>
+          Status
+          <mat-select
+            cvSelect
+            aria-label="Filter tasks by status"
+            [ngModel]="filter()"
+            (ngModelChange)="filter.set($event)"
+          >
+            <mat-option value="">All statuses</mat-option>
+            @for (status of statuses; track status) {
+              <mat-option [value]="status">{{ status }}</mat-option>
+            }
+          </mat-select>
+        </label>
+      </div>
+      <div class="hr-table-wrap" role="region" aria-label="Assigned staff tasks" tabindex="0">
+        <table class="hr-table">
+          <thead>
+            <tr>
+              <th scope="col">Task</th>
+              <th scope="col">Due date</th>
+              <th scope="col">Priority</th>
+              <th scope="col">Status</th>
+              <th scope="col">Assigned by</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (task of tasks(); track task.id) {
+              <tr>
+                <th scope="row">{{ task.title }}</th>
+                <td>{{ task.due | date: 'dd MMM yyyy' }} {{ task.dueTime }}</td>
+                <td>{{ task.priority }}</td>
+                <td>
+                  <span
+                    class="hr-badge"
+                    [class.good]="task.status === 'Resolved'"
+                    [class.warn]="task.status === 'Awaiting response'"
+                    [class.bad]="task.status === 'Escalated'"
+                    >{{ task.status }}</span
+                  >
+                </td>
+                <td>{{ task.assignedBy }}</td>
+                <td>
+                  <button
+                    class="hr-button"
+                    type="button"
+                    [disabled]="saving()"
+                    (click)="open(task)"
+                    [attr.aria-label]="'Open task ' + task.title"
+                  >
+                    Open task
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="hr-empty">
+                  {{ data.results.length ? 'No tasks match these filters.' : 'No tasks assigned.' }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+  @if (draft(); as task) {
+    <section class="hr-panel" aria-labelledby="hr-task-detail-title">
+      <header class="hr-panel-head">
+        <h2 #editorHeading tabindex="-1" id="hr-task-detail-title">
+          {{ selected() ? 'Task details' : 'Assign task' }}
+        </h2>
+      </header>
+      <div class="hr-panel-body">
+        @if (error()) {
+          <p class="hr-error" role="alert">{{ error() }}</p>
+        }
+        <form #taskForm="ngForm" (ngSubmit)="save()">
+          <fieldset class="hr-form staff-task-fields" [disabled]="!canEdit() || saving()">
+            <legend class="sr-only">Details for {{ staffName() }}</legend>
+            <label class="wide"
+              >Task title<input name="title" maxlength="200" required [(ngModel)]="task.title"
+            /></label>
+            <label>Due date<input type="date" name="due" required [(ngModel)]="task.due" /></label>
+            <label>Due time<input type="time" name="dueTime" [(ngModel)]="task.dueTime" /></label>
+            <label
+              >Follow-up date<input type="date" name="followUp" [(ngModel)]="task.followUp"
+            /></label>
+            <label
+              >Follow-up time<input type="time" name="followUpTime" [(ngModel)]="task.followUpTime"
+            /></label>
+            <label>
+              Priority
+              <mat-select
+                cvSelect
+                aria-label="Task priority"
+                name="priority"
+                [disabled]="!canEdit() || saving()"
+                [(ngModel)]="task.priority"
+              >
+                @for (priority of ['Low', 'Normal', 'Medium', 'High']; track priority) {
+                  <mat-option [value]="priority">{{ priority }}</mat-option>
+                }
+              </mat-select>
+            </label>
+            <label>
+              Status
+              <mat-select
+                cvSelect
+                aria-label="Task status"
+                name="status"
+                [disabled]="!canEdit() || saving()"
+                [(ngModel)]="task.status"
+              >
+                @for (status of statuses; track status) {
+                  <mat-option [value]="status">{{ status }}</mat-option>
+                }
+              </mat-select>
+            </label>
+            <label class="wide"
+              >Notes<textarea
+                name="notes"
+                rows="3"
+                maxlength="20000"
+                [(ngModel)]="task.notes"
+              ></textarea>
+            </label>
+            <label class="wide"
+              >Action taken<textarea
+                name="actions"
+                rows="3"
+                maxlength="20000"
+                [required]="task.status === 'Resolved'"
+                [(ngModel)]="task.actions"
+              ></textarea>
+            </label>
+          </fieldset>
+          <div class="hr-actions staff-task-actions">
+            <button class="hr-button" type="button" [disabled]="saving()" (click)="close()">
+              {{ canEdit() ? 'Cancel' : 'Close' }}
+            </button>
+            @if (canEdit()) {
+              <button
+                class="hr-button primary"
+                type="submit"
+                [disabled]="saving() || taskForm.invalid"
+              >
+                {{ saving() ? 'Saving…' : selected() ? 'Save task' : 'Assign task' }}
+              </button>
+            }
+          </div>
+        </form>
+      </div>
+    </section>
+  }
+} @else {
+  <section class="hr-panel">
+    <div class="hr-panel-body">
+      <p class="hr-error" role="alert">{{ error() }}</p>
+      <button class="hr-button" type="button" (click)="load()">Try again</button>
+    </div>
+  </section>
+}
