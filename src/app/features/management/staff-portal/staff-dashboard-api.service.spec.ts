@@ -195,6 +195,37 @@ describe('Staff dashboard account boundary', () => {
     expect(api.snapshot()).toBeNull();
     expect(api.loading()).toBe(false);
   });
+  it('keeps a skeleton visible during the initial load and during retry after a real error', async () => {
+    let fail!: (error: Error) => void;
+    request.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+    const fixture = TestBed.createComponent(PortalDashboard);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    const expectLoading = () => {
+      expect(page.querySelector('cv-page-loading')).not.toBeNull();
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+      expect(page.querySelector('.portal-stat-row')).toBeNull();
+    };
+    expectLoading();
+    fail(new Error('The staff record is unavailable.'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.querySelector('[role="alert"]')?.textContent).toContain('staff record');
+    });
+
+    let finish!: (data: ReturnType<typeof response>) => void;
+    request.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    page.querySelector<HTMLButtonElement>('.portal-panel button')!.click();
+    fixture.detectChanges();
+    expectLoading();
+    finish(response());
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.querySelector('.portal-stat-row')).not.toBeNull();
+    });
+    expect(page.querySelector('cv-page-loading')).toBeNull();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
   it('renders existing cards with server totals and only personal visits for an administrator', async () => {
     const fixture = TestBed.createComponent(PortalDashboard);
     fixture.detectChanges();

@@ -1,39 +1,26 @@
 <cv-module-design />
-@if (service.staffPortal && !service.staffReady()) {
-  <section
-    class="journal-panel"
-    role="status"
-    [attr.aria-busy]="service.staffLoading()"
-    aria-labelledby="staff-journal-state"
-  >
-    <h1 id="staff-journal-state">
-      <span class="material-symbols-outlined" aria-hidden="true">{{
-        service.staffLoading() ? 'forum' : 'lock_person'
-      }}</span>
+@if (
+  service.staffPortal && !service.staffReady() && (service.staffLoading() || !service.staffError())
+) {
+  <cv-page-loading url="/staff-portal/journal" />
+} @else if (service.staffPortal && !service.staffReady()) {
+  <section class="journal-panel">
+    <h1>
+      <span class="material-symbols-outlined" aria-hidden="true">lock_person</span>
       {{
-        service.staffLoading()
-          ? 'Loading your journal'
-          : service.staffCode() === 'staff_inactive'
-            ? 'Your staff record is inactive'
-            : service.staffCode() === 'staff_not_linked'
-              ? 'Link your staff account to continue'
-              : 'Your staff journal is unavailable'
+        service.staffCode() === 'staff_inactive'
+          ? 'Your staff record is inactive'
+          : service.staffCode() === 'staff_not_linked'
+            ? 'Link your staff account to continue'
+            : 'Your staff journal is unavailable'
       }}
     </h1>
-    <p [attr.role]="service.staffError() ? 'alert' : null">
-      {{
-        service.staffLoading()
-          ? 'We are checking your staff account and loading your messages.'
-          : service.staffError()
-      }}
-    </p>
-    @if (!service.staffLoading()) {
-      <div class="row">
-        <button class="button primary" type="button" (click)="retryStaff()">Try again</button
-        ><a class="button" routerLink="/account/security">Account &amp; support</a
-        ><a class="button" routerLink="/staff-portal/dashboard">Back to staff dashboard</a>
-      </div>
-    }
+    <p role="alert">{{ service.staffError() }}</p>
+    <div class="row">
+      <button class="button primary" type="button" (click)="retryStaff()">Try again</button>
+      <a class="button" routerLink="/account/security">Account &amp; support</a>
+      <a class="button" routerLink="/staff-portal/dashboard">Back to staff dashboard</a>
+    </div>
   </section>
 } @else if (!service.allowed()) {
   <cv-access-required
@@ -42,6 +29,10 @@
     viewPermission="Read client journals"
     permissionsTitle="Client journal access"
   />
+} @else if (
+  service.staffPortal && !embedded() && !composeOnly() && service.initialJournalLoadPending()
+) {
+  <cv-page-loading url="/staff-portal/journal" />
 } @else {
   @if (!embedded()) {
     <nav class="co-breadcrumb" aria-label="Breadcrumb">

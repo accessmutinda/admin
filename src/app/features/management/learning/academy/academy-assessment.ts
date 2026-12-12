@@ -1,3 +1,4 @@
+import { PageLoading } from '../../../../shared/layouts/page-loading';
 import { AcademyMyAssessmentsApi } from './academy-my-assessments-api.service';
 import { AcademyMyLearningApi } from './academy-my-learning-api.service';
 import { Component, DestroyRef, NgZone, computed, effect, inject, signal } from '@angular/core';
@@ -19,7 +20,7 @@ import { downloadAcademyCertificate } from './academy-pdf';
     '[attr.aria-busy]': 'academy.resultsApi.saving()',
   },
   selector: 'cv-academy-assessment',
-  imports: [AcademyDate, FormsModule, RouterLink, AcademyMessage, AcademyImage, AcademyTimeline],
+  imports: [PageLoading, AcademyDate, FormsModule, RouterLink, AcademyMessage, AcademyImage, AcademyTimeline],
   templateUrl: './academy-assessment.html',
   styleUrls: [
     './academy-forms.css',

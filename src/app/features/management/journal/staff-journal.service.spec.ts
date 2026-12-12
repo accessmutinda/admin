@@ -249,6 +249,8 @@ describe('Staff portal journal connection', () => {
     fixture.detectChanges();
     TestBed.tick();
     await Promise.resolve();
+    expect(fixture.nativeElement.querySelector('cv-page-loading')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
     expect(request.mock.calls.some((call) => call[0].endsWith('/entry'))).toBe(false);
     finish({
       company_id: 'north',
@@ -261,9 +263,11 @@ describe('Staff portal journal connection', () => {
       can_export: true,
       external_delivery: false,
     });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(read).toBe(true);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(read).toBe(true);
+      expect(fixture.nativeElement.querySelector('cv-page-loading')).toBeNull();
+    });
     expect(request.mock.calls.filter((call) => call[0].includes('/options?'))).toHaveLength(1);
     fixture.destroy();
   });

@@ -40,8 +40,13 @@ export class StaffDashboardApi {
     this.companyRecord()?.scope === this.scope() ? this.companyRecord()!.company : null,
   );
   readonly loading = signal(false);
-  readonly error = signal('');
-  readonly code = signal('');
+  private readonly failure = signal<{ scope: string; message: string; code: string } | null>(null);
+  private readonly currentFailure = computed(() => {
+    const failure = this.failure();
+    return failure?.scope === this.scope() ? failure : null;
+  });
+  readonly error = computed(() => this.currentFailure()?.message ?? '');
+  readonly code = computed(() => this.currentFailure()?.code ?? '');
   private generation = 0;
   private active = false;
   private currentScope = this.scope();
@@ -114,8 +119,7 @@ export class StaffDashboardApi {
         this.generation++;
         this.raw.set(null);
         this.companyRecord.set(null);
-        this.error.set('');
-        this.code.set('');
+        this.failure.set(null);
         if (this.active) void this.load();
       });
     });
@@ -135,6 +139,7 @@ export class StaffDashboardApi {
     this.active = false;
     this.generation++;
     this.raw.set(null);
+    this.failure.set(null);
     this.loading.set(false);
   }
   metric(key: string) {
@@ -157,8 +162,7 @@ export class StaffDashboardApi {
     const scope = this.scope(),
       generation = ++this.generation;
     this.loading.set(true);
-    this.error.set('');
-    this.code.set('');
+    this.failure.set(null);
     try {
       const company = this.access.companyId();
       if (!company) throw Error('Select your company before opening the Staff Portal.');
@@ -187,12 +191,13 @@ export class StaffDashboardApi {
     } catch (error) {
       if (scope !== this.scope() || generation !== this.generation) return;
       this.raw.set(null);
-      this.code.set((error as any)?.code || 'unavailable');
-      this.error.set(
-        error instanceof Error
-          ? error.message
-          : 'Your dashboard could not be loaded. Please try again.',
-      );
+      this.failure.set({
+        scope,
+        code: (error as { code?: string } | null)?.code || 'unavailable',
+        message:
+          (error instanceof Error && error.message) ||
+          'Your dashboard could not be loaded. Please try again.',
+      });
     } finally {
       if (generation === this.generation) this.loading.set(false);
     }

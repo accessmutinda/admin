@@ -10,8 +10,8 @@
 @if (notice()) {
   <p class="portal-panel portal-panel-body" role="status">{{ notice() }}</p>
 }
-@if (loading() && !data()) {
-  <p class="portal-panel portal-panel-body" role="status">Loading your schedule…</p>
+@if (!data() && (loading() || !error())) {
+  <cv-page-loading url="/staff-portal/work" />
 }
 @if (data(); as work) {
   <div class="portal-grid">

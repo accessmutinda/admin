@@ -6,6 +6,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { PageLoading } from '../../../shared/layouts/page-loading';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
@@ -18,6 +19,7 @@ import { PortalService } from './portal.service';
     AcademyPortalSummary,
     DatePipe,
     FormsModule,
+    PageLoading,
     RouterLink,
     MatSelectModule,
     CvSelect,

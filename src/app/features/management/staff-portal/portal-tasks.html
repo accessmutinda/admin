@@ -1,39 +1,28 @@
-@if (portal.journal.staffPortal && !portal.journal.staffReady()) {
-  <section
-    class="portal-panel"
-    role="status"
-    [attr.aria-busy]="portal.journal.staffLoading()"
-    aria-labelledby="staff-task-state"
-  >
+@if (
+  portal.journal.staffPortal &&
+  !portal.journal.staffReady() &&
+  (portal.journal.staffLoading() || !portal.journal.staffError())
+) {
+  <cv-page-loading url="/staff-portal/tasks" />
+} @else if (portal.journal.staffPortal && !portal.journal.staffReady()) {
+  <section class="portal-panel">
     <div class="portal-panel-body">
-      <h1 id="staff-task-state">
-        <span class="material-symbols-outlined" aria-hidden="true">{{
-          portal.journal.staffLoading() ? 'assignment' : 'lock_person'
-        }}</span>
+      <h1>
+        <span class="material-symbols-outlined" aria-hidden="true">lock_person</span>
         {{
-          portal.journal.staffLoading()
-            ? 'Loading your staff tasks'
-            : portal.journal.staffCode() === 'staff_inactive'
-              ? 'Your staff record is inactive'
-              : portal.journal.staffCode() === 'staff_not_linked'
-                ? 'Link your staff account to continue'
-                : 'Your staff tasks are unavailable'
+          portal.journal.staffCode() === 'staff_inactive'
+            ? 'Your staff record is inactive'
+            : portal.journal.staffCode() === 'staff_not_linked'
+              ? 'Link your staff account to continue'
+              : 'Your staff tasks are unavailable'
         }}
       </h1>
-      <p [attr.role]="portal.journal.staffError() ? 'alert' : null">
-        {{
-          portal.journal.staffLoading()
-            ? 'We are checking your staff account and loading your tasks.'
-            : portal.journal.staffError()
-        }}
-      </p>
-      @if (!portal.journal.staffLoading()) {
-        <div class="portal-form-actions">
-          <button class="button primary" type="button" (click)="retryStaff()">Try again</button
-          ><a class="button" routerLink="/account/security">Account &amp; support</a
-          ><a class="button" routerLink="/staff-portal/dashboard">Back to staff dashboard</a>
-        </div>
-      }
+      <p role="alert">{{ portal.journal.staffError() }}</p>
+      <div class="portal-form-actions">
+        <button class="button primary" type="button" (click)="retryStaff()">Try again</button>
+        <a class="button" routerLink="/account/security">Account &amp; support</a>
+        <a class="button" routerLink="/staff-portal/dashboard">Back to staff dashboard</a>
+      </div>
     </div>
   </section>
 } @else if (!portal.journal.allowed()) {
@@ -43,6 +32,12 @@
     viewPermission="Read journal tasks"
     permissionsTitle="Journal task access"
   />
+} @else if (
+  portal.journal.staffTasks &&
+  !portal.journal.ready() &&
+  (portal.journal.loading() || !portal.journal.error())
+) {
+  <cv-page-loading url="/staff-portal/tasks" />
 } @else {
   <div class="page-heading">
     <div>

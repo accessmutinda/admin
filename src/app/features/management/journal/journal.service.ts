@@ -62,6 +62,10 @@ export class JournalService {
   readonly staffLoading = signal(false);
   readonly staffError = signal('');
   readonly staffCode = signal('');
+  private readonly loadedJournalScope = signal<string | null>(null);
+  readonly initialJournalLoadPending = computed(
+    () => this.loadedJournalScope() !== this.scope() && (this.loading() || !this.error()),
+  );
   private staffGeneration = 0;
   private staffPending?: { scope: string; promise: Promise<void> };
   readonly auth = inject(AuthService);
@@ -355,6 +359,7 @@ export class JournalService {
     this.staffError.set('');
     this.staffCode.set('');
     this.generation++;
+    this.loadedJournalScope.set(null);
     this.detailGeneration++;
     this.optionGeneration++;
     this.optionsClientId = '';
@@ -534,7 +539,10 @@ export class JournalService {
         this.error.set(error instanceof Error ? error.message : 'The journal could not be loaded.');
       }
     } finally {
-      if (this.current(scope) && generation === this.generation) this.loading.set(false);
+      if (this.current(scope) && generation === this.generation) {
+        if (this.ready()) this.loadedJournalScope.set(scope);
+        this.loading.set(false);
+      }
     }
   }
   private async refreshStaffTasks() {

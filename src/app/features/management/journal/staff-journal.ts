@@ -1,3 +1,4 @@
+import { PageLoading } from '../../../shared/layouts/page-loading';
 import { CompanyDatePipe } from '../../../shared/pipes/company-date.pipe';
 import {
   Component,
@@ -22,6 +23,7 @@ import { JournalEntry } from './journal.models';
 @Component({
   selector: 'cv-staff-journal',
   imports: [
+    PageLoading,
     CompanyDatePipe,
     FormsModule,
     MatSelectModule,

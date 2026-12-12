@@ -1,39 +1,24 @@
-@if (!portal.staffReady() || !portal.ready() || detailLoading()) {
-  <section
-    class="portal-panel"
-    role="status"
-    [attr.aria-busy]="portal.loading() || detailLoading()"
-    aria-labelledby="staff-concern-state"
-  >
+@if (detailLoading() || (!portal.ready() && (portal.loading() || !portal.error()))) {
+  <cv-page-loading url="/staff-portal/concerns" />
+} @else if (!portal.ready()) {
+  <section class="portal-panel">
     <div class="portal-panel-body">
-      <h1 id="staff-concern-state">
-        <span class="material-symbols-outlined" aria-hidden="true">{{
-          portal.loading() || detailLoading() ? 'health_and_safety' : 'lock_person'
-        }}</span>
+      <h1>
+        <span class="material-symbols-outlined" aria-hidden="true">lock_person</span>
         {{
-          portal.loading() || detailLoading()
-            ? 'Loading your staff concerns'
-            : portal.code() === 'staff_inactive'
-              ? 'Your staff record is inactive'
-              : portal.code() === 'staff_not_linked'
-                ? 'Link your staff account to continue'
-                : 'Your staff concerns are unavailable'
+          portal.code() === 'staff_inactive'
+            ? 'Your staff record is inactive'
+            : portal.code() === 'staff_not_linked'
+              ? 'Link your staff account to continue'
+              : 'Your staff concerns are unavailable'
         }}
       </h1>
-      <p [attr.role]="portal.error() ? 'alert' : null">
-        {{
-          portal.loading() || detailLoading()
-            ? 'We are checking your staff account and loading your concerns.'
-            : portal.error()
-        }}
-      </p>
-      @if (!(portal.loading() || detailLoading())) {
-        <div class="portal-form-actions">
-          <button class="button primary" type="button" (click)="portal.load()">Try again</button
-          ><a class="button" routerLink="/account/security">Account &amp; support</a
-          ><a class="button" routerLink="/staff-portal/dashboard">Back to staff dashboard</a>
-        </div>
-      }
+      <p role="alert">{{ portal.error() }}</p>
+      <div class="portal-form-actions">
+        <button class="button primary" type="button" (click)="portal.load()">Try again</button>
+        <a class="button" routerLink="/account/security">Account &amp; support</a>
+        <a class="button" routerLink="/staff-portal/dashboard">Back to staff dashboard</a>
+      </div>
     </div>
   </section>
 } @else {

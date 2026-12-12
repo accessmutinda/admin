@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PageLoading } from '../../../shared/layouts/page-loading';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import { ApiError } from '../../../core/auth/auth-api';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -38,7 +39,7 @@ type VisitPosition = { latitude: number; longitude: number; accuracyMetres?: num
 
 @Component({
   selector: 'cv-portal-work',
-  imports: [RouterLink],
+  imports: [PageLoading, RouterLink],
   templateUrl: './portal-work.html',
   styleUrls: ['./portal-ui.css', './portal-work.css'],
   host: { class: 'module-page operations-page portal-work' },

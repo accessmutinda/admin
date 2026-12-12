@@ -1,3 +1,4 @@
+import { PageLoading } from '../../../shared/layouts/page-loading';
 import { CompanyDatePipe } from '../../../shared/pipes/company-date.pipe';
 import { Component, computed, inject, signal, effect, untracked, DestroyRef } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -12,7 +13,7 @@ import { JournalAttachment } from '../journal/journal.models';
 import { PortalEvidence } from './portal-evidence';
 @Component({
   selector: 'cv-portal-concerns',
-  imports: [CompanyDatePipe, DatePipe, FormsModule, RouterLink, MatSelectModule, CvSelect, PortalEvidence],
+  imports: [PageLoading, CompanyDatePipe, DatePipe, FormsModule, RouterLink, MatSelectModule, CvSelect, PortalEvidence],
   templateUrl: './portal-concerns.html',
   styleUrls: ['./portal-ui.css', './portal-forms.css', './portal-concerns.css'],
 })

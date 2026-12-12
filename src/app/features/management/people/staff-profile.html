@@ -7,14 +7,15 @@
   <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
   <span aria-current="page">{{ person()?.name || 'Staff record' }}</span>
 </nav>
-@if (staffApi.loading() && !person()) {
-  <cv-page-loading
-    [url]="section === 'availability' ? '/manage/leave' : '/manage/people/onboarding'"
-  />
-} @else if (staffApi.error() && !person()) {
-  <cv-company-unavailable [message]="staffApi.error()" (retry)="staffApi.load(id)" />
-}
-@if (person(); as p) {
+@if (!person()) {
+  @if (staffApi.loading() || !staffApi.error()) {
+    <cv-page-loading
+      [url]="section === 'availability' ? '/manage/leave' : '/manage/people/onboarding'"
+    />
+  } @else {
+    <cv-company-unavailable [message]="staffApi.error()" (retry)="staffApi.load(id)" />
+  }
+} @else if (person(); as p) {
   <div class="hr-heading">
     <div>
       <h1>
@@ -2384,14 +2385,6 @@
       </section>
     }
   }
-} @else {
-  <section class="hr-panel">
-    <div class="hr-empty">
-      <h1>Staff record unavailable</h1>
-      <p>This employee is not available in the selected company.</p>
-      <a class="hr-button" routerLink="/manage/people/staff">Return to Staff Directory</a>
-    </div>
-  </section>
 }
 
 @if (preview(); as doc) {

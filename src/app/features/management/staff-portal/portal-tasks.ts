@@ -1,3 +1,4 @@
+import { PageLoading } from '../../../shared/layouts/page-loading';
 import { CompanyDatePipe, companyDateKey } from '../../../shared/pipes/company-date.pipe';
 import { Component, computed, inject, signal, DestroyRef, effect, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -14,6 +15,7 @@ import { PortalEvidence } from './portal-evidence';
 @Component({
   selector: 'cv-portal-tasks',
   imports: [
+    PageLoading,
     AccessRequired,
     CompanyDatePipe,
     DatePipe,

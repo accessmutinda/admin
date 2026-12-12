@@ -1,3 +1,4 @@
+import { PageLoading } from '../../../../shared/layouts/page-loading';
 import { AcademyRefreshersApi } from './academy-refreshers-api.service';
 import { AcademyTrainingRecordApi } from './academy-training-record-api.service';
 import { AcademyMyAssessmentsApi } from './academy-my-assessments-api.service';
@@ -39,6 +40,7 @@ import { downloadAcademyCertificate } from './academy-pdf';
   },
   selector: 'cv-academy-learner',
   imports: [
+    PageLoading,
     AcademyDate,
     NgTemplateOutlet,
     FormsModule,

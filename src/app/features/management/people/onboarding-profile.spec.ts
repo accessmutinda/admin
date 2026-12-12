@@ -95,6 +95,22 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('keeps the skeleton visible without flashing an unavailable staff record', async () => {
+    const { request } = setupProfile();
+    let finish!: (value: StaffOnboarding) => void;
+    request.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('cv-page-loading')).not.toBeNull();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    expect(page.textContent).not.toContain('Staff record unavailable');
+    finish(profile());
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(page.querySelector('cv-page-loading')).toBeNull();
+    expect(page.querySelector('h1')?.textContent?.trim()).toBe('Staff Profile');
+  });
+
   it('shows the onboarding stage, progress and the saved next task at the top', async () => {
     setupProfile();
     const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
