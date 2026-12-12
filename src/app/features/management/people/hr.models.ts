@@ -185,7 +185,6 @@ export const STAFF_STEPS = [
 export const STAFF_TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'tasks', label: 'Tasks & Actions' },
-  { key: 'personal', label: 'Personal Details' },
   { key: 'employment', label: 'Employment & Recruitment' },
   { key: 'compliance', label: 'Compliance' },
   { key: 'availability', label: 'Availability & Leave' },

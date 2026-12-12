@@ -297,7 +297,9 @@
                   <span class="material-symbols-outlined" aria-hidden="true">person</span>Personal
                   Details
                 </h2>
-                <a [routerLink]="['/manage/people/staff', id, 'personal']">Edit</a>
+                <a [routerLink]="['/manage/people/staff', id, 'personal']" [queryParams]="{ edit: true }"
+                  >Edit</a
+                >
               </div>
               <div class="hr-panel-body">
                 <dl class="hr-detail">
@@ -438,7 +440,9 @@
                     <span class="material-symbols-outlined" aria-hidden="true">directions_car</span
                     >Driver & Transport
                   </h2>
-                  <a [routerLink]="['/manage/people/staff', id, 'personal']">Edit</a>
+                  <a [routerLink]="['/manage/people/staff', id, 'personal']" [queryParams]="{ edit: true }"
+                    >Edit</a
+                  >
                 </div>
                 <div class="hr-panel-body">
                   <dl class="hr-detail">
@@ -466,7 +470,9 @@
                   <span class="material-symbols-outlined" aria-hidden="true">groups</span>Emergency
                   Contact
                 </h2>
-                <a [routerLink]="['/manage/people/staff', id, 'personal']">Edit</a>
+                <a [routerLink]="['/manage/people/staff', id, 'personal']" [queryParams]="{ edit: true }"
+                  >Edit</a
+                >
               </div>
               <div class="hr-panel-body">
                 <dl class="hr-detail">
