@@ -2536,35 +2536,3 @@
     </section>
   </div>
 }
-
-@if (preview(); as doc) {
-  <div class="modal-backdrop" (click)="closePreview()">
-    <section
-      class="hr-preview hr-panel"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="hr-preview-title"
-      cdkTrapFocus
-      [cdkTrapFocusAutoCapture]="true"
-      (keydown.escape)="closePreview()"
-      (click)="$event.stopPropagation()"
-    >
-      <div class="hr-panel-head">
-        <h2 id="hr-preview-title">{{ doc.name }}</h2>
-        <button class="hr-button" (click)="closePreview()">Close preview</button>
-      </div>
-      <div class="hr-panel-body">
-        @if (doc.type.startsWith('image/')) {
-          <img [src]="doc.url" [alt]="doc.name" style="max-width: 100%; max-height: 70vh" />
-        } @else {
-          <iframe
-            [src]="doc.safeUrl"
-            [title]="doc.name"
-            referrerpolicy="no-referrer"
-            style="width: 100%; height: 65vh; border: 0"
-          ></iframe>
-        }
-      </div>
-    </section>
-  </div>
-}

@@ -27,7 +27,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { A11yModule } from '@angular/cdk/a11y';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -35,6 +35,7 @@ import { Router, RouterLink, ActivatedRoute } from '@angular/router';
 import { HrService } from './hr.service';
 import { StaffFields } from './staff-fields';
 import { StaffDocumentType } from './staff-document-type';
+import { StaffDocumentPreview } from './staff-document-preview';
 import { STAFF_TABS, StaffCheck } from './hr.models';
 import { Person, StaffDocument } from '../shared/management.store';
 import { staffRecord, checkState, dateValid } from './hr.models';
@@ -85,13 +86,8 @@ export class StaffProfile {
   private reviewKey = crypto.randomUUID();
   private leaveKey = crypto.randomUUID();
   protected readonly hr = inject(HrService);
-  private readonly sanitizer = inject(DomSanitizer);
-  protected readonly preview = signal<{
-    url: string;
-    safeUrl: SafeResourceUrl;
-    type: string;
-    name: string;
-  } | null>(null);
+  private readonly dialog = inject(MatDialog);
+  private preview: MatDialogRef<StaffDocumentPreview> | undefined;
   constructor() {
     if (
       this.section === 'reviews' ||
@@ -1351,31 +1347,26 @@ export class StaffProfile {
       this.busy.set(false);
     }
   }
-  protected async previewDocument(id: string): Promise<void> {
+  protected previewDocument(id: string): void {
     const d = this.documents().find((doc) => doc.id === id);
     if (!d) return;
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(d.type)) {
       this.notice.set('Use Download to open this document in its supported application.');
       return;
     }
-    try {
-      const blob = await this.staffApi.file(id);
-      this.closePreview();
-      const url = URL.createObjectURL(blob);
-      this.preview.set({
-        url,
-        safeUrl: this.sanitizer.bypassSecurityTrustResourceUrl(url),
-        type: d.type,
-        name: d.name,
-      });
-    } catch (error) {
-      this.error.set(this.staffApi.message(error));
-    }
+    this.openPreview(d.id, d.name, d.type);
   }
-  protected closePreview(): void {
-    const p = this.preview();
-    if (p) URL.revokeObjectURL(p.url);
-    this.preview.set(null);
+  protected openPreview(id: string, name: string, type = 'application/pdf'): void {
+    this.closePreview();
+    this.preview = this.dialog.open(StaffDocumentPreview, {
+      width: '920px',
+      maxWidth: '94vw',
+      data: { name, type, load: () => this.staffApi.file(id) },
+    });
+  }
+  private closePreview(): void {
+    this.preview?.close();
+    this.preview = undefined;
   }
   protected async download(id: string): Promise<void> {
     const d = this.documents().find((doc) => doc.id === id);
