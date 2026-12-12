@@ -48,6 +48,56 @@
 .hr-form .span-3 {
   grid-column: span 2;
 }
+.hr-evidence-card .hr-panel-head {
+  align-items: center;
+  min-height: 0;
+  padding-bottom: 0;
+}
+.hr-evidence-card .hr-panel-body {
+  padding-top: 4px;
+  padding-bottom: 8px;
+}
+.hr-evidence-form {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 0.75fr) minmax(0, 0.75fr) auto;
+  align-items: end;
+  gap: 6px 10px;
+}
+.hr-evidence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.hr-evidence-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.hr-evidence-form input[type='file'] {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  font: 400 11px/32px var(--font-sans);
+  color: #123352;
+}
+.hr-evidence-form input[type='file']::file-selector-button {
+  height: 24px;
+  margin-right: 8px;
+  border: 1px solid #dfe6eb;
+  border-radius: 5px;
+  background: #fff;
+  color: #16375b;
+  font: 700 11px/1 var(--font-sans);
+  cursor: pointer;
+}
+@media (max-width: 980px) {
+  .hr-evidence-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hr-evidence-actions,
+  .hr-evidence-note {
+    grid-column: 1 / -1;
+  }
+}
 .hr-panel-head h2 {
   display: flex;
   align-items: center;

@@ -977,13 +977,13 @@
     @if (section === 'compliance') {
       @if (selectedEvidenceCheck(); as check) {
         @for (current of [check]; track current.id) {
-          <section class="hr-panel" aria-labelledby="staff-check-evidence-title">
+          <section class="hr-panel hr-evidence-card" aria-labelledby="staff-check-evidence-title">
             <header class="hr-panel-head">
               <h2 #evidenceHeading tabindex="-1" id="staff-check-evidence-title">{{ current.title }} evidence</h2>
               <span class="hr-badge">{{ checkState(current) }}</span>
             </header>
             @if (canEdit()) {
-              <div class="hr-panel-body hr-form">
+              <div class="hr-panel-body hr-form hr-evidence-form">
                 <label>
                   Upload evidence
                   <input
@@ -1008,16 +1008,6 @@
                     }
                   </mat-select>
                 </label>
-                @if (staffApi.access.can('people', staffApi.area(), 'export')) {
-                  <div class="hr-actions wide">
-                    <button
-                      type="button"
-                      class="hr-button"
-                      [disabled]="busy() || uploadBusy() || !evidenceChoice.value"
-                      (click)="download(evidenceChoice.value)"
-                    >Download selected evidence</button>
-                  </div>
-                }
                 @if (staffApi.value()?.capabilities?.approve) {
                   <label>
                     Completion date
@@ -1028,13 +1018,21 @@
                     Renewal date
                     <input #renewalDate type="date" [value]="current.expiry" />
                   </label>
-                  <div class="hr-actions wide">
+                  <div class="hr-evidence-actions">
+                    @if (staffApi.access.can('people', staffApi.area(), 'export')) {
+                      <button
+                        type="button"
+                        class="hr-button"
+                        [disabled]="busy() || uploadBusy() || !evidenceChoice.value"
+                        (click)="download(evidenceChoice.value)"
+                      >Download</button>
+                    }
                     <button
                       type="button"
                       class="hr-button"
                       [disabled]="busy() || uploadBusy() || !evidenceChoice.value || evidenceChoice.value === current.documentId"
                       (click)="attachCheckEvidence(current, evidenceChoice.value)"
-                    >Attach evidence</button>
+                    >Attach</button>
                     <button
                       type="button"
                       class="hr-button primary"
@@ -1043,19 +1041,27 @@
                     >Verify check</button>
                   </div>
                 } @else {
-                  <div class="hr-actions wide">
+                  <div class="hr-evidence-actions">
+                    @if (staffApi.access.can('people', staffApi.area(), 'export')) {
+                      <button
+                        type="button"
+                        class="hr-button"
+                        [disabled]="busy() || uploadBusy() || !evidenceChoice.value"
+                        (click)="download(evidenceChoice.value)"
+                      >Download</button>
+                    }
                     <button
                       type="button"
                       class="hr-button primary"
                       [disabled]="busy() || uploadBusy() || !evidenceChoice.value || evidenceChoice.value === current.documentId"
                       (click)="attachCheckEvidence(current, evidenceChoice.value)"
-                    >Attach evidence</button>
+                    >Attach</button>
                   </div>
                 }
                 @if (uploadBusy()) {
-                  <p class="hr-muted wide" role="status">Uploading and checking evidence…</p>
+                  <p class="hr-muted hr-evidence-note" role="status">Uploading and checking evidence…</p>
                 } @else {
-                  <p class="hr-muted wide">PDF, JPG, PNG, DOC or DOCX up to 1 MB. An authorised reviewer verifies the check after reviewing the evidence.</p>
+                  <p class="hr-muted hr-evidence-note">PDF, JPG, PNG, DOC or DOCX up to 1 MB. An authorised reviewer verifies the check after reviewing the evidence.</p>
                 }
               </div>
             }
@@ -1544,6 +1550,17 @@
                             staffApi.value()?.capabilities?.['approve'] && d.status !== 'Verified'
                           ) {
                             <button class="hr-button" (click)="verifyDocument(d.id)">Verify</button>
+                          }
+                          @if (canEdit() && !d.sourceCertificateId) {
+                            <button
+                              class="hr-button"
+                              type="button"
+                              [disabled]="busy() || uploadBusy()"
+                              [attr.aria-label]="'Delete ' + d.name"
+                              (click)="deleteDocument(d.id)"
+                            >
+                              Delete
+                            </button>
                           }
                         </div>
                       </td>

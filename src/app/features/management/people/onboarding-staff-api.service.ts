@@ -350,6 +350,11 @@ export class OnboardingStaffApi {
     if (!person) throw Error('Reload this staff record.');
     await this.mutate(person.id, `${this.filePath()}/${id}/verify`, {}, 'POST');
   }
+  async removeDocument(id: string): Promise<void> {
+    const person = this.person();
+    if (!person) throw Error('Reload this staff record.');
+    await this.mutate(person.id, `${this.filePath()}/${id}/remove`, {}, 'POST');
+  }
   async activate(id: string, etag: string): Promise<void> {
     const localDate = this.localDate();
     if (!localDate) throw Error('Reload the onboarding record before activation.');

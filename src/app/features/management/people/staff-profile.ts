@@ -1333,6 +1333,29 @@ export class StaffProfile {
       p.hr!.requests = p.hr!.requests.map((r) => (r.id === id ? { ...r, status: 'Fulfilled' } : r));
     }, 'Document request fulfilled');
   }
+  protected async deleteDocument(id: string): Promise<void> {
+    const document = this.documents().find((doc) => doc.id === id);
+    if (
+      !document ||
+      document.sourceCertificateId ||
+      !this.canEdit() ||
+      this.busy() ||
+      this.uploadBusy()
+    )
+      return;
+    if (!window.confirm(`Delete ${document.name}? This removes it from the staff record.`)) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.staffApi.removeDocument(id);
+      this.closePreview();
+      this.notice.set('Document deleted.');
+    } catch (error) {
+      this.error.set(this.staffApi.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   protected async verifyDocument(id: string): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);

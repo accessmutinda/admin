@@ -63,6 +63,12 @@ describe('Staff document classification', () => {
       capabilities: { edit: true, approve: true, personal: true },
     };
     request = vi.fn(async (_path, body, method) => {
+      if (method === 'POST' && String(_path).endsWith('/remove')) {
+        const id = String(_path).split('/').at(-2);
+        const person = structuredClone(state.person);
+        person.documents = person.documents!.filter((doc) => doc.id !== id);
+        state = { ...state, person, version: state.version + 1, etag: `"v${state.version + 1}"` };
+      }
       if (method === 'PATCH') {
         const updates = body.documents as { id: string; category: string }[];
         const person = structuredClone(state.person);
@@ -204,6 +210,27 @@ describe('Staff document classification', () => {
     editable = false;
     const harness = await open();
     expect(harness.routeNativeElement!.querySelector('cv-staff-document-type')).toBeNull();
+    expect(
+      harness.routeNativeElement!.querySelector('[aria-label="Delete signed-contract.pdf"]'),
+    ).toBeNull();
+  });
+  it('deletes an uploaded document and leaves academy certificates', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const harness = await open();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('[aria-label="Delete Academy certificate"]')).toBeNull();
+    page.querySelector<HTMLButtonElement>('[aria-label="Delete signed-contract.pdf"]')!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const call = request.mock.calls.find((entry) => String(entry[0]).endsWith('/remove'));
+    expect(call?.[0]).toBe(
+      '/companies/north/staff/staff-1/workforce-compliance/files/file-1/remove',
+    );
+    expect(call?.[2]).toBe('POST');
+    expect(page.textContent).toContain('Document deleted.');
+    expect(page.textContent).not.toContain('signed-contract.pdf');
+    expect(page.textContent).toContain('Academy certificate');
+    confirm.mockRestore();
   });
   it('uploads a generic document before asking for its type', async () => {
     const harness = await open();
