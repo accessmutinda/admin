@@ -96,6 +96,50 @@ function setupProfile(response = profile()) {
 }
 
 describe('Existing onboarding profile editor', () => {
+  it('previews the latest linked PDF only on checks with uploaded evidence', async () => {
+    const saved = profile();
+    const person = saved.person as ReturnType<typeof newStaff>;
+    const check = person.hr!.checks.find((row) => row.title === 'Right to work')!;
+    check.documentId = 'older-proof';
+    check.previewPdf = { id: 'replacement-proof', name: 'Current proof.pdf' };
+    const { request } = setupProfile(saved);
+    request.mockImplementation(async (path) =>
+      path.endsWith('/download')
+        ? new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+        : structuredClone(saved),
+    );
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:current-proof');
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    try {
+      const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/compliance');
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      const buttons = harness.routeNativeElement!.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label^="Preview PDF"]',
+      );
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].getAttribute('aria-label')).toBe('Preview PDF for Right to work');
+      buttons[0].click();
+      await vi.waitFor(() => {
+        harness.detectChanges();
+        const dialog = document.querySelector('mat-dialog-container');
+        expect(dialog?.querySelector('iframe')?.title).toBe('Current proof.pdf');
+      });
+      expect(request).toHaveBeenCalledWith(
+        '/companies/north/staff/staff-1/workforce-compliance/files/replacement-proof/download',
+        undefined,
+        undefined,
+        undefined,
+        'blob',
+      );
+      document.querySelector<HTMLButtonElement>('mat-dialog-container [mat-dialog-close]')!.click();
+      await vi.waitFor(() => expect(revokeUrl).toHaveBeenCalledWith('blob:current-proof'));
+    } finally {
+      createUrl.mockRestore();
+      revokeUrl.mockRestore();
+    }
+  });
+
   it('opens only the selected compliance check and saves only changes to that row', async () => {
     const saved = profile();
     const person = saved.person as ReturnType<typeof newStaff>;

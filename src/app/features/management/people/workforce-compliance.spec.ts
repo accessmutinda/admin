@@ -93,7 +93,48 @@ describe('Workforce compliance integration', () => {
         .querySelector('[aria-label="Edit DBS check for Alex Worker"]')
         ?.getAttribute('href'),
     ).toBe('/manage/people/staff/staff-1/compliance?editCheck=check-1');
+    expect(harness.routeNativeElement!.querySelector('button[aria-label^="Preview PDF"]')).toBeNull();
     expect(harness.routeNativeElement!.textContent).toContain('17');
+  });
+  it('opens the newest linked PDF in place in the compliance register', async () => {
+    const saved = page();
+    const row = saved.results[0];
+    request.mockImplementation(async (path) =>
+      path.endsWith('/download')
+        ? new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+        : {
+            ...saved,
+            results: [{
+              ...row,
+              evidence: { id: 'previous-proof', name: 'Previous proof.pdf' },
+              check: { ...row.check, previewPdf: { id: 'new-proof', name: 'New proof.pdf' } },
+            }],
+          },
+    );
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:new-proof');
+    try {
+      const harness = await RouterTestingHarness.create('/manage/people/compliance');
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      harness.routeNativeElement!
+        .querySelector<HTMLButtonElement>('[aria-label="Preview PDF for DBS check for Alex Worker"]')!
+        .click();
+      await vi.waitFor(() => {
+        harness.detectChanges();
+        expect(document.querySelector<HTMLIFrameElement>('mat-dialog-container iframe')?.title).toBe(
+          'New proof.pdf',
+        );
+      });
+      expect(request).toHaveBeenCalledWith(
+        '/companies/north/staff/staff-1/workforce-compliance/files/new-proof/download',
+        undefined,
+        undefined,
+        undefined,
+        'blob',
+      );
+    } finally {
+      createUrl.mockRestore();
+    }
   });
   it('asks the backend for the next page and preserves active filters', async () => {
     const harness = await RouterTestingHarness.create(

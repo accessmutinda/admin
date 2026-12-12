@@ -1,13 +1,15 @@
 import { CardTonePipe } from '../../../shared/ui/card-tone.pipe';
-import { Component, computed, effect, untracked, inject } from '@angular/core';
+import { Component, DestroyRef, computed, effect, untracked, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatSelectModule } from '@angular/material/select';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { CvSelect } from '../../../shared/ui/select';
 import { WorkforceComplianceApi } from './workforce-compliance-api.service';
 import { CompanyUnavailable } from '../shared/company-unavailable';
 import { PageLoading } from '../../../shared/layouts/page-loading';
+import { StaffDocumentPreview } from './staff-document-preview';
 
 @Component({
   selector: 'cv-hr-compliance',
@@ -28,6 +30,8 @@ export class HrCompliance {
   protected readonly api = inject(WorkforceComplianceApi);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
+  private preview: MatDialogRef<StaffDocumentPreview> | undefined;
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
@@ -50,8 +54,18 @@ export class HrCompliance {
       const query = this.query();
       this.api.scope();
       untracked(() => {
+        this.preview?.close();
         void this.api.load(query);
       });
+    });
+    inject(DestroyRef).onDestroy(() => this.preview?.close());
+  }
+  protected previewEvidence(staffId: string, pdf: { id: string; name: string }): void {
+    this.preview?.close();
+    this.preview = this.dialog.open(StaffDocumentPreview, {
+      width: '920px',
+      maxWidth: '94vw',
+      data: { name: pdf.name, type: 'application/pdf', load: () => this.api.evidenceFile(staffId, pdf.id) },
     });
   }
   protected readonly types = computed(() => this.api.page()?.meta.types ?? []);

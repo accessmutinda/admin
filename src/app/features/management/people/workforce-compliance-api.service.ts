@@ -99,4 +99,16 @@ export class WorkforceComplianceApi {
       this.exportBusy.set(false);
     }
   }
+  async evidenceFile(staffId: string, fileId: string): Promise<Blob> {
+    const scope = this.scope();
+    const blob = await this.auth.api<Blob>(
+      `/companies/${this.companyId()}/staff/${staffId}/workforce-compliance/files/${fileId}/download`,
+      undefined,
+      undefined,
+      undefined,
+      'blob',
+    );
+    if (scope !== this.scope()) throw Error('The workspace changed during preview.');
+    return blob;
+  }
 }

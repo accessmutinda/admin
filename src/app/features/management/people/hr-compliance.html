@@ -167,6 +167,14 @@
                 [queryParams]="{ evidenceFor: row.check.id }"
                 >{{ row.evidence?.name || 'Attach evidence' }}</a
               >
+              @if (row.evidence && row.check.previewPdf && api.access.can('people', 'compliance', 'export')) {
+                <button
+                  type="button"
+                  class="hr-button"
+                  [attr.aria-label]="'Preview PDF for ' + row.check.title + ' for ' + row.person.name"
+                  (click)="previewEvidence(row.person.id, row.check.previewPdf)"
+                >Preview PDF</button>
+              }
             </td>
             <td>
               <a

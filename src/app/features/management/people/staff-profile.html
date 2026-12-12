@@ -1105,6 +1105,14 @@
                   <td>{{ c.reviewer || 'Not recorded' }}</td>
                   <td>
                     @if (c.documentId) {
+                      @if (c.previewPdf && staffApi.access.can('people', staffApi.area(), 'export')) {
+                        <button
+                          type="button"
+                          class="hr-button"
+                          [attr.aria-label]="'Preview PDF for ' + c.title"
+                          (click)="openPreview(c.previewPdf.id, c.previewPdf.name)"
+                        >Preview PDF</button>
+                      }
                       <button class="hr-button" (click)="download(c.documentId)">
                         Download evidence
                       </button>

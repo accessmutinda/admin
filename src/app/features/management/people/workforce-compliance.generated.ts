@@ -24,6 +24,10 @@ export type WorkforceCompliancePage = {
       expiry: string;
       reviewer: string;
       documentId: string;
+      previewPdf?: {
+        id: string;
+        name: string;
+      } | null;
       note: string;
     };
     evidence: {
