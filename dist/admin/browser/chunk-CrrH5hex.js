@@ -1,1 +1,0 @@
-import"./chunk-CDM6TY9Z.js";import"./chunk-JzfvVII4.js";import"./chunk-CmJmEQ1w.js";import"./chunk-BfeC2KC6.js";import"./chunk-Ba2AYlJe.js";import"./chunk-CPN3chGz.js";import"./chunk-jZGecQOf.js";import"./chunk-CbyESpGQ.js";import"./chunk-uiEodF4g.js";import{n as ve,t as Ce}from"./chunk-XEJ8rhJr.js";import"./chunk-B_vysyUt.js";export{ve as ACADEMY_ADMIN_ROUTES};
