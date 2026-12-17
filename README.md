@@ -4,7 +4,7 @@ Web admin console for CareVerity, a care management platform. This build covers 
 administration, recruitment, employee onboarding, compliance, training, rota,
 payroll, the Live ECM board, supervisor assessments, quality assurance and the inspector portal.
 
-Authentication calls `https://care.neuraledge.co.ke/api/v1` directly.
+Authentication calls `` directly.
 Update `API_BASE` in `src/app/core/auth/auth-api.ts` when the API host changes.
 Requests include credentials.
 The backend must allow the frontend origin through credentialed CORS, trust it for

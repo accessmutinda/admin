@@ -1,6 +1,6 @@
 {
   "/api/**": {
-    "target": "https://api.careverity.co.uk",
+    "target": "https://care.neuraledge.co.ke",
     "secure": true,
     "changeOrigin": true
   }
