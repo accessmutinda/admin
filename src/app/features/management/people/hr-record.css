@@ -230,6 +230,73 @@
 .hr-profile-actions .hr-button > .material-symbols-outlined {
   font-size: 15px;
 }
+.hr-checklist {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hr-checklist-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--hr-text, #172739);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+.hr-checklist-item:is(a, button):hover {
+  background: #f1f5f9;
+}
+.hr-checklist-item:focus-visible {
+  outline: 2px solid #08788a;
+  outline-offset: 1px;
+}
+.hr-checklist-icon {
+  font-size: 19px;
+  line-height: 1;
+  color: #526478;
+}
+.hr-checklist-completed .hr-checklist-icon {
+  color: #14784c;
+}
+.hr-checklist-copy {
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.hr-checklist-copy small {
+  color: #526478;
+}
+.hr-checklist-blocked {
+  cursor: help;
+  background: #f7f8fa;
+  color: #586575;
+}
+.hr-checklist-dependents {
+  margin-inline-start: 15px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px dotted #8393a5;
+}
+.hr-checklist-dependents > li {
+  position: relative;
+}
+.hr-checklist-dependents > li::before {
+  position: absolute;
+  inset-block-start: 15px;
+  inset-inline-start: -14px;
+  width: 14px;
+  border-block-start: 1px dotted #8393a5;
+  content: '';
+}
 .hr-compliance-line {
   display: flex;
   align-items: center;
@@ -364,6 +431,9 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+  .hr-record-sidebar.hr-onboarding-sidebar {
+    grid-template-columns: 1fr;
   }
   .hr-profile-stats.eight-stats,
   .hr-profile-stats.five-stats {

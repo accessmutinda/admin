@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatSelectHarness } from '@angular/material/select/testing';
+import { MatTooltipHarness } from '@angular/material/tooltip/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { StaffProfile } from './staff-profile';
 import { HrService } from './hr.service';
@@ -419,6 +420,47 @@ describe('Existing onboarding profile editor', () => {
     expect(links).toHaveLength(2);
     for (const link of links)
       expect(link.getAttribute('href')).toBe('/manage/people/staff/staff-1/compliance?evidenceFor=right-to-work');
+  });
+
+  it('places the checklist under Quick Actions and unlocks a dependent task when its prerequisite is complete', async () => {
+    const saved = profile();
+    const person = saved.person as ReturnType<typeof newStaff>;
+    person.hr!.induction = [
+      { id: 'scheduled', title: 'Induction scheduled', complete: false },
+      { id: 'first-day', title: 'First-day checklist', complete: false },
+    ];
+    saved.readiness.tasks = [
+      { title: 'Personal details', section: 'personal', done: true },
+      { id: 'first-day', title: 'First-day checklist', section: 'induction', done: false, depends_on: 'scheduled' },
+      { id: 'scheduled', title: 'Induction scheduled', section: 'induction', done: false },
+    ];
+    const { request } = setupProfile(saved);
+    const overview = '/manage/people/staff/staff-1/overview';
+    const harness = await RouterTestingHarness.create(overview);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const checklist = harness.routeNativeElement!.querySelector('[aria-labelledby="staff-onboarding-checklist"]')!;
+    expect(checklist.previousElementSibling?.textContent).toContain('Quick Actions');
+    expect(checklist.nextElementSibling).toBeNull();
+    expect(checklist.querySelector('.hr-checklist-completed')?.textContent).toContain('check_circle');
+    const blocked = checklist.querySelector<HTMLButtonElement>('.hr-checklist-dependents button')!;
+    expect(blocked.closest('ul')?.previousElementSibling?.textContent).toContain('Induction scheduled');
+    expect(blocked.getAttribute('aria-disabled')).toBe('true');
+    blocked.click();
+    const loader = TestbedHarnessEnvironment.loader(harness.fixture);
+    const tooltip = await loader.getHarness(MatTooltipHarness);
+    expect(await tooltip.getTooltipText()).toContain('Induction scheduled');
+    expect(TestBed.inject(Router).url).toBe(overview);
+
+    const updated = structuredClone(saved);
+    updated.readiness.tasks.find((task) => task.id === 'scheduled')!.done = true;
+    (updated.person as typeof person).hr!.induction[0].complete = true;
+    request.mockResolvedValue(updated);
+    await (harness.routeDebugElement!.componentInstance as StaffProfile)['staffApi'].load('staff-1', true);
+    harness.detectChanges();
+    const unlocked = checklist.querySelector('.hr-checklist-dependents a')!;
+    expect(unlocked.getAttribute('href')).toBe('/manage/people/staff/staff-1/induction#induction-first-day');
   });
 
   it('opens the matching check with the uploaded document selected', async () => {

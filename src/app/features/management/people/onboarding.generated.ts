@@ -13,6 +13,8 @@ export type StaffOnboarding = {
     next_task: string | null;
     next_section: string;
     tasks: {
+      id?: string;
+      depends_on?: string;
       title: string;
       section: string;
       done: boolean;

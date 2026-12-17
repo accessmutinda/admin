@@ -7,15 +7,7 @@ import { weeklySlots } from './hr.models';
 import type { Upload } from '../recruitment/recruitment-api.service';
 
 export type OnboardingPerson = Person & { hr: NonNullable<Person['hr']> };
-export type Readiness = {
-  ready: boolean;
-  missing: string[];
-  completed: number;
-  total: number;
-  next_task: string | null;
-  next_section: string;
-  tasks: { title: string; section: string; done: boolean }[];
-};
+export type Readiness = StaffOnboarding['readiness'];
 const optionalDate = (value: string | undefined) => value || null;
 @Injectable({ providedIn: 'root' })
 export class OnboardingStaffApi {

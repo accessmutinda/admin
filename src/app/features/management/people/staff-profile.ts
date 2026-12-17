@@ -13,6 +13,7 @@ import { StaffAvailability } from './staff-availability';
 import { StaffStatusBanner } from './staff-status-banner';
 import { StaffTasks } from './staff-tasks';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { CvSelect } from '../../../shared/ui/select';
 import {
   Component,
@@ -59,6 +60,7 @@ import { londonInstant } from '../rota/rota.models';
     StaffStatusBanner,
     StaffTasks,
     MatSelectModule,
+    MatTooltipModule,
     CvSelect,
     RouterLink,
     FormsModule,
@@ -295,6 +297,20 @@ export class StaffProfile {
       fragment: destination === 'induction' && induction ? 'induction-' + induction.id : undefined,
     };
   }
+
+  protected readonly onboardingChecklist = computed(() => {
+    const tasks = this.staffApi.readiness().tasks;
+    const ids = new Set(tasks.map((task) => task.id).filter(Boolean));
+    const children = new Map<string, typeof tasks>();
+    const roots = tasks.filter((task) => {
+      if (!task.depends_on || !ids.has(task.depends_on)) return true;
+      const siblings = children.get(task.depends_on) ?? [];
+      siblings.push(task);
+      children.set(task.depends_on, siblings);
+      return false;
+    });
+    return roots.map((task) => ({ task, dependents: children.get(task.id ?? '') ?? [] }));
+  });
 
   protected inductionTaskLink(task: OnboardingPerson['hr']['induction'][number]) {
     if (!task.checkId) return this.onboardingTaskLink(task.title, 'induction');

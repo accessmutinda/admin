@@ -112,6 +112,34 @@
       }
     </cv-staff-status-banner>
   }
+  <ng-template #checklistRow let-task let-blockedBy="blockedBy">
+    @let destination = onboardingTaskLink(task.title, task.section);
+    <ng-template #taskContent>
+      <span class="hr-checklist-icon material-symbols-outlined" aria-hidden="true">
+        {{ task.done ? 'check_circle' : blockedBy ? 'lock' : 'radio_button_unchecked' }}
+      </span>
+      <span class="hr-checklist-copy">
+        <span>{{ task.title }}</span>
+        <small>{{ task.done ? 'Completed' : blockedBy ? 'Blocked' : checkTaskStatus(task) }}</small>
+      </span>
+    </ng-template>
+    @if (!task.done && blockedBy) {
+      <button class="hr-checklist-item hr-checklist-blocked" type="button" aria-disabled="true"
+        [matTooltip]="'Complete “' + blockedBy + '” first.'" matTooltipTouchGestures="off"
+        #dependencyTip="matTooltip" (click)="dependencyTip.show(0)">
+        <ng-container *ngTemplateOutlet="taskContent" />
+      </button>
+    } @else if (!task.done && destination.link) {
+      <a class="hr-checklist-item" [routerLink]="destination.link"
+        [queryParams]="destination.queryParams" [fragment]="destination.fragment">
+        <ng-container *ngTemplateOutlet="taskContent" />
+      </a>
+    } @else {
+      <div class="hr-checklist-item" [class.hr-checklist-completed]="task.done">
+        <ng-container *ngTemplateOutlet="taskContent" />
+      </div>
+    }
+  </ng-template>
   <ng-template #inductionChecklist>
     @for (task of p.hr.induction; track task.id) {
       @let destination = inductionTaskLink(task);
@@ -334,25 +362,6 @@
     </div>
   } @else {
     @if (section === 'overview') {
-      @if (p.hr.status === 'Onboarding' && ready(p).tasks.length) {
-        <section class="hr-panel" aria-labelledby="staff-onboarding-checklist">
-          <div class="hr-panel-head"><h2 id="staff-onboarding-checklist">Onboarding Checklist</h2></div>
-          <div class="hr-panel-body">
-            @for (task of ready(p).tasks; track $index) {
-              @let destination = onboardingTaskLink(task.title, task.section);
-              <div class="hr-row">
-                @if (!task.done && destination.link) {
-                  <a [routerLink]="destination.link" [queryParams]="destination.queryParams"
-                    [fragment]="destination.fragment">{{ task.title }}</a>
-                } @else {
-                  <span>{{ task.title }}</span>
-                }
-                <span class="hr-badge" [class.good]="task.done">{{ checkTaskStatus(task) }}</span>
-              </div>
-            }
-          </div>
-        </section>
-      }
       <cv-portal-record-summary [staffId]="id" [connected]="false" />
       <div class="hr-overview-layout">
         <div class="hr-overview-main">
@@ -576,7 +585,7 @@
             </section>
           </div>
         </div>
-        <aside class="hr-record-sidebar">
+        <aside class="hr-record-sidebar" [class.hr-onboarding-sidebar]="p.hr.status === 'Onboarding'">
           <section class="hr-panel">
             <div class="hr-panel-head">
               <h2>
@@ -588,7 +597,7 @@
                 ><span class="material-symbols-outlined" aria-hidden="true">forum</span>Record
                 Supervision</a
               ><a class="hr-button" [routerLink]="['/manage/people/staff', id, 'training']"
-                ><span class="material-symbols-outlined" aria-hidden="true">school</span>Book
+                ><span class="material-symbols-outlined" aria-hidden="true">school</span>View
                 Training</a
               ><a class="hr-button" [routerLink]="['/manage/people/staff', id, 'notes']"
                 ><span class="material-symbols-outlined" aria-hidden="true">edit_note</span>Add
@@ -607,59 +616,90 @@
               }
             </div>
           </section>
-          <section class="hr-panel">
-            <div class="hr-panel-head">
-              <h2>
-                <span class="material-symbols-outlined" aria-hidden="true">event</span>Upcoming
-                Items
-              </h2>
-              <a [routerLink]="['/manage/people/staff', id, 'reviews']">View all</a>
-            </div>
-            <div class="hr-panel-body">
-              @for (r of reviews(); track r.id) {
-                @if (r.status !== 'Completed') {
-                  <a class="hr-upcoming-line" [routerLink]="['/manage/people/staff', id, 'reviews']"
-                    ><span
-                      >{{ r.type }}<small>{{ r.date }}</small></span
-                    ><span class="hr-badge">Scheduled</span></a
-                  >
-                }
-              }
-              @for (a of p.hr.actions; track a.id) {
-                @if (a.status !== 'Completed') {
-                  <div class="hr-upcoming-line">
-                    <span
-                      >{{ a.title }}<small>{{ a.due }}</small></span
-                    ><span class="hr-badge warn">{{ a.status }}</span>
-                  </div>
-                }
-              }
-              @if (!reviews().length && !p.hr.actions.length) {
-                <p class="hr-muted">No upcoming items recorded.</p>
-              }
-            </div>
-          </section>
-          <section class="hr-panel">
-            <div class="hr-panel-head">
-              <h2>
-                <span class="material-symbols-outlined" aria-hidden="true">history</span>Recent
-                Activity
-              </h2>
-              <a [routerLink]="['/manage/people/staff', id, 'audit']">View all</a>
-            </div>
-            <div class="hr-panel-body">
-              @for (a of p.hr.audit.slice(-4).reverse(); track a.id) {
-                <div class="hr-row">
-                  <div>
-                    <strong>{{ a.action }}</strong
-                    ><small>{{ a.actor }} · {{ a.at | date: 'd MMM yyyy' }}</small>
-                  </div>
+          @if (p.hr.status === 'Onboarding') {
+            @if (onboardingChecklist().length) {
+              <section class="hr-panel" aria-labelledby="staff-onboarding-checklist">
+                <div class="hr-panel-head">
+                  <h2 id="staff-onboarding-checklist">Onboarding Checklist</h2>
                 </div>
-              } @empty {
-                <p class="hr-muted">No recorded activity.</p>
-              }
-            </div>
-          </section>
+                <div class="hr-panel-body">
+                  <ul class="hr-checklist" role="list">
+                    @for (group of onboardingChecklist(); track group.task.id ?? $index) {
+                      <li>
+                        <ng-container *ngTemplateOutlet="checklistRow; context: { $implicit: group.task }" />
+                        @if (group.dependents.length) {
+                          <ul class="hr-checklist hr-checklist-dependents" role="list">
+                            @for (task of group.dependents; track task.id) {
+                              <li>
+                                <ng-container *ngTemplateOutlet="checklistRow; context: {
+                                  $implicit: task,
+                                  blockedBy: group.task.done ? null : group.task.title,
+                                }" />
+                              </li>
+                            }
+                          </ul>
+                        }
+                      </li>
+                    }
+                  </ul>
+                </div>
+              </section>
+            }
+          } @else {
+            <section class="hr-panel">
+              <div class="hr-panel-head">
+                <h2>
+                  <span class="material-symbols-outlined" aria-hidden="true">event</span>Upcoming
+                  Items
+                </h2>
+                <a [routerLink]="['/manage/people/staff', id, 'reviews']">View all</a>
+              </div>
+              <div class="hr-panel-body">
+                @for (r of reviews(); track r.id) {
+                  @if (r.status !== 'Completed') {
+                    <a class="hr-upcoming-line" [routerLink]="['/manage/people/staff', id, 'reviews']"
+                      ><span
+                        >{{ r.type }}<small>{{ r.date }}</small></span
+                      ><span class="hr-badge">Scheduled</span></a
+                    >
+                  }
+                }
+                @for (a of p.hr.actions; track a.id) {
+                  @if (a.status !== 'Completed') {
+                    <div class="hr-upcoming-line">
+                      <span
+                        >{{ a.title }}<small>{{ a.due }}</small></span
+                      ><span class="hr-badge warn">{{ a.status }}</span>
+                    </div>
+                  }
+                }
+                @if (!reviews().length && !p.hr.actions.length) {
+                  <p class="hr-muted">No upcoming items recorded.</p>
+                }
+              </div>
+            </section>
+            <section class="hr-panel">
+              <div class="hr-panel-head">
+                <h2>
+                  <span class="material-symbols-outlined" aria-hidden="true">history</span>Recent
+                  Activity
+                </h2>
+                <a [routerLink]="['/manage/people/staff', id, 'audit']">View all</a>
+              </div>
+              <div class="hr-panel-body">
+                @for (a of p.hr.audit.slice(-4).reverse(); track a.id) {
+                  <div class="hr-row">
+                    <div>
+                      <strong>{{ a.action }}</strong
+                      ><small>{{ a.actor }} · {{ a.at | date: 'd MMM yyyy' }}</small>
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="hr-muted">No recorded activity.</p>
+                }
+              </div>
+            </section>
+          }
         </aside>
       </div>
     }
