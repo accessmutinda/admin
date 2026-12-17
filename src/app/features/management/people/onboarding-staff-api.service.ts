@@ -40,14 +40,16 @@ export class OnboardingStaffApi {
       },
   );
   readonly courses = computed<Course[]>(() =>
-    (this.value()?.courses ?? []).map((row) => ({
-      id: String(row['id']),
-      title: String(row['title']),
-      category: String(row['category']),
-      icon: String(row['icon']),
-      duration: '',
-      description: '',
-    })),
+    (this.value()?.courses ?? [])
+      .filter((row) => this.person()?.learning.includes(String(row['id'])))
+      .map((row) => ({
+        id: String(row['id']),
+        title: String(row['title']),
+        category: String(row['category']),
+        icon: String(row['icon']),
+        duration: '',
+        description: '',
+      })),
   );
   readonly localDate = computed(() => this.value()?.local_date ?? '');
   readonly scope = computed(
@@ -102,6 +104,8 @@ export class OnboardingStaffApi {
     const person = value.person as OnboardingPerson;
     if (value.company_id !== this.companyId() || person.id !== id || !person.hr)
       throw Error('The staff response does not match this company and employee.');
+    person.hr.training = person.hr.training.filter((record) => !!record.sourceCompletionId);
+    person.learning = [...new Set(person.hr.training.map((record) => record.courseId))];
     if (
       person.hr.personal.photoFileId &&
       this.photoId === person.hr.personal.photoFileId &&
@@ -257,22 +261,6 @@ export class OnboardingStaffApi {
           note,
         })),
       };
-    } else if (section === 'training') {
-      body = {
-        training: h.training
-          .filter((t) => !t.sourceCompletionId)
-          .map((t) => ({
-            courseId: t.courseId,
-            completed: optionalDate(t.completed),
-            expiry: optionalDate(t.expiry),
-            certificateId: t.certificateId || null,
-            assessor: t.assessor,
-            competency: t.competency,
-            score: t.score ?? null,
-            reassessmentDue: optionalDate(t.reassessmentDue),
-          })),
-        induction: [],
-      };
     } else if (section === 'documents') {
       body = {
         documents: (person.documents ?? [])
@@ -296,7 +284,6 @@ export class OnboardingStaffApi {
     for (const [key, kind] of [
       ['requests', 'request'],
       ['actions', 'action'],
-      ['bookings', 'booking'],
       ['notes', 'note'],
     ] as const) {
       const existing = before.hr[key] ?? [],
@@ -310,15 +297,6 @@ export class OnboardingStaffApi {
         } else if (kind === 'action') {
           const row = added as NonNullable<Person['hr']>['actions'][number];
           body = { kind, title: row.title, owner: row.owner, due: row.due };
-        } else if (kind === 'booking') {
-          const row = added as NonNullable<NonNullable<Person['hr']>['bookings']>[number];
-          body = {
-            kind,
-            course_id: row.courseId,
-            due: row.date,
-            provider: row.provider,
-            booking_type: row.type,
-          };
         } else {
           const row = added as NonNullable<Person['hr']>['notes'][number];
           body = { kind, title: row.text, reflective: row.reflective };

@@ -7,9 +7,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../shared/ui/select';
 import { Component, DestroyRef, Input, Output, EventEmitter, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { COURSES, Person, StaffDocument } from '../shared/management.store';
+import { Person, StaffDocument } from '../shared/management.store';
 import { HrService } from './hr.service';
-import { StaffTraining, StaffCheck, checkState, today } from './hr.models';
+import { StaffCheck, checkState, today } from './hr.models';
 import { CONTRACT_TYPES, WORKING_PATTERNS } from './employment-terms';
 @Component({
   selector: 'cv-staff-fields',
@@ -36,7 +36,6 @@ export class StaffFields {
   protected readonly hr = inject(HrService);
   protected readonly workingPatterns = WORKING_PATTERNS;
   protected readonly contractTypes = CONTRACT_TYPES;
-  @Input() courses = COURSES;
   protected readonly checkState = (check: StaffCheck) =>
     check.effectiveState ?? checkState(check, this.staffId ? this.staffApi.localDate() : today());
   private readonly photoUrls: string[] = [];
@@ -77,29 +76,6 @@ export class StaffFields {
     const years =
       Number(now.slice(0, 4)) - Number(birth.slice(0, 4)) - (now.slice(5) < birth.slice(5) ? 1 : 0);
     return years >= 0 && Number.isFinite(years) ? String(years) : 'Not recorded';
-  }
-  protected academyCourse(id: string): boolean {
-    return this.p.hr?.training.some((t) => t.courseId === id && !!t.sourceCompletionId) ?? false;
-  }
-  protected toggleCourse(id: string, selected: boolean): void {
-    if (this.academyCourse(id)) return;
-    this.p.hr!.training = selected
-      ? [
-          ...this.p.hr!.training,
-          {
-            courseId: id,
-            completed: '',
-            expiry: '',
-            assessor: '',
-            competency: 'Not assessed',
-            certificateId: '',
-          } as StaffTraining,
-        ]
-      : this.p.hr!.training.filter((t) => t.courseId !== id);
-    this.p.learning = this.p.hr!.training.map((t) => t.courseId);
-  }
-  protected title(id: string): string {
-    return this.courses.find((c) => c.id === id)?.title ?? id;
   }
   protected async upload(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;

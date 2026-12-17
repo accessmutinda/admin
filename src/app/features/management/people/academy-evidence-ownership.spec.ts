@@ -6,7 +6,7 @@ import { OnboardingStaffApi, OnboardingPerson } from './onboarding-staff-api.ser
 import { newStaff } from './hr.models';
 
 describe('Academy evidence ownership in staff forms', () => {
-  it('keeps source certificate rows and filings out of HR update payloads', async () => {
+  it('shows only Academy training and leaves Academy filings out of HR document updates', async () => {
     const person = newStaff() as OnboardingPerson;
     person.id = 'worker';
     person.hr.training = [
@@ -70,10 +70,10 @@ describe('Academy evidence ownership in staff forms', () => {
     });
     const api = TestBed.inject(OnboardingStaffApi);
     TestBed.tick();
-    await api.save(person, 'training', '"v1"');
-    expect(
-      request.mock.calls[0][1]?.training?.map((t: { courseId: string }) => t.courseId),
-    ).toEqual(['manual']);
+    await api.load(person.id);
+    expect(api.person()?.hr.training.map((row) => row.courseId)).toEqual(['academy']);
+    await expect(api.save(person, 'training', '"v1"')).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(1);
     await api.save(person, 'documents', '"v1"');
     expect(request.mock.calls[1][1]?.documents?.map((d: { id: string }) => d.id)).toEqual([
       'manual-document',

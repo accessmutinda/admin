@@ -59,13 +59,6 @@ export function hireInput(person: Person, branchId?: string | null): HireInput &
       preferences: h.preferences,
       availability: rows,
       checks: h.checks.map(({ reviewer, ...check }) => check),
-      training: h.training.map((row) => ({
-        courseId: row.courseId,
-        completed: row.completed,
-        expiry: row.expiry,
-        competency: row.competency,
-        certificateId: row.certificateId,
-      })),
       induction: h.induction,
       references: h.references,
     },
@@ -147,7 +140,6 @@ export function restoreHire(person: Person, source: HireInput): Person {
   }
 
   if (facts['checks']) h.checks = facts['checks'];
-  if (facts['training']) h.training = facts['training'];
   const induction = facts['induction'] as typeof h.induction | undefined;
   if (induction) h.induction = induction.filter((task) => task.title !== TRAINING_ASSIGNMENT_STEP);
   if (facts['references']) h.references = facts['references'];

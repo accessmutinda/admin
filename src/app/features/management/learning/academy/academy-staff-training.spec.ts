@@ -5,7 +5,7 @@ import { AcademyService } from './academy.service';
 import { AcademyStaffTraining } from './academy-staff-training';
 
 describe('Academy records in the staff HR file', () => {
-  function open(fail = false) {
+  function open(fail = false, canAssign = false) {
     const permitted = signal(true);
     const load = vi.fn(async () => {
       if (fail) throw Error('Training records could not be loaded.');
@@ -21,7 +21,7 @@ describe('Academy records in the staff HR file', () => {
             assignmentApi: { available: permitted, load },
             resultsApi: { available: () => true, load },
             certificatesApi: { available: () => true, load },
-            can: () => false,
+            can: () => canAssign,
             canViewEvidence: () => true,
             assignments: () => [
               {
@@ -71,6 +71,16 @@ describe('Academy records in the staff HR file', () => {
     permitted.set(false);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).not.toContain('Safe care');
+  });
+  it('links to course assignment only for active staff', async () => {
+    const { fixture } = open(false, true);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Assign course');
+    fixture.componentRef.setInput('activeStaff', true);
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector('a[href*="action=assign"]');
+    expect(link?.getAttribute('href')).toBe('/manage/learning/rules?person=worker&action=assign');
   });
   it('shows a failed load instead of claiming that records are disconnected', async () => {
     const { fixture } = open(true);

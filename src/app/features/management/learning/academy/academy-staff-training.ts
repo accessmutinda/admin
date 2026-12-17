@@ -25,11 +25,8 @@ import { AcademyDate } from './academy-date';
       <div class="heading">
         <div>
           <h2>CareVerity Academy — learning & evidence</h2>
-          <p>
-            Assignments linked to this existing staff record. Practical sign-off remains separate.
-          </p>
         </div>
-        @if (academy.can('assign')) {
+        @if (activeStaff() && academy.can('assign')) {
           <div class="actions">
             <a
               [attr.aria-disabled]="!connected()"
@@ -81,13 +78,7 @@ import { AcademyDate } from './academy-date';
               </tr>
             } @empty {
               <tr>
-                <td colspan="4">
-                  {{
-                    connected()
-                      ? 'No Academy assignments for this staff record.'
-                      : 'Academy assignments are not connected. Record external training evidence in the existing training editor.'
-                  }}
-                </td>
+                <td colspan="4">No Academy assignments for this staff record.</td>
               </tr>
             }
           </tbody>
@@ -103,6 +94,7 @@ export class AcademyStaffTraining {
     return this.injector.get(AcademyService);
   }
   readonly personId = input.required<string>();
+  readonly activeStaff = input(false);
   protected readonly connected = computed(() => this.academy.assignmentApi.available());
   protected readonly loading = signal(false);
   protected readonly error = signal('');

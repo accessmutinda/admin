@@ -138,7 +138,6 @@ export class StaffProfile {
         this.requestTitle = '';
         this.reflective = this.staffApi.area() === 'performance';
         this.action = { title: '', owner: '', due: '' };
-        this.booking = { courseId: '', date: '', provider: '', type: 'Training' };
         void this.staffApi.load(id).then(() => {
           if (
             id !== this.id ||
@@ -438,7 +437,7 @@ export class StaffProfile {
     if (!p) return [];
     return this.section === 'training'
       ? [
-          { label: 'Mandatory Training', value: this.mandatoryTraining(), color: '#00a6b7' },
+          { label: 'Current Mandatory Training', value: this.currentMandatoryTrainingCount(), color: '#00a6b7' },
           { label: 'Practical Competency', value: this.competencyRate(), color: '#00a6b7' },
           {
             label: 'Training Due Soon',
@@ -555,8 +554,8 @@ export class StaffProfile {
     if (this.section === 'training')
       return [
         {
-          label: 'Mandatory Training Compliance',
-          value: this.mandatoryTraining(),
+          label: 'Current Mandatory Training',
+          value: this.currentMandatoryTrainingCount(),
           caption: 'Current mandatory courses',
           icon: 'school',
           color: '#00a6b7',
@@ -664,7 +663,7 @@ export class StaffProfile {
       },
       {
         label: 'Training',
-        value: this.mandatoryTraining(),
+        value: this.currentMandatoryTrainingCount(),
         caption: 'Mandatory courses current',
         icon: 'school',
         color: '#008afa',
@@ -726,7 +725,6 @@ export class StaffProfile {
     personal: 0,
     employment: 1,
     availability: 2,
-    training: 3,
     documents: 4,
     compliance: 6,
   };
@@ -752,18 +750,8 @@ export class StaffProfile {
     soon.setUTCDate(soon.getUTCDate() + 30);
     return t.expiry && t.expiry <= soon.toISOString().slice(0, 10) ? 'Due soon' : 'Completed';
   }
-  protected courseRecord(id: string) {
-    return this.person()?.hr.training.find((t) => t.courseId === id);
-  }
   protected courseCategory(id: string): string {
     return this.courses.find((c) => c.id === id)?.category || 'Training';
-  }
-  protected prepareBooking(id: string, type: 'Training' | 'Reassessment'): void {
-    this.booking.courseId = id;
-    this.booking.type = type;
-    document
-      .getElementById('staff-training-booking')
-      ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   }
   protected filteredTraining() {
     return (
@@ -774,16 +762,13 @@ export class StaffProfile {
       ) ?? []
     );
   }
-  protected mandatoryTraining(): string {
+  protected currentMandatoryTrainingCount(): number {
     const required = this.courses.filter((c) => c.category === 'Mandatory');
-    const valid = required.filter((c) =>
+    return required.filter((c) =>
       this.person()?.hr.training.some(
         (t) => t.courseId === c.id && ['Completed', 'Due soon'].includes(this.trainingState(t)),
       ),
-    );
-    return required.length
-      ? Math.round((valid.length / required.length) * 100) + '%'
-      : 'Unavailable';
+    ).length;
   }
   protected competencyRate(): string {
     const assessed =
@@ -1012,12 +997,6 @@ export class StaffProfile {
   }
   protected requestTitle = '';
   protected action = { title: '', owner: '', due: '' };
-  protected booking = {
-    courseId: '',
-    date: '',
-    provider: '',
-    type: 'Training' as 'Training' | 'Reassessment',
-  };
   protected get courses() {
     return this.staffApi.courses();
   }
@@ -1526,44 +1505,6 @@ export class StaffProfile {
       );
     }, 'Action plan item completed');
   }
-  protected async bookTraining(): Promise<void> {
-    if (
-      !this.booking.courseId ||
-      !dateValid(this.booking.date) ||
-      this.booking.date < this.staffApi.localDate() ||
-      !this.booking.provider.trim()
-    ) {
-      this.error.set('Choose a course, a date from today onward and a provider or assessor.');
-      return;
-    }
-    if (
-      this.person()?.hr.bookings?.some(
-        (b) =>
-          b.status === 'Scheduled' &&
-          b.courseId === this.booking.courseId &&
-          b.date === this.booking.date &&
-          b.type === this.booking.type,
-      )
-    ) {
-      this.error.set('This training session is already scheduled.');
-      return;
-    }
-    if (
-      await this.commit((p) => {
-        p.hr!.bookings!.push({ id: crypto.randomUUID(), ...this.booking, status: 'Scheduled' });
-      }, this.booking.type + ' scheduled')
-    ) {
-      this.booking = { courseId: '', date: '', provider: '', type: 'Training' };
-      this.notice.set('Session saved securely. No provider notification has been sent.');
-    }
-  }
-  protected async cancelBooking(id: string): Promise<void> {
-    await this.commit((p) => {
-      p.hr!.bookings = p.hr!.bookings!.map((b) =>
-        b.id === id ? { ...b, status: 'Cancelled' } : b,
-      );
-    }, 'Training booking cancelled');
-  }
   protected monthlyTrend(): { month: string; assigned: number; completed: number }[] {
     const months = [];
     const now = new Date(this.period + '-01T12:00:00Z');
@@ -1760,9 +1701,6 @@ export class StaffProfile {
         this.action.title.trim() ||
         this.action.owner.trim() ||
         this.action.due ||
-        this.booking.courseId ||
-        this.booking.date ||
-        this.booking.provider.trim() ||
         this.review.date ||
         this.review.assessor.trim() ||
         this.leave.start ||

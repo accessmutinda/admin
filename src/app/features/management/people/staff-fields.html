@@ -485,66 +485,6 @@
   }
   @if (step === 3) {
     <div class="hr-training-editor">
-      @if (staffId) {
-        <section class="hr-panel">
-          <div class="hr-panel-head"><h2>Training Assignments</h2></div>
-          <div class="hr-panel-body">
-            @for (c of courses; track c.id) {
-              <label class="hr-check"
-                ><input
-                  type="checkbox"
-                  [checked]="p.learning.includes(c.id)"
-                  [disabled]="!!staffId && (c.category === 'Mandatory' || academyCourse(c.id))"
-                  (change)="toggleCourse(c.id, $any($event.target).checked)"
-                />{{ c.title }} <span class="hr-badge">{{ c.category }}</span></label
-              >
-            }
-          </div>
-        </section>
-        @for (t of h.training; track t.sourceCompletionId || t.courseId) {
-          <section class="hr-panel">
-            <div class="hr-panel-head">
-              <h2>{{ title(t.courseId) }}</h2>
-            </div>
-            <div class="hr-panel-body hr-form" [attr.inert]="t.sourceCompletionId ? '' : null">
-              <label>Completion date<input type="date" [(ngModel)]="t.completed" /></label
-              ><label>Renewal date<input type="date" [(ngModel)]="t.expiry" /></label
-              ><label>Score (%)<input type="number" min="0" max="100" [(ngModel)]="t.score" /></label
-              ><label>Reassessment due<input type="date" [(ngModel)]="t.reassessmentDue" /></label
-              ><label>Assessor / Training provider<input [(ngModel)]="t.assessor" /></label
-              ><label
-                >Practical competency<mat-select
-                  cvSelect
-                  [(ngModel)]="t.competency"
-                  aria-label="Practical competency"
-                >
-                  <mat-option value="Not assessed">Not assessed</mat-option>
-                  <mat-option value="Competent" [disabled]="!!applicationId">Competent</mat-option>
-                  <mat-option value="Needs development" [disabled]="!!applicationId"
-                    >Needs development</mat-option
-                  >
-                </mat-select></label
-              ><label
-                >Certificate<mat-select
-                  cvSelect
-                  [(ngModel)]="t.certificateId"
-                  aria-label="Certificate"
-                >
-                  <mat-option value="">Not attached</mat-option>
-                  @if (t.sourceCompletionId) {
-                    <mat-option [value]="t.certificateId">Academy completion certificate</mat-option>
-                  }
-                  @for (d of p.documents ?? []; track d.id) {
-                    @if (!d.sourceCertificateId) {
-                      <mat-option [value]="d.id">{{ d.name }} (v{{ d.version || 1 }})</mat-option>
-                    }
-                  }
-                </mat-select></label
-              >
-            </div>
-          </section>
-        }
-      }
       @if (!staffId) {
         <section class="hr-panel">
           <div class="hr-panel-head"><h2>Induction Checklist</h2></div>
