@@ -348,12 +348,20 @@ export class AcademyRulesAssignments {
     this.page = 1;
   }
   protected rows() {
+    const staffById = new Map(
+      this.academy.assignmentApi.staff().map((person) => [person.id, person]),
+    );
     const rows = [...this.assignments()].sort((a, b) => {
+      const personA = staffById.get(a.personId);
+      const personB = staffById.get(b.personId);
+      const activeFirst =
+        Number(personB?.status === 'Active') - Number(personA?.status === 'Active');
+      if (activeFirst) return activeFirst;
       const x =
         this.sort === 'name'
-          ? (this.person(a.personId)?.name ?? '')
+          ? (personA?.name ?? '')
           : this.sort === 'role'
-            ? (this.person(a.personId)?.role ?? '')
+            ? (personA?.role ?? '')
             : this.sort === 'status'
               ? this.status(a)
               : this.sort === 'type'
@@ -361,9 +369,9 @@ export class AcademyRulesAssignments {
                 : a.due;
       const y =
         this.sort === 'name'
-          ? (this.person(b.personId)?.name ?? '')
+          ? (personB?.name ?? '')
           : this.sort === 'role'
-            ? (this.person(b.personId)?.role ?? '')
+            ? (personB?.role ?? '')
             : this.sort === 'status'
               ? this.status(b)
               : this.sort === 'type'

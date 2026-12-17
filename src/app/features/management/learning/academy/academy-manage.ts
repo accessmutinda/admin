@@ -121,7 +121,8 @@ export class AcademyManage {
             this.assignments(p.id).some(
               (a) => a.recurrenceMonths > 0 === (this.recurrence === 'Recurring'),
             )),
-      );
+      )
+      .sort((a, b) => Number(b.status === 'Active') - Number(a.status === 'Active'));
   }
   protected rows() {
     const list = this.filtered();

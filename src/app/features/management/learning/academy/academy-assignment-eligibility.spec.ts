@@ -17,9 +17,11 @@ describe('Academy assignment eligibility', () => {
     { id: 'four', name: 'Sam Jones', status: 'Left' },
   ].map((person) => ({ ...person, role: 'Care Worker', department: 'Care', location: 'North' }));
   const staff = signal(workers);
+  const assignments = signal<{ id: string; personId: string; courseId: string; due: string }[]>([]);
 
   beforeEach(() => {
     staff.set(workers);
+    assignments.set([]);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -44,7 +46,8 @@ describe('Academy assignment eligibility', () => {
             policyFor: () => ({ timeLimitMinutes: 0 }),
             assignmentTargets: () => [],
             state: () => ({ questions: [] }),
-            assignments: () => [],
+            assignments,
+            status: () => 'Not started',
           },
         },
       ],
@@ -65,6 +68,52 @@ describe('Academy assignment eligibility', () => {
     harness.detectChanges();
     expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, false, false, false]);
     expect(page.textContent).toContain('1 staff selected');
+  });
+
+  it('puts active staff on the first page while keeping directory order within each group', async () => {
+    const unavailable = Array.from({ length: 8 }, (_, index) => ({
+      ...workers[1],
+      id: `waiting-${index}`,
+      name: `Waiting ${index}`,
+    }));
+    staff.set([...unavailable, workers[0], { ...workers[0], id: 'zoe', name: 'Zoe King' }]);
+    const harness = await RouterTestingHarness.create('/manage');
+    const page = harness.routeNativeElement!;
+    const names = () =>
+      Array.from(page.querySelectorAll('tbody strong'), (cell) => cell.textContent);
+    expect(names()).toEqual([
+      'Jane Smith',
+      'Zoe King',
+      ...unavailable.slice(0, 6).map((person) => person.name),
+    ]);
+
+    Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Next')!
+      .click();
+    harness.detectChanges();
+    expect(names()).toEqual(['Waiting 6', 'Waiting 7']);
+  });
+
+  it('keeps active assignees above other workers when reversing a column sort', async () => {
+    const people = [
+      { ...workers[1], name: 'Ari Brown' },
+      workers[0],
+      workers[2],
+      { ...workers[0], id: 'zoe', name: 'Zoe King' },
+    ];
+    staff.set(people);
+    assignments.set(
+      people.map(({ id }) => ({ id, personId: id, courseId: course.id, due: '2027-01-01' })),
+    );
+    const harness = await RouterTestingHarness.create('/rules/course');
+    const table = harness.routeNativeElement!.querySelector('.assigned-table')!;
+    const names = () =>
+      Array.from(table.querySelectorAll('tbody strong'), (cell) => cell.textContent);
+    expect(names()).toEqual(['Jane Smith', 'Zoe King', 'Ari Brown', 'Morgan Green']);
+
+    table.querySelector<HTMLButtonElement>('th button')!.click();
+    harness.detectChanges();
+    expect(names()).toEqual(['Zoe King', 'Jane Smith', 'Morgan Green', 'Ari Brown']);
   });
 
   it('leaves an onboarding worker unselected when opened from their staff profile', async () => {
