@@ -1,5 +1,5 @@
 import { availabilityCovers } from './hr.models';
-import { CHECKS, COURSES } from '../shared/management.store';
+import { CHECKS, TRAINING_ASSIGNMENT_STEP } from '../shared/management.store';
 import {
   checkState,
   dateValid,
@@ -45,22 +45,14 @@ describe('Staff data and readiness', () => {
     expect(p.hr!.reference).not.toBe('CHANGED');
     expect(p.id).toBeTruthy();
   });
-  it('requires actual mandatory completion and induction alongside check outcomes', () => {
+  it('requires induction and checks even when training is managed separately', () => {
     const p = completeStaff();
     p.hr!.checks.forEach((c) => (c.status = 'Not required'));
-    expect(readiness(p).missing).toEqual(['Induction', 'Mandatory training']);
+    expect(readiness(p).missing).toEqual(['Induction']);
     p.hr!.induction.forEach((t) => (t.complete = true));
-    p.hr!.training = COURSES.filter((c) => c.category === 'Mandatory').map((c) => ({
-      courseId: c.id,
-      completed: '2026-01-02',
-      expiry: '',
-      assessor: '',
-      competency: 'Not assessed',
-      certificateId: '',
-    }));
+    p.hr!.induction.push({ id: 'legacy-training', title: TRAINING_ASSIGNMENT_STEP, complete: false });
     expect(readiness(p).ready).toBe(true);
-    p.hr!.training[0].expiry = '2026-01-03';
-    expect(readiness(p).ready).toBe(false);
+    expect(p.hr!.training).toEqual([]);
   });
   it('handles expiry boundaries without expiring a check before its last day', () => {
     const c = staffRecord(completeStaff()).checks[0];

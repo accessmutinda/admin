@@ -225,6 +225,10 @@ async function setupWizard(source = true, restore = false, vacancyLocation = ' N
         start_date: '2026-11-14',
         employment_type: 'Permanent',
         facts: {
+          induction: [
+            { id: 'training', title: 'Mandatory training assigned', complete: false },
+            { id: 'welcome', title: 'Manager welcome', complete: false },
+          ],
           employment: {
             hours: '35',
             applicationDate: '2026-10-01',
@@ -355,6 +359,7 @@ describe('Accepted-offer staff setup', () => {
     expect(component['p'].hr!.employment.hours).toBe(35);
     expect(component['p'].hr!.employment.workingPattern).toBe('Full time');
     expect(component['p'].hr!.employment.contractType).toBe('Permanent');
+    expect(component['p'].hr!.induction.map((task) => task.title)).toEqual(['Manager welcome']);
     expect(component['p'].location).toBe('West');
     expect(component['applicantLocation']).toBe('Oxford');
   });
@@ -424,6 +429,8 @@ describe('Accepted-offer staff setup', () => {
     expect(boxes.length).toBeGreaterThan(0);
     expect(boxes.every((box) => box.disabled && !box.checked)).toBe(true);
     expect(text()).toContain('after creating the staff record');
+    expect(text()).not.toContain('Training Assignments');
+    expect(text()).not.toContain('Mandatory training assigned');
   });
   it('clears a setup if company access changes while it is open', async () => {
     const { component, api, harness, text } = await setupWizard();

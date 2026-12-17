@@ -2,7 +2,7 @@ import { Injectable, computed, effect, DestroyRef, inject, signal, untracked } f
 import { AuthService } from '../../../core/auth/auth.service';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import type { Person, StaffDocument, Course } from '../shared/management.store';
-import type { StaffOnboarding } from './onboarding.generated';
+import type { OnboardingInductionChecklistWrite, StaffOnboarding } from './onboarding.generated';
 import { weeklySlots } from './hr.models';
 import type { Upload } from '../recruitment/recruitment-api.service';
 
@@ -271,11 +271,7 @@ export class OnboardingStaffApi {
             score: t.score ?? null,
             reassessmentDue: optionalDate(t.reassessmentDue),
           })),
-        induction: h.induction.map(({ id, complete, evidenceId }) => ({
-          id,
-          complete,
-          ...(evidenceId ? { evidence_id: evidenceId } : {}),
-        })),
+        induction: [],
       };
     } else if (section === 'documents') {
       body = {
@@ -289,6 +285,12 @@ export class OnboardingStaffApi {
       };
     } else throw Error('This staff section is not connected yet.');
     await this.mutate(person.id, '/' + section, body, 'PATCH', etag);
+  }
+  async updateInduction(id: string, taskId: string, complete: boolean, evidenceId?: string) {
+    const body: OnboardingInductionChecklistWrite = {
+      induction: [{ id: taskId, complete, ...(evidenceId ? { evidence_id: evidenceId } : {}) }],
+    };
+    await this.mutate(id, '/induction', body, 'PATCH');
   }
   async commit(before: OnboardingPerson, after: Person): Promise<void> {
     for (const [key, kind] of [

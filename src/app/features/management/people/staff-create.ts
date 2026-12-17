@@ -26,7 +26,7 @@ export class StaffCreate {
     'Basic information',
     'Role, employment and checks',
     'Working hours and areas',
-    'Courses and certifications',
+    'First-day checklist',
     'Upload and verify',
     'Check and confirm',
   ];

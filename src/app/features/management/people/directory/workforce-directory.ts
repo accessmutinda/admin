@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { MatSelectModule } from '@angular/material/select';
 import { CvSelect } from '../../../../shared/ui/select';
 import { ManagementRole } from '../../shared/role-pill';
-import { CHECKS, ONBOARDING, ManagementStore, Person } from '../../shared/management.store';
+import { CHECKS, ONBOARDING_STEPS, ManagementStore, Person } from '../../shared/management.store';
 @Component({
   selector: 'cv-workforce-directory',
   imports: [FormsModule, RouterLink, MatSelectModule, CvSelect, ManagementRole],
@@ -17,7 +17,7 @@ export class WorkforceDirectory {
   protected readonly search = signal('');
   protected readonly filter = signal('All staff');
   protected readonly checks = CHECKS;
-  protected readonly checklist = ONBOARDING;
+  protected readonly checklist = ONBOARDING_STEPS;
   protected readonly filtered = computed(() =>
     this.store
       .staff()
@@ -28,10 +28,13 @@ export class WorkforceDirectory {
       ),
   );
   protected completed(p: Person): number {
-    return p.onboarding.filter(Boolean).length;
+    return this.checklist.filter(({ index }) => p.onboarding[index]).length;
   }
   protected percent(p: Person): number {
-    return Math.round((p.onboarding.filter(Boolean).length / ONBOARDING.length) * 100);
+    return Math.round((this.completed(p) / this.checklist.length) * 100);
+  }
+  protected nextStep(p: Person): string | undefined {
+    return this.checklist.find(({ index }) => !p.onboarding[index])?.title;
   }
   protected readonly expiryAlerts = computed(() =>
     this.store.staff().flatMap((p) => {

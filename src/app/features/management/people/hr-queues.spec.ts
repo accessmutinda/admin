@@ -134,14 +134,16 @@ describe('Onboarding and compliance queues', () => {
     expect(text()).toContain('does not match this company');
     expect(text()).not.toContain('Actual Starter');
   });
-  it('does not count verification without evidence or future learning as completed', () => {
+  it('requires verification evidence and leaves training out of onboarding progress', () => {
     const person = employee('Evidence');
     person.hr!.checks[0].status = 'Verified';
     expect(onboardingRow(person).ready).toBe(false);
     expect(complianceRows([person])[0].state).toBe('Needs evidence');
     person.hr!.checks[0].status = 'Not required';
     person.hr!.training[0].completed = '2999-01-01';
-    expect(onboardingRow(person).ready).toBe(false);
+    const row = onboardingRow(person);
+    expect(row.ready).toBe(true);
+    expect(row.tasks.map((task) => task.title)).not.toContain(COURSES[0].title);
   });
   it('excludes departed staff and induction tasks from the compliance check model', () => {
     const current = employee('Current', 'Active');

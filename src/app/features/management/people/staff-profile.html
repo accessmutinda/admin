@@ -26,7 +26,9 @@
               ? 'Supervision & Appraisal'
               : section === 'training'
                 ? 'Training & Competency'
-                : section === 'employment'
+                : section === 'induction'
+                  ? 'Induction Checklist'
+                  : section === 'employment'
                   ? 'Employment History, References & Recruitment Record'
                   : section === 'availability'
                     ? 'Availability & Leave'
@@ -110,6 +112,50 @@
       }
     </cv-staff-status-banner>
   }
+  <ng-template #inductionChecklist>
+    @for (task of p.hr.induction; track task.id) {
+      @let destination = inductionTaskLink(task);
+      <div #inductionRow class="hr-row" [id]="section === 'induction' ? 'induction-' + task.id : null"
+        [attr.tabindex]="section === 'induction' ? -1 : null">
+        <span>{{ task.title }}</span>
+        <span class="hr-badge" [class.good]="task.complete">
+          {{ task.completedByOffer ? 'Recorded in Recruitment' : task.complete ? 'Completed' : checklistEvidenceStatus(task.checkId) }}
+        </span>
+        @if (!task.complete && destination.link && (task.checkId || section !== 'induction')) {
+          <a
+            [routerLink]="destination.link"
+            [queryParams]="destination.queryParams"
+            [fragment]="destination.fragment"
+          >{{ task.checkId ? 'Review evidence' : 'Open induction task' }}</a>
+        }
+        @if (section === 'induction' && canEdit() && !task.checkId && !task.completedByOffer) {
+          @if (task.complete || !task.evidenceRequired) {
+            <button class="hr-button" type="button" [disabled]="busy()"
+              (click)="saveInductionTask(task.id, !task.complete)"
+            >{{ task.complete ? 'Reopen task' : 'Mark complete' }}</button>
+          } @else {
+            <label>Supporting evidence
+              <mat-select cvSelect #inductionEvidence="matSelect" [value]="task.evidenceId"
+                [attr.aria-label]="'Evidence for ' + task.title">
+                @for (doc of checkEvidenceFiles(); track doc.id) {
+                  <mat-option [value]="doc.id">{{ doc.name }}</mat-option>
+                }
+              </mat-select>
+            </label>
+            <button class="hr-button" type="button"
+              [disabled]="busy() || !hasCurrentCheckEvidence(inductionEvidence.value)"
+              (click)="saveInductionTask(task.id, true, inductionEvidence.value)"
+            >Mark complete</button>
+            @if (access.canPath('/manage/people/staff/' + id + '/documents')) {
+              <a [routerLink]="['/manage/people/staff', id, 'documents']">Upload evidence</a>
+            }
+          }
+        }
+      </div>
+    } @empty {
+      <p class="hr-muted">No induction tasks recorded.</p>
+    }
+  </ng-template>
   <section
     class="hr-identity"
     [class.has-ring-summary]="section === 'documents' || section === 'training'"
@@ -289,6 +335,25 @@
     </div>
   } @else {
     @if (section === 'overview') {
+      @if (p.hr.status === 'Onboarding' && ready(p).tasks.length) {
+        <section class="hr-panel" aria-labelledby="staff-onboarding-checklist">
+          <div class="hr-panel-head"><h2 id="staff-onboarding-checklist">Onboarding Checklist</h2></div>
+          <div class="hr-panel-body">
+            @for (task of ready(p).tasks; track $index) {
+              @let destination = onboardingTaskLink(task.title, task.section);
+              <div class="hr-row">
+                @if (!task.done && destination.link) {
+                  <a [routerLink]="destination.link" [queryParams]="destination.queryParams"
+                    [fragment]="destination.fragment">{{ task.title }}</a>
+                } @else {
+                  <span>{{ task.title }}</span>
+                }
+                <span class="hr-badge" [class.good]="task.done">{{ checkTaskStatus(task) }}</span>
+              </div>
+            }
+          </div>
+        </section>
+      }
       <cv-portal-record-summary [staffId]="id" [connected]="false" />
       <div class="hr-overview-layout">
         <div class="hr-overview-main">
@@ -940,20 +1005,11 @@
           <div class="hr-panel-head">
             <h2>
               <span class="material-symbols-outlined" aria-hidden="true">assignment_turned_in</span
-              >Onboarding Checklist
+              >Induction Checklist
             </h2>
           </div>
           <div class="hr-panel-body">
-            @for (t of p.hr.induction; track t.id) {
-              <div class="hr-row">
-                <span>{{ t.title }}</span
-                ><span class="hr-badge" [class.good]="t.complete">{{
-                  t.complete ? 'Completed' : 'Outstanding'
-                }}</span>
-              </div>
-            } @empty {
-              <p class="hr-muted">No induction tasks recorded.</p>
-            }
+            <ng-container *ngTemplateOutlet="inductionChecklist" />
           </div>
         </section>
       </div>
@@ -973,6 +1029,14 @@
           </div>
         </section>
       }
+    }
+    @if (section === 'induction') {
+      <section class="hr-panel" aria-label="Induction tasks">
+        <div class="hr-panel-body">
+          <p class="hr-muted">Verify right-to-work and DBS evidence under Compliance. Mark the remaining tasks complete here as they happen.</p>
+          <ng-container *ngTemplateOutlet="inductionChecklist" />
+        </div>
+      </section>
     }
     @if (section === 'compliance') {
       @if (selectedEvidenceCheck(); as check) {
@@ -999,7 +1063,7 @@
                     cvSelect
                     #evidenceChoice="matSelect"
                     aria-label="Existing evidence"
-                    [value]="current.documentId"
+                    [value]="evidenceSelection(current)"
                     [disabled]="busy() || uploadBusy()"
                     placeholder="Choose a scanned document"
                   >
@@ -1546,10 +1610,16 @@
                         <div class="hr-actions">
                           <button class="hr-button" (click)="previewDocument(d.id)">Preview</button
                           ><button class="hr-button" (click)="download(d.id)">Download</button>
+                          @if (documentCheck(d); as check) {
+                            @if (access.canPath('/manage/people/staff/' + id + '/compliance')) {
+                              <a class="hr-button" [routerLink]="['/manage/people/staff', id, 'compliance']"
+                                [queryParams]="{ evidenceFor: check.id, evidenceId: d.id }">Open {{ check.title }} check</a>
+                            }
+                          }
                           @if (
                             staffApi.value()?.capabilities?.['approve'] && d.status !== 'Verified'
                           ) {
-                            <button class="hr-button" (click)="verifyDocument(d.id)">Verify</button>
+                            <button class="hr-button" (click)="verifyDocument(d.id)">Verify document</button>
                           }
                           @if (canEdit() && !d.sourceCertificateId) {
                             <button
@@ -1614,7 +1684,7 @@
             </div>
             <div class="hr-panel-body hr-form">
               @if (canEdit()) {
-                <p class="hr-muted wide">Upload a file, then choose its document type in Document Records.</p>
+                <p class="hr-muted wide">Choose the file’s document type after uploading. For right-to-work and DBS evidence, open the linked compliance check to attach the file and record verification.</p>
                 <label
                   class="hr-document-drop wide"
                   (dragover)="$event.preventDefault()"

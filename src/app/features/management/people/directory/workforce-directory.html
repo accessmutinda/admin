@@ -112,7 +112,7 @@
                 </td>
                 <td class="table-number">{{ completed(person) }} / {{ checklist.length }}</td>
                 <td class="starter-next">
-                  {{ checklist[person.onboarding.indexOf(false)] || 'All steps complete' }}
+                  {{ nextStep(person) || 'All steps complete' }}
                 </td>
                 <td>
                   <span class="starter-status">

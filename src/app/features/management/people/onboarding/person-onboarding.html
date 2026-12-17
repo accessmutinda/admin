@@ -1,4 +1,5 @@
 @let p = person();
+@let next = nextIndex(p);
 <div class="panel-toolbar">
   <span class="section-icon material-symbols-outlined" aria-hidden="true">{{ 'waving_hand' }}</span>
   <div>
@@ -17,17 +18,18 @@
   </div>
   <div class="progress-track"><span [style.width.%]="progress(p)"></span></div>
   <div class="checklist welcome-checklist">
-    @for (item of checklist; track item; let i = $index) {
-      <label [class.checked]="p.onboarding[i]" [class.next-task]="i === p.onboarding.indexOf(false)"
+    @for (item of checklist; track item.title; let position = $index) {
+      @let i = item.index;
+      <label [class.checked]="p.onboarding[i]" [class.next-task]="i === next"
         ><input type="checkbox" [checked]="p.onboarding[i]" (change)="toggle(i)" /><span
           class="welcome-task-icon material-symbols-outlined"
           aria-hidden="true"
-          >{{ onboardingIcons[i] }}</span
+          >{{ onboardingIcons[position] }}</span
         ><span class="welcome-task-copy"
-          ><strong>{{ item }}</strong
-          ><small>{{ onboardingHints[i] }}</small></span
+          ><strong>{{ item.title }}</strong
+          ><small>{{ onboardingHints[position] }}</small></span
         ><small class="welcome-task-status">{{
-          p.onboarding[i] ? 'Completed' : i === p.onboarding.indexOf(false) ? 'Next up' : 'To do'
+          p.onboarding[i] ? 'Completed' : i === next ? 'Next up' : 'To do'
         }}</small></label
       >
     }

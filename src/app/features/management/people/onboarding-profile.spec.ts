@@ -52,7 +52,7 @@ function setupProfile(response = profile()) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
-        ['overview', 'personal', 'employment', 'training', 'compliance', 'tasks'].map((section) => ({
+        ['overview', 'personal', 'employment', 'training', 'compliance', 'documents', 'induction', 'tasks'].map((section) => ({
           path: `manage/people/staff/:id/${section}`,
           component: StaffProfile,
           data: { staffSection: section },
@@ -400,8 +400,90 @@ describe('Existing onboarding profile editor', () => {
     expect(banner.textContent).toContain('2 of 3 tasks complete');
     expect(banner.textContent).toContain('DBS check');
     expect(banner.querySelector('a')?.getAttribute('href')).toBe(
-      '/manage/people/staff/staff-1/compliance',
+      '/manage/people/staff/staff-1/compliance?evidenceFor=dbs-check',
     );
+  });
+
+  it('routes a legacy right-to-work next step to its compliance evidence', async () => {
+    const saved = profile();
+    saved.readiness.next_task = 'Right-to-work check';
+    saved.readiness.next_section = 'training';
+    saved.readiness.tasks = [{ title: 'Right-to-work check', section: 'training', done: false }];
+    setupProfile(saved);
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const links = harness.routeNativeElement!.querySelectorAll(
+      'cv-staff-status-banner a, [aria-labelledby="staff-onboarding-checklist"] a',
+    );
+    expect(links).toHaveLength(2);
+    for (const link of links)
+      expect(link.getAttribute('href')).toBe('/manage/people/staff/staff-1/compliance?evidenceFor=right-to-work');
+  });
+
+  it('opens the matching check with the uploaded document selected', async () => {
+    const saved = profile();
+    const person = saved.person as ReturnType<typeof newStaff>;
+    person.hr!.induction = [
+      { id: 'eligibility', title: 'Right-to-work check', checkId: 'right-to-work', complete: false },
+    ];
+    saved.readiness.tasks = [{ title: 'Right to work', section: 'compliance', done: false }];
+    person.documents = [{
+      id: 'proof', name: 'Proof.pdf', type: 'application/pdf', content: '',
+      category: 'Right to work evidence', scanState: 'clean',
+    }];
+    setupProfile(saved);
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('[aria-labelledby="staff-onboarding-checklist"]')?.textContent)
+      .toContain('Evidence available · Review required');
+    await harness.navigateByUrl('/manage/people/staff/staff-1/induction');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('#induction-eligibility')?.textContent)
+      .toContain('Evidence available · Review required');
+    await harness.navigateByUrl('/manage/people/staff/staff-1/documents');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const link = harness.routeNativeElement!.querySelector<HTMLAnchorElement>('a[href*="evidenceId=proof"]')!;
+    expect(link.textContent).toContain('Open Right to work check');
+    await harness.navigateByUrl(link.getAttribute('href')!);
+    await harness.fixture.whenStable();
+    const loader = TestbedHarnessEnvironment.loader(harness.fixture);
+    const evidence = await loader.getHarness(MatSelectHarness.with({ selector: '[aria-label="Existing evidence"]' }));
+    expect(await evidence.getValueText()).toBe('Proof.pdf');
+  });
+
+  it('opens an outstanding induction task and saves it without a training payload', async () => {
+    const saved = profile();
+    const person = saved.person as ReturnType<typeof newStaff>;
+    person.hr!.induction = [{ id: 'welcome', title: 'Manager welcome', complete: false }];
+    saved.readiness.next_task = 'Manager welcome';
+    saved.readiness.next_section = 'induction';
+    const { request } = setupProfile(saved);
+    const harness = await RouterTestingHarness.create('/manage/people/staff/staff-1/overview');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const link = harness.routeNativeElement!.querySelector('cv-staff-status-banner a')!;
+    expect(link.getAttribute('href')).toBe('/manage/people/staff/staff-1/induction#induction-welcome');
+    await harness.navigateByUrl(link.getAttribute('href')!);
+    await harness.fixture.whenStable();
+    const updated = structuredClone(saved);
+    (updated.person as typeof person).hr!.induction[0].complete = true;
+    request.mockResolvedValueOnce(updated);
+    harness.detectChanges();
+    const row = harness.routeNativeElement!.querySelector('#induction-welcome')!;
+    row.querySelector('button')!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(request).toHaveBeenCalledWith(
+      '/companies/north/staff/staff-1/induction',
+      { induction: [{ id: 'welcome', complete: true }] },
+      'PATCH',
+      { 'If-Match': '"v1"' },
+    );
+    expect(row.textContent).toContain('Completed');
   });
 
   it('links a ready starter to their activation checklist', async () => {
@@ -604,7 +686,7 @@ describe('Existing onboarding profile editor', () => {
     );
     expect(label?.nextElementSibling?.textContent?.trim()).toBe(state.status);
 
-    await harness.navigateByUrl('/manage/people/staff/staff-1/training');
+    await harness.navigateByUrl('/manage/people/staff/staff-1/induction');
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(request).toHaveBeenCalledWith(
@@ -617,7 +699,7 @@ describe('Existing onboarding profile editor', () => {
         .find((row) => row.firstElementChild?.textContent?.trim() === title)
         ?.querySelector('.hr-badge')
         ?.textContent?.trim();
-    expect(badge('Offer accepted')).toBe('Completed');
+    expect(badge('Offer accepted')).toBe('Recorded in Recruitment');
     for (const title of ['Induction scheduled', 'Manager welcome', 'First-day checklist'])
       expect(badge(title)).toBe(state.taskStatus);
   });

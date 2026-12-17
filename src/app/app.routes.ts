@@ -772,6 +772,7 @@ export const routes: Routes = [
         'compliance',
         'availability',
         'tasks',
+        'induction',
         'training',
         'documents',
         'reviews',

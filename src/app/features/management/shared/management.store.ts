@@ -235,16 +235,21 @@ export const CHECKS = [
   'Health declaration',
   'Code of conduct',
 ];
+export const TRAINING_ASSIGNMENT_STEP = 'Mandatory training assigned';
+// The stored onboarding flags use these positions.
 export const ONBOARDING = [
   'Offer accepted',
   'Right-to-work check',
   'DBS check',
   'Contract issued',
   'Induction scheduled',
-  'Mandatory training assigned',
+  TRAINING_ASSIGNMENT_STEP,
   'Manager welcome',
   'First-day checklist',
 ];
+export const ONBOARDING_STEPS = ONBOARDING.map((title, index) => ({ title, index })).filter(
+  ({ title }) => title !== TRAINING_ASSIGNMENT_STEP,
+);
 export const STAGES = ['Applied', 'Interview', 'Offer', 'Hired'];
 export const MODULES = [
   'Care delivery',

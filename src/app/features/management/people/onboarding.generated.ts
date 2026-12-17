@@ -135,6 +135,24 @@ export type OnboardingLearningWrite = {
   }[];
 };
 
+export type OnboardingInductionChecklistWrite = {
+  training?: {
+    courseId: string;
+    completed: string | null;
+    expiry: string | null;
+    certificateId: string | null;
+    assessor: string;
+    competency: 'Not assessed' | 'Competent' | 'Needs development';
+    score: string | null;
+    reassessmentDue: string | null;
+  }[];
+  induction: {
+    id: string;
+    evidence_id?: string | null;
+    complete: boolean;
+  }[];
+};
+
 export type OnboardingDocumentsWrite = {
   documents: {
     id: string;

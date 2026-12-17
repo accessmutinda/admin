@@ -1,4 +1,4 @@
-import { COURSES, Person } from '../shared/management.store';
+import { Person } from '../shared/management.store';
 import { checkState, readiness, staffRecord, today, dateValid } from './hr.models';
 
 export function onboardingTasks(person: Person) {
@@ -41,17 +41,6 @@ export function onboardingTasks(person: Person) {
       title: task.title,
       section: 'training',
       done: task.complete,
-    })),
-    ...COURSES.filter((course) => course.category === 'Mandatory').map((course) => ({
-      title: course.title,
-      section: 'training',
-      done: record.training.some(
-        (training) =>
-          training.courseId === course.id &&
-          dateValid(training.completed) &&
-          training.completed <= today() &&
-          (!training.expiry || training.expiry >= today()),
-      ),
     })),
   ];
 }

@@ -25,10 +25,11 @@ import {
   inject,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { A11yModule } from '@angular/cdk/a11y';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, ActivatedRoute } from '@angular/router';
@@ -62,6 +63,7 @@ import { londonInstant } from '../rota/rota.models';
     RouterLink,
     FormsModule,
     DatePipe,
+    NgTemplateOutlet,
     StaffFields,
     A11yModule,
   ],
@@ -111,6 +113,12 @@ export class StaffProfile {
     effect(() => {
       const check = this.selectedEvidenceCheck();
       if (check) this.evidenceHeading()?.nativeElement.focus();
+    });
+    effect(() => {
+      const target = this.fragment();
+      if (this.section === 'induction' && target) {
+        this.inductionRows().find((row) => row.nativeElement.id === target)?.nativeElement.focus();
+      }
     });
     effect(() => {
       const id = this.id;
@@ -165,6 +173,10 @@ export class StaffProfile {
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
+  private readonly fragment = toSignal(this.route.fragment, {
+    initialValue: this.route.snapshot.fragment,
+  });
+  private readonly inductionRows = viewChildren<ElementRef<HTMLElement>>('inductionRow');
   protected get id(): string {
     return this.params().get('id') ?? '';
   }
@@ -191,7 +203,7 @@ export class StaffProfile {
     link: string | null;
     action: string;
     fragment?: string;
-    queryParams?: { lane: string; q: string };
+    queryParams?: { lane: string; q: string } | { evidenceFor: string };
     progress?: { completed: number; total: number };
   } | null>(() => {
     const person = this.person();
@@ -257,24 +269,105 @@ export class StaffProfile {
     }
 
     const task = readiness.next_task;
-    const next = readiness.next_section;
-    const nextPath = profilePath + '/' + next;
-    const canOpenTask = this.supported.includes(next) && this.access.canPath(nextPath);
     return {
       guidance: task
         ? 'Next step · ' + task
         : 'Review and complete the outstanding onboarding requirements.',
-      link: canOpenTask ? nextPath : null,
+      ...this.onboardingTaskLink(task, readiness.next_section),
       action: 'Review next step',
       progress,
     };
   });
+
+  protected onboardingTaskLink(title: string | null, section: string) {
+    const person = this.person();
+    const induction = person?.hr.induction.find((task) => task.title === title);
+    const checkTitle = title === 'Right-to-work check' ? 'Right to work' : title;
+    const checkId = induction?.checkId || (
+      section === 'compliance' || (section === 'training' && !induction?.evidenceRequired)
+        ? person?.hr.checks.find((check) => check.title === checkTitle)?.id
+        : undefined
+    );
+    const destination = checkId ? 'compliance' : section === 'training' ? 'induction' : section;
+    const path = `/manage/people/staff/${this.id}/${destination}`;
+    return {
+      link: this.supported.includes(destination) && this.access.canPath(path) ? path : null,
+      queryParams: checkId ? { evidenceFor: checkId } : undefined,
+      fragment: destination === 'induction' && induction ? 'induction-' + induction.id : undefined,
+    };
+  }
+
+  protected inductionTaskLink(task: OnboardingPerson['hr']['induction'][number]) {
+    if (!task.checkId) return this.onboardingTaskLink(task.title, 'induction');
+    const path = `/manage/people/staff/${this.id}/compliance`;
+    return {
+      link: this.access.canPath(path) ? path : null,
+      queryParams: { evidenceFor: task.checkId },
+      fragment: undefined,
+    };
+  }
+
+  protected hasCurrentCheckEvidence(id: string): boolean {
+    return this.checkEvidenceFiles().some((file) => file.id === id);
+  }
+
+  protected evidenceSelection(check: StaffCheck): string {
+    const requested = this.queryParams().get('evidenceId');
+    return requested && this.hasCurrentCheckEvidence(requested) ? requested : check.documentId;
+  }
+
+  protected documentCheck(document: StaffDocument): StaffCheck | undefined {
+    const checks = this.person()?.hr.checks ?? [];
+    const title = document.category === 'Right to work evidence'
+      ? 'Right to work'
+      : document.category === 'DBS certificate' ? 'DBS check' : undefined;
+    return (
+      checks.find((check) => check.documentId === document.id) ??
+      checks.find((check) => check.title === title)
+    );
+  }
+
+  protected checkTaskStatus(task: { done: boolean; title: string; section: string }): string {
+    if (task.done) return 'Completed';
+    const evidenceFor = this.onboardingTaskLink(task.title, task.section).queryParams?.evidenceFor;
+    return this.checklistEvidenceStatus(evidenceFor);
+  }
+
+  protected checklistEvidenceStatus(checkId: string | null | undefined): string {
+    const check = this.person()?.hr.checks.find((item) => item.id === checkId);
+    if (!check) return 'Outstanding';
+    if (check.status === 'Recorded' && check.documentId) {
+      return this.hasCurrentCheckEvidence(check.documentId)
+        ? 'Evidence attached · Awaiting verification'
+        : 'Current evidence required';
+    }
+    if (this.checkEvidenceFiles().some((file) => this.documentCheck(file)?.id === check.id)) {
+      return 'Evidence available · Review required';
+    }
+    return this.checkState(check);
+  }
+
+  protected async saveInductionTask(taskId: string, complete: boolean, evidenceId?: string) {
+    if (this.busy() || !this.canEdit() || this.section !== 'induction') return;
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await this.staffApi.updateInduction(this.id, taskId, complete, evidenceId);
+      this.notice.set(complete ? 'Induction task completed.' : 'Induction task reopened.');
+    } catch (error) {
+      this.error.set(this.staffApi.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   protected readonly supported = [
     'overview',
     'tasks',
     'personal',
     'employment',
     'compliance',
+    'induction',
     'training',
     'documents',
     'notes',

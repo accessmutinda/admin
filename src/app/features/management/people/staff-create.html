@@ -99,8 +99,6 @@
               <dd>{{ p.start }}</dd>
               <dt>Status</dt>
               <dd>{{ p.hr!.status }}</dd>
-              <dt>Training</dt>
-              <dd>{{ p.hr!.training.length }} assignments</dd>
               <dt>Documents</dt>
               <dd>{{ p.documents?.length || 0 }} attached</dd>
             </dl>
@@ -108,7 +106,7 @@
         </section>
         <div class="hr-notice">
           <strong>{{
-            ready(p).ready ? 'Ready for deployment' : 'Onboarding requirements remain'
+            ready(p).ready ? 'Onboarding requirements complete' : 'Onboarding requirements remain'
           }}</strong>
           <p>{{ ready(p).missing.join(', ') || 'The configured requirements are complete.' }}</p>
           A sign-in account will also be created. The staff member must change their temporary
@@ -151,9 +149,9 @@
                 : step() === 2
                   ? 'Record when and where this staff member can work. Preferences help coordinators plan suitable visits.'
                   : step() === 3
-                    ? 'Assign the relevant courses and record existing training and induction evidence.'
+                    ? 'Review the induction checklist. You can complete it on the staff profile after creating the record.'
                     : step() === 4
-                      ? 'Upload evidence once and link it to employment checks and training records.'
+                      ? 'Upload supporting evidence for employment checks.'
                       : 'Check the information before creating the staff record.'
           }}
         </p>

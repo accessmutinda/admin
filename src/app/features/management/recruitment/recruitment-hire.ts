@@ -1,4 +1,4 @@
-import { Person } from '../shared/management.store';
+import { Person, TRAINING_ASSIGNMENT_STEP } from '../shared/management.store';
 import { DAYS, staffRecord, weeklySlots } from '../people/hr.models';
 import { HireInput } from './recruitment-api.service';
 import { contractType, workingPattern } from '../people/employment-terms';
@@ -148,7 +148,8 @@ export function restoreHire(person: Person, source: HireInput): Person {
 
   if (facts['checks']) h.checks = facts['checks'];
   if (facts['training']) h.training = facts['training'];
-  if (facts['induction']) h.induction = facts['induction'];
+  const induction = facts['induction'] as typeof h.induction | undefined;
+  if (induction) h.induction = induction.filter((task) => task.title !== TRAINING_ASSIGNMENT_STEP);
   if (facts['references']) h.references = facts['references'];
   return {
     ...person,

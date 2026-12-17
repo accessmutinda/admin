@@ -2,7 +2,7 @@ import { CompanyAccessService } from '../../../core/access/company-access.servic
 import { Router } from '@angular/router';
 import { evidenceCurrent, requirementsFor } from '../learning/academy/academy-governance.models';
 import { RecurringAllocationOptions } from './rota.models';
-import { readiness, availabilityCovers } from '../people/hr.models';
+import { deploymentReady, availabilityCovers } from '../people/hr.models';
 import { Injectable, computed, inject } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ROLES } from '../../../core/auth/models/role';
@@ -411,7 +411,7 @@ export class RotaService {
       if (
         person.hr &&
         (person.hr.status !== 'Active' ||
-          !readiness(person, visit.date, this.store.data().academy).ready)
+          !deploymentReady(person, visit.date, this.store.data().academy))
       )
         problems.push(`${person.name} is not ready for deployment on this date.`);
       if (!availabilityCovers(person, visit.date, visit.start, visit.end))

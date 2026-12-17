@@ -1,6 +1,13 @@
 import type { AcademyData } from '../learning/academy/academy.models';
 import { requirementsFor, evidenceCurrent } from '../learning/academy/academy-governance.models';
-import { CHECKS, COURSES, ONBOARDING, Person } from '../shared/management.store';
+import {
+  CHECKS,
+  COURSES,
+  ONBOARDING,
+  ONBOARDING_STEPS,
+  Person,
+  TRAINING_ASSIGNMENT_STEP,
+} from '../shared/management.store';
 import { contractType, workingPattern } from './employment-terms';
 
 export type StaffStatus = 'Onboarding' | 'Active' | 'Inactive' | 'Left';
@@ -150,6 +157,8 @@ export interface StaffRecord {
     title: string;
     complete: boolean;
     evidenceId?: string;
+    evidenceRequired?: boolean;
+    checkId?: string | null;
     completedByOffer?: boolean;
   }[];
   bookings?: {
@@ -179,7 +188,7 @@ export const STAFF_STEPS = [
   'Personal Details',
   'Employment & Compliance',
   'Availability',
-  'Training & Induction',
+  'Induction',
   'Documents',
   'Review & Create',
 ];
@@ -189,6 +198,7 @@ export const STAFF_TABS = [
   { key: 'employment', label: 'Employment & Recruitment' },
   { key: 'compliance', label: 'Compliance' },
   { key: 'availability', label: 'Availability & Leave' },
+  { key: 'induction', label: 'Induction' },
   { key: 'training', label: 'Training & Competency' },
   { key: 'documents', label: 'Documents' },
   { key: 'reviews', label: 'Supervision & Appraisal' },
@@ -220,6 +230,7 @@ export function staffRecord(p: Person): StaffRecord {
     const h = structuredClone(p.hr);
     h.employment.workingPattern = workingPattern(h.employment.workingPattern ?? h.employment.type);
     h.employment.contractType = contractType(h.employment.contractType ?? h.employment.type);
+    h.induction = h.induction.filter((task) => task.title !== TRAINING_ASSIGNMENT_STEP);
     h.bookings ??= [];
     for (const courseId of p.learning)
       if (!h.training.some((t) => t.courseId === courseId))
@@ -286,10 +297,10 @@ export function staffRecord(p: Person): StaffRecord {
       competency: 'Not assessed',
       certificateId: '',
     })),
-    induction: ONBOARDING.map((title, i) => ({
+    induction: ONBOARDING_STEPS.map(({ title, index }) => ({
       id: checkId(title),
       title,
-      complete: !!p.onboarding[i],
+      complete: !!p.onboarding[index],
     })),
     bookings: [],
     references: [],
@@ -336,7 +347,6 @@ export function checkState(check: StaffCheck, day = today()): string {
 export function readiness(
   p: Person,
   day = today(),
-  academy?: AcademyData,
 ): { ready: boolean; missing: string[] } {
   const h = staffRecord(p);
   const missing = h.checks
@@ -348,33 +358,32 @@ export function readiness(
     .map((c) => c.title);
   if (!p.role || !p.location || !p.start) missing.push('Employment details');
   if (h.induction.some((t) => !t.complete)) missing.push('Induction');
-  const rules = academy ? requirementsFor(academy, p, day) : [];
-  const mandatory = academy
-    ? rules.map((r) => ({ id: r.courseId }))
-    : COURSES.filter((c) => c.category === 'Mandatory');
-  if (
-    mandatory.some((c) =>
-      academy
-        ? !evidenceCurrent(
-            academy,
-            p,
-            c.id,
-            day,
-            rules.find((r) => r.courseId === c.id),
-          )
-        : !h.training.some(
-            (t) =>
-              t.courseId === c.id &&
-              t.evidenceStatus !== 'Revoked' &&
-              dateValid(t.completed) &&
-              t.completed <= day &&
-              (!t.expiry || t.expiry >= day),
-          ),
-    )
-  )
-    missing.push('Mandatory training');
   return { ready: !missing.length, missing };
 }
+
+export function deploymentReady(p: Person, day: string, academy?: AcademyData): boolean {
+  if (!readiness(p, day).ready) return false;
+  if (academy) {
+    const rules = requirementsFor(academy, p, day);
+    const courseIds = [...new Set(rules.map((rule) => rule.courseId))];
+    return courseIds.every((courseId) =>
+      evidenceCurrent(academy, p, courseId, day, rules.find((rule) => rule.courseId === courseId)),
+    );
+  }
+
+  const training = staffRecord(p).training;
+  return COURSES.filter((course) => course.category === 'Mandatory').every((course) =>
+    training.some(
+      (record) =>
+        record.courseId === course.id &&
+        record.evidenceStatus !== 'Revoked' &&
+        dateValid(record.completed) &&
+        record.completed <= day &&
+        (!record.expiry || record.expiry >= day),
+    ),
+  );
+}
+
 export function staffErrors(p: Person, requireWorkingPattern = false): string[][] {
   const h = staffRecord(p);
   const personal: string[] = [];

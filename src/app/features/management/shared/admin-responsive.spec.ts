@@ -169,7 +169,7 @@ describe('Compact admin navigation and disclosure controls', () => {
       ...data,
       people: [
         { ...person, id: 'new-starter', onboarding: ONBOARDING.map(() => false) },
-        { ...person, id: 'complete-starter', onboarding: ONBOARDING.map(() => true) },
+        { ...person, id: 'complete-starter', onboarding: ONBOARDING.map((_, i) => i !== 5) },
         { ...person, id: 'partial-starter', onboarding: ONBOARDING.map((_, i) => i < 4) },
       ],
     }));
@@ -186,7 +186,7 @@ describe('Compact admin navigation and disclosure controls', () => {
       cards.map((card) =>
         card.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow'),
       ),
-    ).toEqual(['0', '100', '50']);
+    ).toEqual(['0', '100', '57']);
     expect(cards[0].querySelector('.starter-next')!.textContent).toContain(ONBOARDING[0]);
     expect(cards[1].querySelector('.starter-next')!.textContent).toContain('All steps complete');
     expect(cards[1].classList.contains('is-complete')).toBe(true);
