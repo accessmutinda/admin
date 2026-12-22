@@ -529,7 +529,10 @@ export class ServiceUserOverviewDialog {
       if (this.data.sectionKey === 'allergies') return [{ ...allergyField }];
       const fields: Field[] = (section?.fields ?? []).map((field) => ({
         ...field,
-        options: field.options ? ['', ...field.options] : undefined,
+        options:
+          field.options && !field.options.includes('Not recorded')
+            ? ['', ...field.options]
+            : field.options,
       }));
       if (this.data.sectionKey === 'capacity')
         fields.push({
@@ -673,7 +676,11 @@ export class ServiceUserOverviewDialog {
         if ('local_date' in value) this.localDate = value.local_date;
         this.editable.set(value.can_edit);
       }
-      for (const field of this.fields) this.draft[field.key] = String(values[field.key] ?? '');
+      for (const field of this.fields) {
+        const value = String(values[field.key] ?? '');
+        this.draft[field.key] =
+          value || (field.options?.includes('Not recorded') ? 'Not recorded' : '');
+      }
       if (this.data.card === 'demographics') {
         this.sexualityCatalog = await this.loadSexualityCatalog();
         if (this.closed || this.scope !== this.data.api.scope()) return;
