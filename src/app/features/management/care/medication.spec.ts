@@ -144,6 +144,7 @@ describe('Medication backend workflow', () => {
           month,
           sheet: query.get('sheet'),
           timezone: 'Europe/London',
+          as_of: month + '-11T12:00:00Z',
           dates,
           prescriptions: [
             {
@@ -924,17 +925,43 @@ describe('Medication backend workflow', () => {
     expect(download).not.toHaveBeenCalled();
     expect(button.disabled).toBe(false);
   });
+  it('prints all 31 dates even with the on-screen month collapsed', async () => {
+    await settle(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    const month = page.querySelector<HTMLInputElement>('#mar-report-month')!;
+    month.value = '2026-12';
+    month.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    vi.spyOn(window, 'print').mockImplementation(() => {});
+    await editor.print();
+    const output = (fixture.nativeElement as HTMLElement).querySelector('.mar-print-output')!;
+    expect(output.querySelectorAll('thead .mar-day')).toHaveLength(31);
+    expect(output.querySelector('thead .mar-day:last-child')?.textContent?.trim()).toBe('31');
+    expect(output.querySelectorAll('tbody .mar-day')).toHaveLength(31);
+    expect(output.querySelector('.mar-level')?.textContent).toContain('Prompt');
+    expect(output.textContent).toContain('Snapshot 11 Dec 2026');
+    expect(output.querySelectorAll('tbody [data-mar="?"]')).toHaveLength(30);
+    window.dispatchEvent(new Event('afterprint'));
+  });
   it('revalidates printing through the same permission and reporting period', async () => {
     reportAuthority = { id: 'authority-1', revision: 1, decisionReference: 'Decision-1042' };
     reportWitness = verifiedWitness;
     await settle(fixture);
+    let footer = '';
     const print = vi.spyOn(window, 'print').mockImplementation(() => {
-      const output = (fixture.nativeElement as HTMLElement).querySelector('.mar-print-output');
-      expect(output?.textContent).toContain('Decision-1042');
-      expect(output?.textContent).toContain('Verified colleague (Verified)');
-      expect(output?.textContent).toContain('November 2026');
+      footer = document.documentElement.style.getPropertyValue('--mar-period');
     });
     await editor.print();
+    const output = (fixture.nativeElement as HTMLElement).querySelector('.mar-print-output');
+    expect(footer).toContain('November 2026');
+    expect(output?.textContent).toContain('Decision-1042');
+    expect(output?.textContent).toContain('Verified colleague (Verified)');
+    expect(output?.textContent).toContain('November 2026');
+    expect(output?.querySelectorAll('thead .mar-day')).toHaveLength(30);
+    expect(output?.querySelector('[data-mar="G"]')?.textContent).toContain('BK');
+    expect(output?.textContent).toContain('Saved effectiveness');
+    expect(output?.textContent).toContain('Staff signature key');
+    expect(output?.textContent).toContain('As required (PRN)');
     window.dispatchEvent(new Event('afterprint'));
     await settle(fixture);
     expect(print).toHaveBeenCalledTimes(1);
