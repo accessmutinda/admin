@@ -428,20 +428,8 @@ thead small {
   .mar-print-output {
     display: block;
   }
-  .mar-print-output table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-  }
-  .mar-print-output tr {
-    break-inside: avoid;
-  }
-  .mar-print-output th,
-  .mar-print-output td {
-    border: 1px solid currentColor;
-    padding: 0.35em;
-    text-align: left;
-    vertical-align: top;
-    overflow-wrap: anywhere;
+  :host {
+    container-type: normal;
+    margin: 0;
   }
 }

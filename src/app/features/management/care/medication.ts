@@ -939,7 +939,17 @@ export class Medication {
         return;
       this.printReport.set(report);
       this.changeDetector.detectChanges();
-      window.print();
+      const month = new Intl.DateTimeFormat('en-GB', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(report.month + '-01'));
+      document.documentElement.style.setProperty('--mar-period', JSON.stringify('   /   ' + month));
+      try {
+        window.print();
+      } finally {
+        document.documentElement.style.removeProperty('--mar-period');
+      }
       opened = true;
     } catch (error) {
       if (scope === this.api.scope()) this.error.set(this.message(error));
