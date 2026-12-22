@@ -17,14 +17,9 @@
           <span class="material-symbols-outlined" aria-hidden="true">edit</span>Edit Profile
         </button>
       }
-      @if (canExport()) {
+      @if (active() !== 'medication' && canExport()) {
         <button class="button" [disabled]="printBusy()" (click)="printProfile()">
-          @if (active() === 'medication' && printManaged()) {
-            <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>Download
-            PDF
-          } @else {
-            <span class="material-symbols-outlined" aria-hidden="true">print</span>Print
-          }
+          <span class="material-symbols-outlined" aria-hidden="true">print</span>Print
         </button>
       }
       <details class="profile-more">

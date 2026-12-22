@@ -94,9 +94,13 @@ describe('Service user profile header', () => {
     const fixture = TestBed.createComponent(CareHeader);
     fixture.componentRef.setInput('client', client);
     fixture.componentRef.setInput('active', 'medication');
+    fixture.componentRef.setInput('printManaged', true);
     fixture.detectChanges();
 
     const page = fixture.nativeElement as HTMLElement;
+    const actions = page.querySelector('.profile-page-actions')!;
+    expect(actions.textContent).toContain('Edit Profile');
+    expect(actions.textContent).not.toMatch(/Download PDF|Print/);
     expect(load).toHaveBeenCalledExactlyOnceWith('client-1');
     const userCard = page.querySelector('.mar-profile-details')!;
     const providerCard = page.querySelector('.mar-profile-provider')!;
