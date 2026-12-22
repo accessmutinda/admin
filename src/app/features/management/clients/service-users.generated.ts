@@ -83,7 +83,7 @@ export type ServiceUserRecordConsentWrite = {
   date?: string | null;
   by?: string;
   care?: '' | 'Not recorded' | 'Agreed' | 'Declined';
-  medication?: '' | 'Not recorded' | 'Agreed' | 'Declined';
+  medication?: '' | 'Not recorded' | 'Agreed' | 'Declined' | 'Self-administered';
   family?: '' | 'Not recorded' | 'Agreed' | 'Declined';
   photo?: '' | 'Not recorded' | 'Agreed' | 'Declined';
   notes?: string;

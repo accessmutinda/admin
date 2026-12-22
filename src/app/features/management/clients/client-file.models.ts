@@ -227,7 +227,7 @@ export const CLIENT_SECTIONS: ClientSection[] = [
       {
         key: 'medication',
         label: 'Medication support',
-        options: ['Not recorded', 'Agreed', 'Declined'],
+        options: ['Not recorded', 'Agreed', 'Declined', 'Self-administered'],
       },
       {
         key: 'family',

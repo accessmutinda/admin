@@ -1540,6 +1540,41 @@ describe('Service user landing and creation', () => {
     expect(fixture.nativeElement.textContent).toContain('Updated transfer instructions');
     expect(navigate).not.toHaveBeenCalled();
   });
+  it('saves self-administered medication independently of the other consent fields', async () => {
+    const { fixture } = await openRecordSection('consent');
+    (
+      fixture.nativeElement.querySelector(
+        '.client-section-panel .panel-toolbar button',
+      ) as HTMLButtonElement
+    ).click();
+    await settle(fixture);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    dialog
+      .querySelector<HTMLElement>(
+        'mat-select[aria-label="Medication support"] .mat-mdc-select-trigger',
+      )!
+      .click();
+    await settle(fixture);
+    const options = Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      'Not recorded',
+      'Agreed',
+      'Declined',
+      'Self-administered',
+    ]);
+    options[3].click();
+    await settle(fixture);
+    dialog
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    expect(
+      request.mock.calls.find(
+        ([path, body]) => path.endsWith('/record-sections/consent') && body,
+      )?.[1],
+    ).toEqual({ medication: 'Self-administered' });
+    expect(fixture.nativeElement.textContent).toContain('Self-administered');
+  });
   it('keeps field errors and drafts in a failed consent edit', async () => {
     const { fixture } = await openRecordSection('consent');
     (
