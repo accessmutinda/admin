@@ -166,6 +166,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.care-heading .care-actions > .care-button {
+  box-sizing: border-box;
+  height: 36px;
+}
 .care-actions .mar-download {
   background: #00746f;
   color: white;
@@ -182,6 +186,7 @@
 }
 .mar-export .material-symbols-outlined {
   font-size: 18px;
+  line-height: 1;
 }
 @media print {
   :host {
