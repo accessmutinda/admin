@@ -1,3 +1,4 @@
+import { allergyField } from './allergy-status';
 import {
   Component,
   DestroyRef,
@@ -250,6 +251,7 @@ const FIELDS: Record<OverviewCard, Field[]> = {
               } @else if (field.options) {
                 <mat-select
                   cvSelect
+                  [required]="!!field.required"
                   [name]="field.key"
                   [(ngModel)]="draft[field.key]"
                   [disabled]="field.readonly || busy() || loading() || !editable()"
@@ -524,6 +526,7 @@ export class ServiceUserOverviewDialog {
   private sourceFields(): Field[] {
     const section = CLIENT_SECTIONS.find((section) => section.key === this.data.sectionKey);
     if (this.data.card === 'record-section') {
+      if (this.data.sectionKey === 'allergies') return [{ ...allergyField }];
       const fields: Field[] = (section?.fields ?? []).map((field) => ({
         ...field,
         options: field.options ? ['', ...field.options] : undefined,
@@ -562,6 +565,7 @@ export class ServiceUserOverviewDialog {
           label: 'Capacity summary',
           options: ['', 'Has capacity', 'Lacks capacity', 'Fluctuates', 'Not assessed'],
         });
+      if (this.data.sectionKey === 'allergies') fields.unshift({ ...allergyField });
       return fields;
     }
     return FIELDS[this.data.card].map((field) =>
@@ -615,6 +619,9 @@ export class ServiceUserOverviewDialog {
             status: 'Active',
             capacity: '',
           };
+        if (this.data.sectionKey === 'allergies')
+          values['allergy_status'] =
+            value.fields.find((f) => f.key === 'allergy_status')?.value || 'Not recorded';
         for (const field of this.fields) {
           if (['preferredStaff', 'backupStaff'].includes(field.key)) {
             field.readonly = !value.staff_read;
@@ -885,7 +892,7 @@ export class ServiceUserOverviewDialog {
       if (
         !field.readonly &&
         !['gpPractice', 'gpPhone'].includes(field.key) &&
-        (!sparse || this.draft[field.key] !== original[field.key])
+        (!sparse || field.key === 'allergy_status' || this.draft[field.key] !== original[field.key])
       )
         body[field.key] =
           field.type === 'date' ? this.draft[field.key] || null : this.draft[field.key];

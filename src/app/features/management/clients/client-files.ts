@@ -1,3 +1,4 @@
+import { AllergyStatus } from '../clients/allergy-status';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NgTemplateOutlet } from '@angular/common';
 import { ServiceUserOverviewDialog, OverviewCard } from './service-user-overview-dialog';
@@ -93,6 +94,7 @@ const PROFILE_FIELD_LABELS: Record<string, string> = {
   selector: 'cv-client-files',
   providers: [ServiceUsersApi],
   imports: [
+    AllergyStatus,
     NgTemplateOutlet,
     ServiceUserState,
     ModuleDesign,

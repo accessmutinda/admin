@@ -1,3 +1,5 @@
+import { allergyField } from './allergy-status';
+
 export interface ClientEntry {
   id: string;
   name: string;
@@ -257,7 +259,8 @@ export const CLIENT_SECTIONS: ClientSection[] = [
     icon: 'warning',
     tone: 'red',
     description:
-      'Record known allergies, reactions and response guidance. An empty register means not recorded.',
+      'Record known allergies, reactions and response guidance. Use Edit to set allergy status even when there are no entries.',
+    fields: [allergyField],
     entryLabel: 'allergy',
     nameLabel: 'Allergen',
     detailLabel: 'Reaction and response guidance',

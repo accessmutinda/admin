@@ -350,7 +350,9 @@
                         <div [class.client-wide]="field.type === 'textarea'">
                           <dt>{{ field.label }}</dt>
                           <dd>
-                            @if (field.key === 'code' && hasAccessCode()) {
+                            @if (field.key === 'allergy_status') {
+                              <cv-allergy-status [status]="value(field.key)" />
+                            } @else if (field.key === 'code' && hasAccessCode()) {
                               {{ showCode() ? value(field.key) : '••••••'
                               }}<button
                                 class="text-link client-code"
