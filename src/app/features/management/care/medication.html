@@ -167,7 +167,8 @@
     [reportMonth]="marMonth()"
     [reportSheet]="marSheet()"
     [printReport]="printReport()"
-    [printClientName]="c.name"
+    [printClient]="c"
+    [printPrescriptions]="prescriptions()"
     [revision]="marRevision()"
     (reportMonthChange)="marMonthOverride.set($event)"
   >

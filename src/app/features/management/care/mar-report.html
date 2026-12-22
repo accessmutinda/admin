@@ -1,73 +1,199 @@
 @if (printReport(); as printed) {
+  @let person = printClient();
+  @let month = printed.month + '-01' | date: 'MMMM yyyy';
+  @let dob = person.file?.details?.['dob'];
   <section class="mar-print-output" aria-label="Printable medication administration record">
-    <h2>Medication Administration Record</h2>
-    <p>
-      {{ printClientName() }} · {{ printed.month + '-01' | date: 'MMMM yyyy' }} ·
-      {{
-        printed.sheet === 'controlled'
-          ? 'Controlled drugs'
-          : printed.sheet === 'standard'
-            ? 'Standard medications'
-            : 'All medications'
-      }}
-    </p>
-    <table>
+    <header>
+      <div class="mar-line">
+        <strong>CareVerity</strong><span>{{ person.overview?.mar_header?.provider }}</span>
+      </div>
+      <h1>Monthly Medication Administration Record</h1>
+      <div class="mar-line">
+        <span
+          >{{ month }} &nbsp; | &nbsp;
+          {{
+            printed.sheet === 'controlled'
+              ? 'Controlled drugs'
+              : printed.sheet === 'standard'
+                ? 'Standard medications'
+                : 'All medications'
+          }}</span
+        >
+        <span>Snapshot {{ printed.as_of | companyDate: printed.timezone }}</span>
+      </div>
+    </header>
+    <div class="mar-person">
+      <div><small>Service user</small>{{ person.name }}</div>
+      <div>
+        <small>Date of birth</small>{{ dob ? (dob | date: 'dd MMMM yyyy') : 'Not recorded' }}
+      </div>
+      <div>
+        <small>GP practice</small
+        >{{
+          person.overview?.mar_header?.gp_practice ||
+            person.overview?.primary_gp?.name ||
+            person.file?.details?.['gp'] ||
+            'Not recorded'
+        }}
+      </div>
+      <div>
+        <small>Medicines allergy status</small
+        >{{ person.file?.sections?.['allergies']?.['allergy_status'] || 'Not recorded' }}
+      </div>
+    </div>
+    <div class="mar-line">
+      <h2>Scheduled medicines</h2>
+      <span>Cells show outcome code and staff initials where recorded</span>
+    </div>
+    <table class="mar-calendar">
+      <colgroup>
+        <col style="width: 16%" />
+        <col style="width: 8%" />
+        <col style="width: 7%" />
+        @for (day of printed.dates; track day) {
+          <col />
+        }
+      </colgroup>
       <thead>
         <tr>
-          <th scope="col">MAR date and slot</th>
-          <th scope="col">Medication</th>
-          <th scope="col">Outcome and quantity</th>
-          <th scope="col">Administration and staff</th>
-          <th scope="col">Authority and witness</th>
+          <th>Medicine / dose / route</th>
+          <th>Support level</th>
+          <th>Call / time</th>
+          @for (day of printed.dates; track day) {
+            <th class="mar-day" [class.mar-recorded]="recordedDays().has(day)">{{ $index + 1 }}</th>
+          }
         </tr>
       </thead>
       <tbody>
-        @for (item of printEntries(); track item.entry.id) {
-          <tr>
-            <td>{{ item.date | date: 'd MMM yyyy' }} · {{ item.time }}</td>
-            <td>{{ item.medicine.name }} {{ item.medicine.strength }}</td>
-            <td>
-              {{ item.entry.outcome }}
-              @if (item.entry.doseUnits !== null) {
-                · {{ item.entry.doseUnits }} units
-              }
-              @if (item.entry.reason) {
-                <div>{{ item.entry.reason }}</div>
-              }
-              @if (item.entry.response) {
-                <div>{{ item.entry.response }}</div>
-              }
-            </td>
-            <td>
-              @if (item.entry.actualAt) {
-                <div>{{ item.entry.actualAt | companyDate: printed.timezone }}</div>
-              }
-              {{ item.entry.staffName }} ·
-              {{ signatureCode(item.entry.staffInitials, item.entry.staffId) }}
-            </td>
-            <td>
-              @if (item.entry.covertAuthorityRecord; as authority) {
-                <div>
-                  Covert authority {{ authority.decisionReference }} · v{{ authority.revision }}
-                </div>
-              } @else if (item.entry.covert) {
-                <div>Covert · authority not linked</div>
-              }
-              @if (item.entry.witnessEvidence; as witness) {
-                <div>Witness {{ witnessLabel(witness) }}</div>
-                @if (witness.attestedAt) {
-                  <div>Attested {{ witness.attestedAt | companyDate: printed.timezone }}</div>
+        @for (m of printed.prescriptions; track m.id) {
+          @for (slot of m.slots.length ? m.slots : [null]; track $index) {
+            <tr>
+              <td>
+                {{ m.name }} {{ m.strength }}<br />{{ m.dose }}, {{ m.route }}
+                <small
+                  >Starts {{ m.start | date: 'd MMM yyyy' }} |
+                  @if (m.discontinuedAt) {
+                    Stopped {{ m.discontinuedAt | companyDate: printed.timezone : 'date' }}
+                  } @else {
+                    {{ m.end ? (m.end | date: 'd MMM yyyy') : 'Ongoing' }}
+                  }
+                </small>
+              </td>
+              <td class="mar-level">{{ support().get(m.id) || 'Not recorded' }}</td>
+              @if (slot) {
+                <td>{{ slot.scheduledTime }}</td>
+                @for (cell of slot.cells; track cell.date) {
+                  @let code = cell.administration?.code || printSymbols[cell.state];
+                  <td class="mar-day" [attr.data-mar]="code">
+                    {{ code }}
+                    @if (cell.administration; as entry) {
+                      <small>{{ printSignature(entry.staffInitials, entry.staffId) }}</small>
+                    }
+                  </td>
                 }
+              } @else {
+                <td [attr.colspan]="printed.dates.length + 1">
+                  @if (m.frequency === 'PRN') {
+                    As required (PRN) · {{ m.prnAdministrations.length }}
+                    {{ m.prnAdministrations.length === 1 ? 'record' : 'records' }}
+                    @if (m.prnIndication) {
+                      · {{ m.prnIndication }}
+                    }
+                    @if (m.prnMax) {
+                      · Max {{ m.prnMax }} units in 24 hours
+                    }
+                    @if (m.prnInterval) {
+                      · Minimum interval {{ m.prnInterval }} hours
+                    }
+                  } @else {
+                    No schedule recorded
+                  }
+                </td>
               }
-            </td>
-          </tr>
+            </tr>
+          }
         } @empty {
           <tr>
-            <td colspan="5">No MAR administrations recorded for this period.</td>
+            <td [attr.colspan]="printed.dates.length + 3">No prescriptions for this period.</td>
           </tr>
         }
       </tbody>
     </table>
+    <section class="mar-legend">
+      <h2>Outcome key</h2>
+      <div>
+        @for (item of printKey(); track item.code) {
+          <span
+            ><b [attr.data-mar]="item.code">{{ item.code }}</b
+            >{{ item.label }}</span
+          >
+        }
+      </div>
+    </section>
+    <div class="mar-notes-heading">
+      <h2>Outcome notes</h2>
+      <h2>Staff signature key</h2>
+    </div>
+    <div class="mar-note-columns">
+      <div>
+        @for (item of exceptions(); track item.entry.id) {
+          <p>
+            {{ item.date | date: 'd MMM' }}, {{ item.time }} | {{ item.medicine.name }}
+            {{ item.medicine.strength }} | {{ item.entry.outcome }}. {{ item.entry.reason }}
+            {{ item.entry.response }} ({{
+              signatureCode(item.entry.staffInitials, item.entry.staffId)
+            }})
+          </p>
+        } @empty {
+          <p>No exceptions recorded.</p>
+        }
+      </div>
+      <div>
+        @for (staff of printed.staff; track signatureCode(staff.initials, staff.id)) {
+          <p>
+            {{ printSignature(staff.initials, staff.id) }} &nbsp; | &nbsp; {{ staff.name }}
+            @if (
+              printSignature(staff.initials, staff.id) !== signatureCode(staff.initials, staff.id)
+            ) {
+              ({{ signatureCode(staff.initials, staff.id) }})
+            }
+          </p>
+        } @empty {
+          <p>No staff signatures recorded.</p>
+        }
+        @if (printed.summary.unrecorded) {
+          <p>Unrecorded outcomes: {{ printed.summary.unrecorded }}</p>
+        }
+      </div>
+    </div>
+    @if (printEntries().length) {
+      <h2>Administration details</h2>
+      @for (item of printEntries(); track item.entry.id) {
+        @let e = item.entry;
+        <p>
+          {{ item.date | date: 'd MMM' }}, {{ item.time }} | {{ item.medicine.name }}
+          {{ item.medicine.strength }} | {{ e.outcome }}
+          @if (e.doseUnits !== null) {
+            · {{ e.doseUnits }} units
+          }
+          @if (e.actualAt) {
+            · {{ e.actualAt | companyDate: printed.timezone }}
+          }
+          · {{ signatureCode(e.staffInitials, e.staffId) }}
+          @if (e.covertAuthorityRecord; as authority) {
+            · Covert authority {{ authority.decisionReference }} · v{{ authority.revision }}
+          } @else if (e.covert) {
+            · Covert · authority not linked
+          }
+          @if (e.witnessEvidence; as witness) {
+            · Witness {{ witnessLabel(witness) }}
+            @if (witness.attestedAt) {
+              · Attested {{ witness.attestedAt | companyDate: printed.timezone }}
+            }
+          }
+        </p>
+      }
+    }
   </section>
 }
 <section class="mar-support" aria-labelledby="mar-report-title">
