@@ -1,1 +1,0 @@
-import"./chunk-K_VmmcvY.js";import{y as D}from"./chunk-7Vxm0NZc.js";import"./chunk-JuFQqOKX.js";import{c as X}from"./chunk-BFM5hkFW.js";import"./chunk-C_xPZx5d.js";import{a as O}from"./chunk-CNUXdDYX.js";var S=async(u,r)=>{let t=D(O),n=D(X);await t.refreshForNavigation();return t.failureRoute(r.url)||t.canPath(r.url)||n.createUrlTree([`/access-denied`])};export{S as moduleGuard};
