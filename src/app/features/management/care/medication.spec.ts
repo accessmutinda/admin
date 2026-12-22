@@ -687,8 +687,9 @@ describe('Medication backend workflow', () => {
       window.dispatchEvent(event);
       return event.defaultPrevented;
     };
-    const routeGuard = CARE_ROUTES.find((route) => route.path === 'medication')!
-      .canDeactivate![0] as (component: Medication) => boolean;
+    const routeGuard = CARE_ROUTES.flatMap((route) => route.children ?? []).find(
+      (route) => route.path === 'medication',
+    )!.canDeactivate![0] as (component: Medication) => boolean;
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
 
     await open();
