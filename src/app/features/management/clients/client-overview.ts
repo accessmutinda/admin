@@ -1,3 +1,4 @@
+import { AllergyStatus } from '../clients/allergy-status';
 import { PortalRecordSummary } from '../staff-portal/portal-record-summary';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -16,7 +17,7 @@ interface ProfileRow {
 }
 @Component({
   selector: 'cv-client-overview',
-  imports: [RouterLink, DatePipe, PortalRecordSummary],
+  imports: [AllergyStatus, RouterLink, DatePipe, PortalRecordSummary],
   templateUrl: './client-overview.html',
   styleUrls: ['../care/service-user-spacing.css', './client-overview.css'],
 })

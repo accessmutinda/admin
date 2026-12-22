@@ -1,3 +1,4 @@
+import { allergyTone } from '../clients/allergy-status';
 import { CompanyAccessService } from '../../../core/access/company-access.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { visibleWorkspaceTabCount } from './workspace-tab-overflow';
@@ -401,6 +402,7 @@ export class CareHeader {
     ];
   });
   protected readonly marSignals = computed(() => {
+    const status = this.file().sections['allergies']?.['allergy_status'] || 'Not recorded';
     const allergy = [
       ...new Set(
         [
@@ -415,9 +417,9 @@ export class CareHeader {
     ].join(' · ');
     return [
       {
-        label: 'Allergy status: ' + (allergy || 'Not recorded'),
+        label: 'Allergy status: ' + [status, allergy].filter(Boolean).join(' · '),
         icon: 'warning',
-        tone: allergy ? 'red' : 'neutral',
+        tone: allergyTone(status),
       },
       ...this.profileContextSignals(),
     ];

@@ -106,7 +106,14 @@
         <dt>Behaviour</dt>
         <dd>{{ section('support', 'behaviour') }}</dd>
         <dt>Allergies</dt>
-        <dd>{{ allergies() }}</dd>
+        <dd>
+          <cv-allergy-status
+            [status]="client()?.file?.sections?.['allergies']?.['allergy_status']"
+          />
+          @if (allergies() !== 'Not recorded') {
+            <div>{{ allergies() }}</div>
+          }
+        </dd>
         <dt>Time-sensitive Calls</dt>
         <dd>{{ available('rostering') ? (timeSensitive() ? 'Yes' : 'No') : 'Not available' }}</dd>
         <dt>Communication</dt>
