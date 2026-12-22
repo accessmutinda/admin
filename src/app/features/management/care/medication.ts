@@ -1,3 +1,4 @@
+import { marExport, marFilename } from './mar-export';
 import { ApiError } from '../../../core/auth/auth-api';
 import { ukStamp } from './care.models';
 import {
@@ -9,7 +10,6 @@ import {
   effect,
   untracked,
   DestroyRef,
-  ChangeDetectorRef,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -27,7 +27,6 @@ import { medicationInstant, medicationLocalTime } from './medication-time';
 import {
   CovertAuthorityRead,
   CovertAuthorityWrite,
-  MedicationMarReport,
   MedicationWitnessRead,
 } from './medication.generated';
 import { witnessLabel } from './medication-witness-label';
@@ -66,7 +65,6 @@ import { addDays, londonDate } from '../rota/rota.models';
   ],
   host: {
     class: 'module-page operations-page',
-    '[class.mar-print-authorized]': 'printReport() !== null',
   },
   templateUrl: './medication.html',
   styleUrls: [
@@ -86,9 +84,9 @@ export class Medication {
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
   protected readonly fetching = signal(false);
-  protected readonly exportBusy = signal(false);
-  protected readonly printReport = signal<MedicationMarReport | null>(null);
-  private readonly changeDetector = inject(ChangeDetectorRef);
+  protected readonly exporting = signal<'pdf' | 'xlsx' | 'monthly' | 'history' | null>(null);
+  protected readonly exportBusy = computed(() => this.exporting() !== null);
+  private exportGeneration = 0;
   private generation = 0;
   private editorGeneration = 0;
   private destroyed = false;
@@ -111,8 +109,8 @@ export class Medication {
         this.modal.set('');
         this.fetching.set(false);
         this.saving.set(false);
-        this.exportBusy.set(false);
-        this.printReport.set(null);
+        this.exportGeneration++;
+        this.exporting.set(null);
         this.data.set(null);
         this.marMonthOverride.set('');
         this.notice.set('');
@@ -917,85 +915,67 @@ export class Medication {
       if (generation === this.editorGeneration) this.saving.set(false);
     }
   }
-  protected async print(): Promise<void> {
-    if (!this.can('export') || this.exportBusy()) return;
-    this.exportBusy.set(true);
-    const scope = this.api.scope(),
-      id = this.id();
-    const period = { month: this.marMonth(), sheet: this.marSheet() };
-    let opened = false;
-    try {
-      await this.api.export(id, period);
-      const report = await this.api.marReport(id, period.month, period.sheet);
-      if (
-        this.destroyed ||
-        scope !== this.api.scope() ||
-        id !== this.id() ||
-        !this.client() ||
-        this.marMonth() !== period.month ||
-        this.marSheet() !== period.sheet ||
-        !this.can('export')
-      )
-        return;
-      this.printReport.set(report);
-      this.changeDetector.detectChanges();
-      const month = new Intl.DateTimeFormat('en-GB', {
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(new Date(report.month + '-01'));
-      document.documentElement.style.setProperty('--mar-period', JSON.stringify('   /   ' + month));
-      try {
-        window.print();
-      } finally {
-        document.documentElement.style.removeProperty('--mar-period');
-      }
-      opened = true;
-    } catch (error) {
-      if (scope === this.api.scope()) this.error.set(this.message(error));
-    } finally {
-      if (!opened && scope === this.api.scope()) this.clearPrintReport();
-    }
+  protected print(): Promise<void> {
+    return this.export('pdf');
   }
-  @HostListener('window:afterprint')
-  protected finishPrint(): void {
-    if (this.printReport()) this.clearPrintReport();
-  }
-  private clearPrintReport(): void {
-    this.printReport.set(null);
-    this.exportBusy.set(false);
-  }
-  protected async export(scopeType: 'monthly' | 'history' = 'monthly'): Promise<void> {
-    if (!this.can('export') || this.exportBusy()) return;
-    this.exportBusy.set(true);
+
+  protected async export(
+    format: 'monthly' | 'history' | 'pdf' | 'xlsx' = 'monthly',
+  ): Promise<void> {
+    const client = this.client();
+    if (!client || !this.can('export') || this.exportBusy()) return;
+    const generation = ++this.exportGeneration;
+    this.exporting.set(format);
     this.notice.set('');
     this.error.set('');
     const scope = this.api.scope(),
       id = this.id();
     const period =
-      scopeType === 'monthly' ? { month: this.marMonth(), sheet: this.marSheet() } : undefined;
+      format === 'history' ? undefined : { month: this.marMonth(), sheet: this.marSheet() };
+    const current = () =>
+      !this.destroyed &&
+      generation === this.exportGeneration &&
+      scope === this.api.scope() &&
+      id === this.id() &&
+      this.client()?.id === id &&
+      this.can('export') &&
+      (!period || (this.marMonth() === period.month && this.marSheet() === period.sheet));
     try {
-      const blob = await this.api.export(id, period);
-      if (this.destroyed || scope !== this.api.scope() || id !== this.id()) return;
-      if (period && (!blob || blob.size === 0)) {
+      // The export endpoint checks permissions and records the audit event for every format.
+      let blob = await this.api.export(id, period);
+      if (!current()) return;
+      if (period && (format === 'pdf' || format === 'xlsx')) {
+        const report = await this.api.marReport(id, period.month, period.sheet);
+        if (!current()) return;
+        const data = marExport(report, client, this.prescriptions());
+        blob =
+          format === 'pdf'
+            ? (await import('./mar-pdf')).marPdf(data)
+            : await (await import('./mar-excel')).marExcel(data);
+      } else if (period && !blob?.size) {
         this.notice.set(
           `No MAR administrations recorded for ${period.month} on the ${period.sheet} sheet.`,
         );
         return;
       }
-      if (!blob) throw Error('The MAR export returned no file. Please try again.');
-      const url = URL.createObjectURL(blob),
-        link = document.createElement('a');
-      link.href = url;
-      link.download = period
-        ? `mar-${period.month}-${period.sheet}-${id}.csv`
-        : `mar-history-${id}.csv`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (!current()) return;
+      if (!blob?.size) throw Error('The MAR export returned no file. Please try again.');
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download =
+          marFilename(client.name, period) +
+          '.' +
+          (format === 'pdf' || format === 'xlsx' ? format : 'csv');
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
     } catch (error) {
-      if (scope === this.api.scope()) this.error.set(this.message(error));
+      if (current()) this.error.set(this.message(error));
     } finally {
-      if (scope === this.api.scope()) this.exportBusy.set(false);
+      if (generation === this.exportGeneration) this.exporting.set(null);
     }
   }
 }

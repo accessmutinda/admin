@@ -90,19 +90,38 @@
         </button>
       }
       @if (can('export')) {
-        <button class="care-button" [disabled]="exportBusy()" (click)="print()">
-          Print / Save PDF</button
-        ><button class="care-button" [disabled]="exportBusy()" (click)="export()">
-          Export monthly MAR
+        <button
+          type="button"
+          class="care-button mar-export mar-download"
+          [disabled]="exportBusy()"
+          (click)="print()"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>
+          {{ exporting() === 'pdf' ? 'Preparing PDF…' : 'Download PDF' }}
         </button>
         <button
-          class="care-button"
+          type="button"
+          class="care-button mar-export"
           [disabled]="exportBusy()"
-          (click)="export('history')"
-          title="Includes all months, both sheets, and superseded and withdrawn records"
+          [matMenuTriggerFor]="exportMenu"
         >
-          Export MAR history
+          {{ exportBusy() && exporting() !== 'pdf' ? 'Preparing data…' : 'Export data' }}
+          <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
         </button>
+        <mat-menu #exportMenu="matMenu">
+          <button mat-menu-item type="button" (click)="export('xlsx')">
+            Excel workbook (.xlsx)
+          </button>
+          <button mat-menu-item type="button" (click)="export()">Monthly CSV (.csv)</button>
+          <button
+            mat-menu-item
+            type="button"
+            (click)="export('history')"
+            title="Includes all months, both sheets, and superseded and withdrawn records"
+          >
+            Full medication history (.csv)
+          </button>
+        </mat-menu>
       }
     </div>
   </div>
@@ -166,9 +185,6 @@
     [clientId]="c.id"
     [reportMonth]="marMonth()"
     [reportSheet]="marSheet()"
-    [printReport]="printReport()"
-    [printClient]="c"
-    [printPrescriptions]="prescriptions()"
     [revision]="marRevision()"
     (reportMonthChange)="marMonthOverride.set($event)"
   >

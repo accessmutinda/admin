@@ -415,21 +415,3 @@ thead small {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-
-.mar-print-output {
-  display: none;
-}
-
-@media print {
-  :host:not(.mar-print-authorized),
-  .mar-support {
-    display: none;
-  }
-  .mar-print-output {
-    display: block;
-  }
-  :host {
-    container-type: normal;
-    margin: 0;
-  }
-}

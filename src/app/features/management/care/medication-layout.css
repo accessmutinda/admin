@@ -166,10 +166,25 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.care-actions .mar-download {
+  background: #00746f;
+  color: white;
+  border-color: #00746f;
+}
+.care-actions .mar-download:hover {
+  background: #005e59;
+}
+.care-actions .mar-export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mar-export .material-symbols-outlined {
+  font-size: 18px;
+}
 @media print {
-  cv-care-header,
-  .mar-medication-actions,
-  :host(.mar-print-authorized) > :not(cv-mar-report) {
-    display: none;
+  :host {
+    display: none !important;
   }
 }
