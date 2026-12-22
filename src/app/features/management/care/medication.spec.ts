@@ -853,8 +853,8 @@ describe('Medication backend workflow', () => {
     await settle(fixture);
     await editor.export();
     expect(downloads).toEqual([
-      'mar-2026-11-standard-client.csv',
-      'mar-2026-10-controlled-client.csv',
+      'MAR_Alex_November_2026_standard.csv',
+      'MAR_Alex_October_2026_controlled.csv',
     ]);
     await selectMonth('2026-09');
     api.mockResolvedValueOnce(new Blob());
@@ -869,7 +869,7 @@ describe('Medication backend workflow', () => {
     });
     api.mockResolvedValueOnce(historyCsv);
     await editor.export('history');
-    expect(downloads.at(-1)).toBe('mar-history-client.csv');
+    expect(downloads.at(-1)).toBe('MAR_Alex_Full_history.csv');
     expect(createDownload).toHaveBeenLastCalledWith(historyCsv);
     expect(
       api.mock.calls.filter(([path]) => path.includes('/export')).map(([path]) => path),
@@ -887,9 +887,15 @@ describe('Medication backend workflow', () => {
     month.value = '2026-10';
     month.dispatchEvent(new Event('change'));
     await settle(fixture);
-    const button = [...page.querySelectorAll('button')].find(
-      (item) => item.textContent?.trim() === 'Export monthly MAR',
-    )!;
+    const button = page.querySelector<HTMLButtonElement>('button.mar-export[aria-haspopup]')!;
+    const monthlyCsv = async () => {
+      button.click();
+      await settle(fixture);
+      const option = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('button[mat-menu-item]'),
+      ).find((item) => item.textContent?.includes('Monthly CSV'))!;
+      option.click();
+    };
     const download = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:export');
     const fetch = vi
       .spyOn(globalThis, 'fetch')
@@ -897,7 +903,7 @@ describe('Medication backend workflow', () => {
     const request = vi.mocked(TestBed.inject(AuthService).api);
     const exportFile = vi.spyOn(editor, 'export');
     request.mockImplementationOnce(requestThroughAuth);
-    button.click();
+    await monthlyCsv();
     await exportFile.mock.results[0].value;
     await settle(fixture);
 
@@ -915,7 +921,7 @@ describe('Medication backend workflow', () => {
       Response.json({ detail: 'Export temporarily unavailable.' }, { status: 503 }),
     );
     request.mockImplementationOnce(requestThroughAuth);
-    button.click();
+    await monthlyCsv();
     await exportFile.mock.results[1].value;
     await settle(fixture);
     expect(page.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
@@ -925,53 +931,59 @@ describe('Medication backend workflow', () => {
     expect(download).not.toHaveBeenCalled();
     expect(button.disabled).toBe(false);
   });
-  it('prints all 31 dates even with the on-screen month collapsed', async () => {
+  it('downloads the selected 31-day MAR with evidence and no print dialog', async () => {
+    reportAuthority = { id: 'authority-1', revision: 1, decisionReference: 'Decision-1042' };
+    reportWitness = verifiedWitness;
     await settle(fixture);
     const page = fixture.nativeElement as HTMLElement;
     const month = page.querySelector<HTMLInputElement>('#mar-report-month')!;
     month.value = '2026-12';
     month.dispatchEvent(new Event('change'));
     await settle(fixture);
-    vi.spyOn(window, 'print').mockImplementation(() => {});
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:pdf');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const pdf = await import('./mar-pdf');
+    const render = vi.spyOn(pdf, 'marPdf');
     await editor.print();
-    const output = (fixture.nativeElement as HTMLElement).querySelector('.mar-print-output')!;
-    expect(output.querySelectorAll('thead .mar-day')).toHaveLength(31);
-    expect(output.querySelector('thead .mar-day:last-child')?.textContent?.trim()).toBe('31');
-    expect(output.querySelectorAll('tbody .mar-day')).toHaveLength(31);
-    expect(output.querySelector('.mar-level')?.textContent).toContain('Prompt');
-    expect(output.textContent).toContain('Snapshot 11 Dec 2026');
-    expect(output.querySelectorAll('tbody [data-mar="?"]')).toHaveLength(30);
-    window.dispatchEvent(new Event('afterprint'));
-  });
-  it('revalidates printing through the same permission and reporting period', async () => {
-    reportAuthority = { id: 'authority-1', revision: 1, decisionReference: 'Decision-1042' };
-    reportWitness = verifiedWitness;
-    await settle(fixture);
-    let footer = '';
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {
-      footer = document.documentElement.style.getPropertyValue('--mar-period');
-    });
-    await editor.print();
-    const output = (fixture.nativeElement as HTMLElement).querySelector('.mar-print-output');
-    expect(footer).toContain('November 2026');
-    expect(output?.textContent).toContain('Decision-1042');
-    expect(output?.textContent).toContain('Verified colleague (Verified)');
-    expect(output?.textContent).toContain('November 2026');
-    expect(output?.querySelectorAll('thead .mar-day')).toHaveLength(30);
-    expect(output?.querySelector('[data-mar="G"]')?.textContent).toContain('BK');
-    expect(output?.textContent).toContain('Saved effectiveness');
-    expect(output?.textContent).toContain('Staff signature key');
-    expect(output?.textContent).toContain('As required (PRN)');
-    window.dispatchEvent(new Event('afterprint'));
-    await settle(fixture);
-    expect(print).toHaveBeenCalledTimes(1);
-    expect(fixture.nativeElement.querySelector('.mar-print-output')).toBeNull();
+    expect(print).not.toHaveBeenCalled();
+    expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe(
+      'MAR_Alex_December_2026_standard.pdf',
+    );
+    expect((create.mock.calls[0][0] as Blob).type).toBe('application/pdf');
+    const data = render.mock.calls[0][0];
+    expect(data.headings.at(-1)).toBe('31');
+    expect(data.calendar[0].cells).toHaveLength(31);
+    expect(data.calendar[0].cells[0]).toContain('BK');
+    expect(data.calendar[0].support).toBe('Prompt');
+    expect(data.entries.flat().join(' ')).toContain('Decision-1042');
+    expect(data.entries.flat()).toContain('Verified colleague (Verified)');
+    expect(data.entries.flat()).toContain('Saved effectiveness');
     expect(
-      api.mock.calls.some(([path]) => path.endsWith('/mar/export?month=2026-11&sheet=standard')),
+      api.mock.calls.some(([path]) => path.endsWith('/mar/export?month=2026-12&sheet=standard')),
     ).toBe(true);
     permissions.delete('export');
     await editor.print();
-    expect(print).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+  it('downloads the Excel workbook and discards stale requests', async () => {
+    await settle(fixture);
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:excel');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await editor.export('xlsx');
+    expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe(
+      'MAR_Alex_November_2026_standard.xlsx',
+    );
+    const blob = create.mock.calls[0][0] as Blob;
+    expect(blob.type).toContain('spreadsheetml.sheet');
+    expect(blob.size).toBeGreaterThan(2000);
+    const pending = editor.export('xlsx');
+    editor.marMonthOverride.set('2026-09');
+    await pending;
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(editor.exportBusy()).toBe(false);
   });
   it('prefills corrections and submits the current MAR record reference', async () => {
     workspace.administrations = [
