@@ -1,1 +1,0 @@
-import"./chunk-CDM6TY9Z.js";import"./chunk-JzfvVII4.js";import"./chunk-CmJmEQ1w.js";import"./chunk-B-k54RwD.js";import"./chunk-wlPI9Wj2.js";import"./chunk-CgIMXBay.js";import"./chunk-CPVCm6aX.js";import{n as M}from"./chunk-U1n29_OB.js";export{M as AcademyAssignmentsApi};
