@@ -1,0 +1,104 @@
+/* Shared across the reporting children and Material's encapsulated trigger.
+   Match the management shell's compact desktop rule only inside Finance. */
+.cv-management .app-body .page-content cv-finance-reporting {
+  --finance-control: 44px;
+  --finance-label-gap: 4px;
+}
+.cv-management
+  .app-body
+  .page-content
+  cv-finance-reporting
+  :is(
+    mat-select.cv-select.mat-mdc-select,
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'])
+  ) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--finance-control);
+  padding: 9px 10px;
+  font: 500 12px/20px var(--font-sans);
+}
+cv-finance-reporting mat-select.cv-select.mat-mdc-select .mat-mdc-select-trigger {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+cv-finance-reporting .cv-select .mat-mdc-select-placeholder,
+cv-finance-reporting .cv-select .mat-mdc-select-value,
+cv-finance-reporting .cv-select .mat-mdc-select-value-text,
+cv-finance-reporting .cv-select .mat-mdc-select-min-line {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+cv-finance-reporting .cv-select .mat-mdc-select-arrow-wrapper {
+  flex: none;
+}
+cv-finance-reporting :is(.choices, .report-grid:not(.groups), .filters, .period, .editor-grid) {
+  align-items: end;
+  gap: 8px;
+}
+cv-finance-reporting
+  :is(.choices, .report-grid:not(.groups), .filters, .period, .editor-grid)
+  :is(label, .facet) {
+  min-width: 0;
+  font: 700 12px/18px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+cv-finance-reporting :is(.choices, .report-grid, .filters, .editor-grid) label > span:first-child {
+  margin-bottom: 0;
+}
+.cv-management
+  .app-body
+  cv-finance-reporting
+  :is(.choices, .report-grid, .filters, .editor-grid)
+  label
+  > :is(mat-select.cv-select, input:not([type='checkbox'], [type='radio'])) {
+  margin-top: var(--finance-label-gap);
+}
+cv-finance-reporting :is(.pager, .pages, footer) label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cv-management
+  .app-body
+  cv-finance-reporting
+  :is(.pager, .pages, footer)
+  label
+  mat-select.cv-select {
+  margin: 0;
+  flex: none;
+  width: 76px;
+}
+.cv-management
+  cv-finance-reporting
+  :is(.pages, .actions:not(td *), .toolbar, .exports, .apply, .mobile-sort, footer)
+  > button:not(.link),
+cv-finance-reporting .builder > .line > button,
+cv-finance-reporting .shade section > button {
+  min-height: var(--finance-control);
+}
+.cv-management .app-body cv-finance-reporting :is(.numbers, .totals, .finance-summary) {
+  gap: 10px 8px;
+}
+cv-finance-reporting :is(input, button, mat-select, a, textarea):focus-visible {
+  outline: 2px solid #007caa;
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  cv-finance-reporting :is(.numbers, .totals, .finance-summary) > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .cv-management .app-body cv-finance-reporting .filters label:has(input[type='search']),
+  cv-finance-reporting .searchbox,
+  cv-finance-reporting .searchbox input[type='search'] {
+    flex-basis: 100%;
+    width: 100%;
+  }
+  cv-finance-reporting .choices label:has(input[type='search']) {
+    grid-column: 1 / -1;
+  }
+}
