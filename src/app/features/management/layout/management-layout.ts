@@ -493,7 +493,7 @@ export class ManagementLayout {
   protected closeProfileOnEscape(): void {
     this.profileOpen.set(false);
   }
-  protected readonly finance = FINANCE_AREAS;
+  protected readonly finance = FINANCE_AREAS.filter(item => item.key !== 'report-preview');
   protected readonly academyLinks: {
     path: string;
     label: string;

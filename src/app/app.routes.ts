@@ -1,3 +1,4 @@
+import { FINANCE_AREAS } from './features/management/payroll/finance/finance-navigation';
 import { InspectorDashboardService } from './features/inspector/inspector-dashboard.service';
 import { InspectorNotesService } from './features/inspector/inspector-notes.service';
 import { InspectorReportsService } from './features/inspector/inspector-reports.service';
@@ -710,7 +711,7 @@ export const routes: Routes = [
         path: 'finance/:area',
         data: { module: 'Finance' },
         title: (route) =>
-          `${route.paramMap.get('area') === 'payroll' ? 'Payroll' : route.paramMap.get('area') === 'billing' ? 'Billing & payments' : 'Finance overview'} · CareVerity`,
+          `${FINANCE_AREAS.find(item => item.key === route.paramMap.get('area'))?.label ?? 'Finance'} · CareVerity`,
         loadComponent: () => import('./features/management/payroll/payroll').then((m) => m.Payroll),
       },
       {

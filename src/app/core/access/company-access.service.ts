@@ -155,22 +155,19 @@ export function routeAccess(url: string): [string, string][] {
   if (path.startsWith('/manage/finance') || path.startsWith('/manage/payroll')) {
     const area = path.split('/')[3] ?? 'payroll';
     const view = parsed.searchParams.get('view');
-    return [
-      [
-        'finance',
-        view === 'Overtime' || parsed.searchParams.get('payrollView') === 'Timesheets'
-          ? 'timesheets'
-          : view === 'Settings'
-            ? 'settings'
-            : area === 'billing'
-              ? parsed.searchParams.get('invoiceView') === 'Clients'
-                ? 'clients'
-                : 'suppliers'
-              : area === 'overview'
-                ? 'overview'
-                : 'payroll',
-      ],
-    ];
+    const people: [string,string] = ['people','records'];
+    const care: [string,string][] = [['care','records'],['care','ecm'],['care','rostering']];
+    if (['attendance-reports','electronic-attendance','service-types'].includes(area))
+      return [['finance',area==='service-types'?'overview':'timesheets'],...care,people];
+    if (area==='supplier-invoices' || (area==='billing' && (view==='Contractors'||parsed.searchParams.get('invoiceView')==='Suppliers'))) return [['finance','suppliers']];
+    if (area==='billing'||area==='reconciliation') return [['finance','clients'],...care,...(area==='reconciliation'?[['finance','suppliers'] as [string,string]]:[])];
+    if (area==='funding-contracts') return [['finance','clients'],['care','records']];
+    if(area==='pay-runs'||(area==='payroll' && parsed.searchParams.get('payrollView')==='Pay runs')) return [['finance','payroll'],['finance','timesheets'],people];
+    if(area==='payroll'){
+      if(view==='Settings') return [['finance','settings']];
+      return [['finance',view==='Overtime'||parsed.searchParams.get('payrollView')==='Timesheets'?'timesheets':'payroll'],people];
+    }
+    return [['finance','overview']];
   }
   if (
     path.startsWith('/staff-portal') ||
