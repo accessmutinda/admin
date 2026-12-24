@@ -143,3 +143,86 @@ mat-select-trigger {
   background: #fff6d8;
   border: 1px solid #f4bd47;
 }
+
+.export-history {
+  container-type: inline-size;
+  margin-top: 10px;
+  border: 1px solid #e9eff3;
+  border-radius: 6px;
+  overflow: auto;
+}
+.export-history table {
+  table-layout: fixed;
+}
+.export-history tr :is(th, td) {
+  min-width: 0;
+  padding: 5px 7px;
+  font-weight: 400;
+}
+.export-history tr th {
+  font-weight: 700;
+}
+.export-history td::before {
+  content: none;
+}
+.export-history .request-id,
+.export-history .requester {
+  display: block;
+  font-size: 11px;
+  color: #425e75;
+}
+.export-history .file-actions {
+  gap: 4px;
+}
+.export-history .file-actions p {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (min-width: 761px) and (pointer: fine) {
+  .export-history .file-actions button {
+    min-height: 32px;
+    padding: 4px 6px;
+  }
+}
+@container (min-width: 620px) {
+  .export-history th:nth-child(2) {
+    width: 125px;
+  }
+  .export-history th:nth-child(3) {
+    width: 18%;
+  }
+  .export-history th:last-child {
+    width: 218px;
+  }
+}
+@container (width < 620px) {
+  .export-history table,
+  .export-history tbody {
+    display: block;
+  }
+  .export-history thead {
+    display: none;
+  }
+  .export-history tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .export-history tbody tr + tr {
+    border-top: 3px solid #e9eff3;
+  }
+  .export-history tbody tr td {
+    display: block;
+    border: 0;
+    padding: 5px 8px;
+  }
+  .export-history td:first-child,
+  .export-history td:last-child {
+    grid-column: 1 / -1;
+  }
+  .export-history td::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 700;
+  }
+}

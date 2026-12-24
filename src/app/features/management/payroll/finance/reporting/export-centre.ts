@@ -40,7 +40,6 @@ export class ExportCentre {
     ['Billing', 'receipt_long', '#9c45df', 'Service', 'Value', 'Example service', '£20.00'],
     ['Invoices', 'description', '#f28c00', 'Reference', 'Status', 'SAMPLE', 'Draft'],
   ];
-  readonly history = ['Request ID', 'Report', 'Requester', 'Format', 'London time', 'Status'];
   readonly schedules = ['Preset', 'Cadence', 'Delivery', 'Next run', 'State'];
   get data() {
     return this.report.result!;

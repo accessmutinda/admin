@@ -141,14 +141,14 @@
         <ng-container *ngTemplateOutlet="feedback" />
       }
       @if (data.results.length) {
-        <div class="records">
+        <div class="export-history">
           <table>
             <thead>
               <tr>
-                @for (h of history; track h) {
-                  <th>{{ h }}</th>
-                }
-                <th>Action</th>
+                <th scope="col">Report</th>
+                <th scope="col">London time</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -158,22 +158,16 @@
               ) {
                 @let v = row.values;@let def = report.report(row);
                 <tr>
-                  @for (
-                    x of [
-                      v['Request ID'] || row.id,
-                      v['Name'],
-                      'You',
-                      v['Format'],
-                      v['Requested'],
-                      !def
-                        ? 'Access removed'
-                        : status(row),
-                    ];
-                    track $index
-                  ) {
-                    <td [attr.data-label]="history[$index]">{{ x }}</td>
-                  }
-                  <td data-label="Action">
+                  <td data-label="Report">
+                    <strong>{{ v['Name'] }} · {{ v['Format'] }}</strong>
+                    <span class="request-id">Request ID {{ v['Request ID'] || row.id }}</span>
+                  </td>
+                  <td data-label="London time">
+                    <span>{{ v['Requested'] }}</span>
+                    <span class="requester">Requester: You</span>
+                  </td>
+                  <td data-label="Status">{{ def ? status(row) : 'Access removed' }}</td>
+                  <td data-label="Actions">
                     <div class="file-actions">
                     @if (def) {
                       @if (v['Filename']) {
