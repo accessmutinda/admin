@@ -134,10 +134,7 @@ export class EcmApi {
     ],
     allocate: (id: string, staffIds: string[], allocation: string, reason: string) =>
       this.allocate(id, staffIds, allocation, reason),
-    sendToPayroll: (_date: string) =>
-      'Payroll integration is not configured. Attendance is retained in Visits & Rostering.',
   };
-  readonly payroll = { can: (_action: string) => false };
   readonly manager = computed(() => this.can('override'));
   readonly preview = {
     visits: this.visits,
@@ -754,12 +751,6 @@ export class EcmApi {
         hours: null,
       }
     );
-  }
-  createInvoices(_date: string) {
-    return 'Billing requires configured source rates and a billing owner. No invoice was created.';
-  }
-  invoiceState(_id: string, _state: string) {
-    return 'Billing integration is not configured.';
   }
   createPack(date: string) {
     return this.mutate('/packs', { date });

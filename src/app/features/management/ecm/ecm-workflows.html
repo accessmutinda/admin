@@ -398,64 +398,12 @@
       <section class="panel">
         <div class="panel-toolbar"><h2>Payroll & client billing</h2></div>
         <div class="panel-body workflow-stack">
-          <p>
-            Use completed attendance for payroll and client invoices. Repeat transfers skip records
-            already included. Client billing rates come from Client files.
-          </p>
-          <div class="workflow-actions">
-            <button
-              class="button"
-              [disabled]="!ops.payroll.can('manage') || !service.rota.can('manage')"
-              (click)="payroll()"
-            >
-              Transfer attendance to payroll</button
-            ><button
-              class="button primary"
-              [disabled]="!ops.payroll.can('manage') || !service.rota.can('manage')"
-              (click)="bill()"
-            >
-              Prepare client invoices
-            </button>
-          </div>
-          @for (i of ops.data().invoices; track i.id) {
-            @if (i.date === date()) {
-              <article class="workflow-record">
-                <h3>{{ i.number }} · {{ i.state }}</h3>
-                <p>{{ clientName(i.clientId) }}</p>
-                @for (l of i.lines; track l.visitId) {
-                  <p>
-                    {{ l.call }} · {{ l.hours | number: '1.2-2' }} {{ l.basis }} × £{{
-                      l.rate | number: '1.2-2'
-                    }}
-                    = £{{ l.amount | number: '1.2-2' }}
-                  </p>
-                }
-                <strong>Total £{{ total(i) | number: '1.2-2' }}</strong>
-                <div class="workflow-actions">
-                  @if (i.state === 'Draft') {
-                    <button
-                      class="button"
-                      [disabled]="!ops.payroll.can('approve')"
-                      (click)="approve(i)"
-                    >
-                      Approve invoice
-                    </button>
-                  }
-                  @if (i.state === 'Approved') {
-                    <button
-                      class="button"
-                      [disabled]="!ops.payroll.can('export')"
-                      (click)="exportInvoice(i)"
-                    >
-                      Export invoice
-                    </button>
-                  }
-                </div>
-                @for (a of i.audit; track $index) {
-                  <small>{{ a.note }} · {{ a.user }} · {{ stamp(a.at) }}</small>
-                }
-              </article>
-            }
+          @if (api?.records?.access?.canPath?.('/manage/finance/electronic-attendance')) {
+            <p>Review completed attendance for this date, import timesheets and prepare invoices using funding contracts.</p>
+            <a class="button primary" routerLink="/manage/finance/electronic-attendance"
+              [queryParams]="{start: date(), end: date()}">Review in Finance</a>
+          } @else {
+            <p>Company Finance access is required to review attendance for billing and payroll.</p>
           }
         </div>
       </section>

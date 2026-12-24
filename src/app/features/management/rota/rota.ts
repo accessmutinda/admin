@@ -1059,11 +1059,6 @@ export class Rota extends CallPackageEditor {
     this.error.set(result ?? '');
     if (!result) this.toast.success('Planning rules saved.');
   }
-  protected transfer(): void {
-    const result = this.service.sendToPayroll(this.from());
-    this.error.set(result ?? '');
-    if (!result) this.toast.success('Completed visits sent to Payroll → Timesheets for approval.');
-  }
   protected setMonth(value: string): void {
     this.month = value;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;

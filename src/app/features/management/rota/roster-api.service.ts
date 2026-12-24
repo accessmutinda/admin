@@ -859,9 +859,6 @@ export class RosterApi {
       this.data().visits.find((v) => v.id === id)?.etag,
     );
   }
-  sendToPayroll(_from: string): string {
-    return 'Payroll transfer is unavailable until the payroll service is connected.';
-  }
   conflicts(v: RotaVisit, _all?: RotaVisit[]): string[] {
     if (v.state === 'Cancelled') return [];
     if (this.publishing()) {

@@ -1,6 +1,5 @@
 import { ModuleDesign } from '../shared/module-design';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatSelectModule } from '@angular/material/select';
@@ -14,7 +13,7 @@ import { EcmOperations } from './ecm.operations';
 import { EcmDemo } from './ecm.demo';
 import { VisitEvidence } from './visit-evidence';
 import { londonDate, completedVisit } from '../rota/rota.models';
-import { liveVisit, EcmEscalation, ClientInvoice } from './ecm.models';
+import { liveVisit, EcmEscalation } from './ecm.models';
 @Component({
   selector: 'cv-ecm-workflows',
   imports: [
@@ -24,7 +23,6 @@ import { liveVisit, EcmEscalation, ClientInvoice } from './ecm.models';
     RouterLink,
     MatSelectModule,
     CvSelect,
-    DecimalPipe,
     AccessRequired,
     VisitEvidence,
   ],
@@ -299,34 +297,6 @@ export class EcmWorkflows {
   }
   protected deliver(id: string, state: 'Delivered' | 'Failed' | 'Queued'): void {
     this.result(this.ops.delivery(id, state));
-  }
-  protected bill(): void {
-    this.result(this.ops.createInvoices(this.date()), 'Client billing drafts created.');
-  }
-  protected approve(i: ClientInvoice): void {
-    this.result(this.ops.invoiceState(i.id, 'Approved'));
-  }
-  protected exportInvoice(i: ClientInvoice): void {
-    const error = this.ops.invoiceState(i.id, 'Exported');
-    this.result(error);
-    if (!error)
-      this.ops.store.download(
-        `${i.number}.json`,
-        JSON.stringify({ ...i, state: 'Exported', demo: true }, null, 2),
-        'application/json',
-      );
-  }
-  protected clientName(id: string): string {
-    return this.service.rota.data().clients.find((c) => c.id === id)?.name ?? 'Former client';
-  }
-  protected total(i: ClientInvoice): number {
-    return i.lines.reduce((sum, l) => sum + l.amount, 0);
-  }
-  protected payroll(): void {
-    this.result(
-      this.service.rota.sendToPayroll(this.date()),
-      'Verified attendance transferred to demo payroll.',
-    );
   }
   protected pack(): void {
     this.result(this.ops.createPack(this.date()), 'Evidence pack prepared.');

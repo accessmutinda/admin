@@ -412,8 +412,8 @@ describe('Connected live visits', () => {
   });
   it('never fabricates delivery receipts, invoices or payroll transfers', async () => {
     expect(await api.delivery('notice', 'Delivered')).toContain('provider receipts');
-    expect(api.payroll.can('create')).toBe(false);
-    expect(api.rota.sendToPayroll('2026-11-13')).toContain('not configured');
+    expect(api.data().invoices).toEqual([]);
+    expect(api.rota).not.toHaveProperty('sendToPayroll');
     expect(request).not.toHaveBeenCalled();
   });
 });

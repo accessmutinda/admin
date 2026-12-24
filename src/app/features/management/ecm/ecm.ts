@@ -515,6 +515,27 @@ export class Ecm {
       this.service.rota.data();
       this.refreshed.set(this.api ? Date.parse(this.api.loadedAt()) || 0 : Date.now());
     });
+    const booking = this.route.snapshot.queryParamMap?.get('booking');
+    const worker = this.route.snapshot.queryParamMap?.get('worker');
+    if (this.api && booking && worker) {
+      // Resolve once against the authorised board. Polls must never reopen an editor.
+      let pending = true;
+      effect(() => {
+        if (!pending || !this.api?.loadedAt()) return;
+        pending = false;
+        if (!this.api.can('manage') || !this.api.can('approve') || this.modal()) return;
+        const visit = this.service.rota
+          .data()
+          .visits.find(
+            (v) =>
+              v.id === booking &&
+              v.date === this.date() &&
+              v.state === 'Published' &&
+              v.staffIds.includes(worker),
+          );
+        if (visit) untracked(() => this.openVisit(visit));
+      });
+    }
     const timer = setInterval(() => {
       const previousDay = londonDate(new Date(this.now()));
       const day = londonDate();
@@ -737,7 +758,16 @@ export class Ecm {
     }
     if (kind === 'Reallocate visit')
       this.cover = { staffIds: [...(this.visit()?.staffIds ?? [])], reason: '' };
-    if (kind === 'Correct attendance') this.setCorrectionWorker(this.visit()?.staffIds[0] ?? '');
+    if (kind === 'Correct attendance') {
+      const visit = this.visit();
+      const query = this.route.snapshot.queryParamMap;
+      const worker = query?.get('worker');
+      this.setCorrectionWorker(
+        visit && visit.id === query?.get('booking') && worker && visit.staffIds.includes(worker)
+          ? worker
+          : (visit?.staffIds[0] ?? ''),
+      );
+    }
     if (kind === 'Record attendance')
       this.attendance = {
         personId: this.visit()?.staffIds[0] ?? '',

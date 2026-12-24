@@ -9,6 +9,7 @@ import { WorkspaceService } from '../../../core/auth/workspace.service';
 import { DEMO_USER } from '../../../demo/business-fixtures';
 import { rosterVisit } from '../rota/roster.spec-fixtures';
 import { Ecm } from './ecm';
+import { EcmService } from './ecm.service';
 import { EcmLiveTimeline } from './ecm-live-timeline';
 import { EcmBoardRow, recordedLocations } from './ecm-board-views';
 import {
@@ -139,6 +140,57 @@ describe('ECM date rollover', () => {
     TestBed.resetTestingModule();
     vi.useRealTimers();
   });
+  it('opens the linked booking once and selects its second worker for correction', () => {
+    const visit = {
+      ...rosterVisit(),
+      state: 'Published' as const,
+      date: '2026-10-06',
+      staffIds: ['worker-a', 'worker-b'],
+      carers: 2,
+    };
+    vi.spyOn(TestBed.inject(ActivatedRoute).snapshot, 'queryParamMap', 'get').mockReturnValue(
+      convertToParamMap({ date: visit.date, booking: visit.id, worker: 'worker-b' }),
+    );
+    const rota = TestBed.inject(RotaService);
+    vi.spyOn(rota, 'data').mockReturnValue({ ...rota.data(), visits: [visit] });
+    vi.mocked(rota.can).mockReturnValue(true);
+    const loadedAt = signal('');
+    Object.assign(TestBed.inject(EcmService), {
+      connected: true,
+      loadedAt,
+      records: { allowed: () => false, access: { can: () => false } },
+      trainingOptions: () => [],
+      loading: () => false,
+      error: () => '',
+      canCaptureEvidence: () => false,
+      connect: vi.fn(),
+      selectDate: vi.fn(),
+      scope: () => 'qa',
+      can: () => true,
+      beginEdit: vi.fn(),
+      endEdit: vi.fn(),
+    });
+    const fixture = TestBed.createComponent(Ecm);
+    const board = fixture.componentInstance as unknown as {
+      modal(): string;
+      selected(): string;
+      close(): void;
+      open(kind: string): void;
+      correction: { personId: string };
+    };
+    loadedAt.set('2026-10-06T15:00:00Z');
+    fixture.detectChanges();
+    expect(board.selected()).toBe(visit.id);
+    expect(board.modal()).toBe('Visit details');
+    board.open('Correct attendance');
+    expect(board.correction.personId).toBe('worker-b');
+    board.close();
+    loadedAt.set('2026-10-06T15:01:00Z');
+    fixture.detectChanges();
+    expect(board.modal()).toBe('');
+    fixture.destroy();
+  });
+
   it('ticks the clock in seconds and keeps the update time until a manual or automatic refresh', () => {
     const fixture = TestBed.createComponent(Ecm);
     const board = fixture.componentInstance as unknown as {

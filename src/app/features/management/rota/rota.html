@@ -944,10 +944,13 @@
         <div>
           <h3>Completed attendance → Payroll</h3>
           <p>
-            Completed attendance is retained for payroll review. Payroll transfer is not available.
+            Review completed visits and import eligible work into timesheets for approval.
           </p>
         </div>
-        <button class="button" disabled>Send completed visits to payroll</button>
+        @if(service.access.canPath?.('/manage/finance/electronic-attendance')){
+          <a class="button" routerLink="/manage/finance/electronic-attendance"
+            [queryParams]="{start:from(),end:to()}">Review attendance in Finance</a>
+        }
       </div>
     }
   }
