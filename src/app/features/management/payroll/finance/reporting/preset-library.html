@@ -1,0 +1,370 @@
+@let sel = selected;
+@let canCopy = !!sel && !!report.report(sel) && data.meta.can_create && !report.busy;
+<div class="workspace" [class.opened]="opened" [class.split]="expanded && sel">
+  <div #list>
+    <div class="toolbar tools">
+      @if (report.allowed('report-builder')) {
+        <a routerLink="/manage/finance/report-builder"><i aria-hidden="true">add</i>New Report</a>
+      }
+      <button [disabled]="!canCopy" (click)="begin(sel!, 'Save Current Filters')">
+        <i aria-hidden="true">bookmark_add</i>Save Current Filters
+      </button>
+      <button [disabled]="!canCopy" (click)="begin(sel!, 'Duplicate')">
+        <i aria-hidden="true">content_copy</i>Duplicate
+      </button>
+      <button
+        [disabled]="!sel?.actions?.includes('schedule') || report.busy"
+        (click)="select(sel!, 'Schedule')"
+      >
+        <i aria-hidden="true">calendar_month</i>Schedule
+      </button>
+      <button
+        [disabled]="report.busy || !sel || !report.report(sel)"
+        (click)="report.runPreset(sel!)"
+      >
+        <i aria-hidden="true">play_arrow</i>Run Now
+      </button>
+    </div>
+    <section class="choices">
+      <label class="query"
+        >Search<input
+          type="search"
+          placeholder="Search saved reports"
+          [(ngModel)]="search"
+          (ngModelChange)="filter()"
+      /></label>
+      <label
+        >Report type<mat-select
+          cvSelect
+          aria-label="Report type"
+          [(ngModel)]="type"
+          (ngModelChange)="filter()"
+          ><mat-option value="">All types</mat-option>
+          @for (t of types; track t) {
+            <mat-option [value]="t">{{ report.heading(t)[0] }}</mat-option>
+          }
+        </mat-select></label
+      >
+      <label
+        >Cadence<mat-select
+          cvSelect
+          aria-label="Cadence"
+          [(ngModel)]="frequency"
+          (ngModelChange)="filter()"
+          ><mat-option value="">All schedules</mat-option>
+          @for (c of ['Weekly', 'Monthly', 'Paused', 'Off']; track c) {
+            <mat-option [value]="c">{{ c }}</mat-option>
+          }
+        </mat-select></label
+      >
+      <label
+        >Owner<mat-select cvSelect aria-label="Owner" [(ngModel)]="owner" (ngModelChange)="filter()"
+          ><mat-option value="">All owners</mat-option
+          ><mat-option value="You">You</mat-option></mat-select
+        ></label
+      >
+      <button (click)="clear()">Clear Filters</button>
+    </section>
+    <section>
+      @if (visible.length) {
+        <div class="records" tabindex="0" role="region" aria-label="Preset register">
+          <table aria-label="Saved report presets">
+            <thead>
+              <tr>
+                @for (h of headings; track h) {
+                  <th scope="col">{{ h }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of visible; track row.id) {
+                @let v = row.values;
+                <tr [class.chosen]="id === row.id">
+                  <td data-label="Report name">
+                    <button class="name" [attr.aria-pressed]="id === row.id" (click)="select(row)">
+                      <i aria-hidden="true">{{
+                        row.id === id ? 'check_box' : 'check_box_outline_blank'
+                      }}</i
+                      >{{ v['Name'] }}
+                    </button>
+                  </td>
+                  @for (
+                    x of [
+                      title(row),
+                      summary(row),
+                      v['Format'],
+                      v['Last run'] || 'No linked run',
+                      next(row),
+                      v['Owner'],
+                    ];
+                    track $index
+                  ) {
+                    <td [attr.data-label]="headings[$index + 1]">
+                      @if ($index === 2) {
+                        <div class="badges">
+                          @for (f of formats(row); track f) {
+                            <span class="format" [attr.data-format]="f">{{ f }}</span>
+                          }
+                        </div>
+                      } @else {
+                        {{ x }}
+                      }
+                    </td>
+                  }
+                  <td data-label="Actions">
+                    <div class="actions">
+                      <button
+                        [attr.aria-label]="'Run ' + v['Name']"
+                        [disabled]="!report.report(row) || report.busy"
+                        (click)="report.runPreset(row)"
+                      >
+                        <i aria-hidden="true">play_arrow</i>
+                      </button>
+                      <button
+                        [attr.aria-label]="'Schedule ' + v['Name']"
+                        [disabled]="!row.actions.includes('schedule') || report.busy"
+                        (click)="select(row, 'Schedule')"
+                      >
+                        <i aria-hidden="true">calendar_month</i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <footer>
+          <span aria-live="polite">{{ report.qty(rows.length, 'preset') }} · {{ report.pageText(page, pageSize, rows.length) }} · Audit times in London</span
+          ><button (click)="filter(page - 1)" [disabled]="page === 1">Previous</button
+          ><button (click)="filter(page + 1)" [disabled]="page * pageSize >= rows.length">
+            Next
+          </button>
+        </footer>
+      } @else if (!report.busy && !report.error) {
+        <p role="status">
+          {{
+            data.results.length
+              ? 'No presets match these filters.'
+              : 'No saved reports yet. Create a report and save its filters to get started.'
+          }}
+        </p>
+      }
+    </section>
+  </div>
+  @if (expanded && sel) {
+    @let v = sel.values;
+    @let def = report.report(sel);
+    <aside #detail tabindex="-1" aria-labelledby="presetTitle">
+      <section>
+        <div class="toolbar">
+          <i class="badge" [attr.data-tone]="'#087cf0' | cardTone" aria-hidden="true">database</i>
+          <div class="grow">
+            <h2 id="presetTitle">{{ v['Name'] }}</h2>
+            {{ title(sel) }}
+          </div>
+          <button class="back" (click)="back()" aria-label="Return to selected preset">
+            <i aria-hidden="true">close</i><span>Back to preset</span>
+          </button>
+        </div>
+        <div class="tabs" role="group" aria-label="Preset sections">
+          @for (t of tabs; track t) {
+            <button [attr.aria-pressed]="!copy && tab === t" (click)="changeTab(t)">{{ t }}</button>
+          }
+        </div>
+        @if (copy) {
+          <h2>{{ copy }}</h2>
+          <p>
+            Save a new preset with the selected report’s filters and columns. Scheduling starts off.
+          </p>
+          <div class="choices">
+            <label>Preset name<input maxlength="140" [(ngModel)]="name" /></label>
+            @if (
+              copy !== 'Duplicate' && !['staff-pay', 'contractors'].includes(v['Report'] || '')
+            ) {
+              <label
+                >Period<mat-select cvSelect aria-label="Period" [(ngModel)]="period"
+                  ><mat-option value="">Keep saved period</mat-option>
+                  @for (days of ['7', '30', '90']; track days) {
+                    <mat-option [value]="days">Last {{ report.qty(days, 'day') }}</mat-option>
+                  }
+                </mat-select></label
+              >
+            }
+            <ng-container *ngTemplateOutlet="outputSettings" />
+            <button
+              class="primary"
+              [disabled]="!canCopy || !name.trim() || !outputs.length"
+              (click)="save(sel)"
+            >
+              Save preset
+            </button>
+            <button (click)="copy = ''">Cancel</button>
+          </div>
+        } @else if (tab === 'Details') {
+          <h2>Report description</h2>
+          <p>{{ v['Description'] || 'No description saved.' }}</p>
+          <dl>
+            <dt>Report type</dt>
+            <dd>{{ title(sel) }}</dd>
+            <dt>Saved filters</dt>
+            <dd>{{ summary(sel) }}</dd>
+            <dt>Output</dt>
+            <dd>
+              {{ formats(sel).join(', ') }}
+              @if (formats(sel).length > 1) {
+                <small>Run Now downloads one ZIP file. Preview uses {{ v['Format'] }}.</small>
+              }
+            </dd>
+            @if (def) {
+              <dt>Columns</dt>
+              <dd>{{ columnSummary(def) }}</dd>
+            }
+            <dt>Owner</dt>
+            <dd>{{ v['Owner'] }}</dd>
+            <dt>Created</dt>
+            <dd>{{ v['Created'] }}</dd>
+            <dt>Updated</dt>
+            <dd>{{ v['Updated'] }}</dd>
+            <dt>Last run</dt>
+            <dd>{{ v['Last run'] || 'No linked run' }}</dd>
+          </dl>
+        } @else if (tab === 'Schedule') {
+          @if (sel.actions.includes('schedule')) {
+            <div class="choices">
+              <ng-container *ngTemplateOutlet="outputSettings" />
+              <label
+                >Frequency<mat-select cvSelect aria-label="Frequency" [(ngModel)]="cadence">
+                  @for (c of calendars; track c) {
+                    <mat-option [value]="c">{{ c }}</mat-option>
+                  }
+                </mat-select></label
+              >
+              @if (cadence === 'Weekly') {
+                <label
+                  >Weekday<mat-select cvSelect aria-label="Weekday" [(ngModel)]="weekday"
+                    ><mat-option [value]="-1">Every seven days</mat-option>
+                    @for (d of days; track d) {
+                      <mat-option [value]="$index">{{ d }}</mat-option>
+                    }
+                  </mat-select></label
+                >
+              }
+              @if (cadence === 'Monthly') {
+                @if (!monthEnd) {
+                  <label
+                    >Monthly date
+                    <mat-select cvSelect aria-label="Monthly date" [(ngModel)]="monthDay">
+                      <mat-option [value]="0">Every month from today</mat-option>
+                      @for (day of monthDays; track day) {
+                        <mat-option [value]="day">Day {{ day }}</mat-option>
+                      }
+                    </mat-select>
+                  </label>
+                  <small>Shorter months use their last day.</small>
+                }
+                <label class="check"
+                  ><input type="checkbox" [(ngModel)]="monthEnd" />Last day of the month</label
+                >
+              }
+              @if (cadence !== 'Off') {
+                <label>Run time ({{ v['Zone'] }})<input type="time" [(ngModel)]="at" /></label>
+                <small>Leave blank for the first processing cycle on the due date.</small>
+                <button [disabled]="report.busy || !outputs.length" (click)="preview(sel)">
+                  Preview next run
+                </button>
+                <p role="status">{{ previewText(sel) }}</p>
+              }
+              <button
+                class="primary"
+                [disabled]="report.busy || !outputs.length"
+                (click)="schedule(sel)"
+              >
+                {{ v['Paused'] && cadence !== 'Off' ? 'Resume schedule' : 'Save schedule' }}
+              </button>
+              @if (!v['Paused'] && state(sel) !== 'Off' && cadence !== 'Off') {
+                <button [disabled]="report.busy || !outputs.length" (click)="schedule(sel, true)">
+                  Pause schedule
+                </button>
+              }
+            </div>
+          } @else {
+            <p>Permission to edit and export this report is required.</p>
+          }
+        } @else {
+          <h2>Authorised recipients</h2>
+          <p>
+            Only you can access this private report. Scheduled runs appear in your export history.
+            Email delivery is unavailable.
+          </p>
+          @if (report.allowed('exports-downloads')) {
+            <a routerLink="/manage/finance/exports-downloads">Open export history</a>
+          }
+        }
+      </section>
+      <section>
+        <h2><i aria-hidden="true">calendar_month</i>Schedule &amp; Recipients</h2>
+        <dl>
+          <dt>Frequency</dt>
+          <dd>
+            {{ v['Paused'] || state(sel) }}
+            {{
+              v['Month end'] === 'Yes'
+                ? '· Month end'
+                : v['Month day']
+                  ? '· Day ' + v['Month day']
+                  : v['Weekday']
+                    ? '· ' + days[+v['Weekday']]
+                    : ''
+            }}
+          </dd>
+          <dt>Next run</dt>
+          <dd>
+            {{
+              v['Next run']
+                ? date(v['Next run']) + ' ' + (v['Next time'] || v['Time'] || '') + ' ' + v['Zone']
+                : state(sel)
+            }}
+          </dd>
+          <dt>Recipients (1)</dt>
+          <dd>You · Private history</dd>
+        </dl>
+        <div class="toolbar">
+          @if (def) {
+            <button class="primary" [disabled]="report.busy" (click)="report.runPreset(sel)">
+              Run Now
+            </button>
+            @if (report.allowed('report-preview')) {
+              <a
+                routerLink="/manage/finance/report-preview"
+                [queryParams]="{ source: def.report }"
+                [info]="report.reportTransfer(def, 'report-preview')"
+                >Preview</a
+              >
+            }
+          } @else {
+            <p>Export access has been removed.</p>
+          }
+          @if (sel.actions.includes('archive')) {
+            <button [disabled]="report.busy" (click)="report.open('archive', sel)">Archive</button>
+          }
+        </div>
+      </section>
+    </aside>
+  }
+</div>
+
+<ng-template #outputSettings>
+  <label>Description<input maxlength="400" [(ngModel)]="description" /></label>
+  <label
+    >Output formats
+    <mat-select cvSelect multiple aria-label="Output formats" [(ngModel)]="outputs">
+      @for (f of report.formats; track f) {
+        <mat-option [value]="f">{{ f }}</mat-option>
+      }
+    </mat-select>
+  </label>
+  @if (!outputs.length) {
+    <small role="alert">Select at least one output format.</small>
+  }
+</ng-template>

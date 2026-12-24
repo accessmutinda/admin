@@ -1,0 +1,370 @@
+@let r = report;
+@let m = data.meta;
+@let order = m.filters.order;
+@let fields = r.columns.slice(0, 14);
+@if (r.creatingClaim) {
+  <section aria-label="Create Claim">
+    <div class="toolbar">
+      <a routerLink="/manage/finance/billing"><i aria-hidden="true">receipt_long</i> Invoices &amp; Claims</a>
+      <h2><i aria-hidden="true">add_box</i> Select attendance</h2>
+    </div>
+    <p>Select validated worker logs for one contract across pages. Up to {{ r.qty(r.claimLimit, 'record') }} are checked together. Creating a draft does not submit a claim.</p>
+  </section>
+}
+<section aria-label="Attendance filters">
+  <form (ngSubmit)="r.load()">
+    <div class="choices">
+      <label
+        ><span><i aria-hidden="true">calendar_month</i>Date range</span>
+        <mat-select
+          cvSelect
+          aria-label="Date range"
+          name="range"
+          [(ngModel)]="r.range"
+          (selectionChange)="period()"
+        >
+          @for (days of r.periods; track days) {
+            <mat-option [value]="days">Last {{ r.qty(days, 'day') }}</mat-option>
+          }
+          <mat-option value="custom">Custom dates</mat-option>
+        </mat-select></label
+      >
+      @for (f of filters; track f[0]) {
+        <label
+          ><span
+            ><i aria-hidden="true">{{ f[2] }}</i
+            >{{ f[1] }}</span
+          >
+          <mat-select
+            cvSelect
+            [aria-label]="f[1]"
+            [name]="f[0]"
+            [multiple]="r.multi(f[0])"
+            placeholder="All"
+            [(ngModel)]="r.filters[f[0]]"
+          >
+            @if (!r.multi(f[0])) {
+              <mat-option value="">All</mat-option>
+            }
+            @for (o of m.facets[f[0]]; track o[0]) {
+              <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+            } @empty {
+              <mat-option disabled>No options</mat-option>
+            }
+          </mat-select></label
+        >
+      }
+      @if (r.range === 'custom') {
+        <label
+          >From<input type="date" required name="start" [(ngModel)]="r.filters['start']"
+        /></label>
+        <label>To<input type="date" required name="end" [(ngModel)]="r.filters['end']" /></label>
+      }
+      @for (key of ['role', 'contract']; track key) {
+        @if (m.facets[key]?.length || r.filters[key]) {
+          <label
+            >{{ r.builderFields[key]
+            }}<mat-select
+              cvSelect
+              [name]="key"
+              [aria-label]="r.builderFields[key]"
+              [multiple]="r.multi(key)"
+              placeholder="All"
+              [(ngModel)]="r.filters[key]"
+            >
+              @if (!r.multi(key)) {
+                <mat-option value="">All</mat-option>
+              }
+              @for (o of m.facets[key]; track o[0]) {
+                <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+              }
+            </mat-select></label
+          >
+        }
+      }
+      <label class="search"
+        >Search records<input
+          type="search"
+          name="search"
+          maxlength="120"
+          placeholder="Name or reference"
+          [(ngModel)]="r.filters['search']"
+      /></label>
+      <div class="apply">
+        <button type="button" [disabled]="r.busy" (click)="reset()">Reset Filters</button>
+        <button class="primary" [disabled]="r.busy || r.invalidDates">Run Report</button>
+      </div>
+    </div>
+    @if (r.invalidDates) {
+      <p role="alert">Choose a valid date range of up to 366 days.</p>
+    }
+  </form>
+</section>
+<p class="notice">
+  <i aria-hidden="true">warning</i>Actual times come from electronic logs and verified
+  corrections. Missing times are never filled from the schedule.
+</p>
+<div class="totals" aria-label="Attendance summary">
+  @for (item of tiles; track item[0]) {
+    <article class="cv-metric" [attr.data-tone]="item[3] | cardTone">
+      <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">{{ item[2] }}</span>
+      <div>
+        <h2>{{ r.metricLabel('electronic-attendance', item[0]) }}</h2>
+        <strong>{{ item[0] === 'Actual Approved Hours' ? (m.metrics[item[0]] ?? '—') : r.num(m.metrics[item[0]]) }}</strong
+        ><small>{{ item[0] === 'Ready for Billing' && m.metrics[item[0]] == null
+          ? 'Billing access required' : item[1] }}</small>
+      </div>
+    </article>
+  }
+</div>
+<section class="register builder">
+  <div class="toolbar">
+    <h2>
+      <i aria-hidden="true">calendar_month</i> Actual Electronic Attendance ({{ r.qty(data.count, 'record') }})
+    </h2>
+    <span>{{ date(m.start) }} – {{ date(m.end) }}</span>
+    <div class="exports">
+      @if (r.access.can('finance', 'overview', 'create')) {
+        <button (click)="r.open('save')" [disabled]="r.busy">
+          <i aria-hidden="true">star</i>Save report
+        </button>
+      }
+      @if (m.can_export) {
+        @for (format of formats; track format) {
+          <button
+            [attr.aria-label]="'Export ' + format"
+            [disabled]="r.busy || !data.count"
+            (click)="export(format)"
+          >
+            <i aria-hidden="true">{{
+              format === 'PDF' ? 'picture_as_pdf' : format === 'Word' ? 'description' : 'table_view'
+            }}</i
+            >Export {{ format }}
+          </button>
+        }
+      } @else {
+        <span>Export permission required</span>
+      }
+    </div>
+  </div>
+  @if (r.claims.length) {
+    <div class="toolbar actions">
+      <button class="primary" (click)="r.open('claim', r.claims[0])">
+        Create draft from {{ r.qty(r.claims.length, 'record') }}</button
+      ><button (click)="r.claims = []">Clear selection</button>
+      <small role="status">
+        Across all pages and filters · up to {{ r.qty(r.claimLimit, 'record') }} per draft
+      </small>
+    </div>
+  }
+  @if (data.count) {
+    <div class="mobile-sort">
+      <label
+        >Sort by<mat-select
+          cvSelect
+          aria-label="Sort by"
+          placeholder="Default order"
+          [value]="order?.replace('-', '')"
+          (selectionChange)="r.sort($event.value)"
+        >
+          @for (c of fields; track c) {
+            <mat-option [value]="c">{{ heading(c) }}</mat-option>
+          }
+        </mat-select></label
+      >
+      @if (order) {
+        <button (click)="r.sort(order.replace('-', ''))">
+          {{ order.startsWith('-') ? 'Descending' : 'Ascending' }}
+        </button>
+      }
+    </div>
+    <div
+      class="records"
+      tabindex="0"
+      role="region"
+      aria-label="Attendance records, scroll for more columns"
+    >
+      <table aria-label="Attendance records">
+        <thead>
+          <tr>
+            <th scope="col">Review</th>
+            @for (c of fields; track c) {
+              <th
+                scope="col"
+                [attr.aria-sort]="
+                  order === c ? 'ascending' : order === '-' + c ? 'descending' : null
+                "
+              >
+                <button [disabled]="r.busy" (click)="r.sort(c)">
+                  {{ heading(c) }}
+                  <i aria-hidden="true">{{
+                    order === c
+                      ? 'arrow_upward'
+                      : order === '-' + c
+                        ? 'arrow_downward'
+                        : 'unfold_more'
+                  }}</i>
+                </button>
+              </th>
+            }
+            @if (r.hasClaims) {
+              <th scope="col">Bill</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.results; track row.id) {
+            <tr [class.chosen]="current.id === row.id" (click)="select(row)">
+              <td data-label="Review">
+                <input
+                  type="radio"
+                  name="review-booking"
+                  [attr.aria-label]="
+                    'Review ' +
+                    (row.values['Booking reference'] || row.id) +
+                    ' ' +
+                    (row.values['Worker'] || '')
+                  "
+                  [checked]="current.id === row.id"
+                  (change)="select(row)"
+                />
+                <button class="jump" (click)="showDetails(row)">Review details</button>
+              </td>
+              @for (c of fields; track c) {
+                <td [attr.data-label]="heading(c)">
+                  @if (c === 'Validation status') {
+                    <span class="pill" [attr.data-state]="row.values[c]"
+                      ><i aria-hidden="true">{{ icon(row.values[c]) }}</i
+                      >{{ row.values[c] }}</span
+                    >
+                  } @else {
+                    <span>{{ cell(row, c) || '—' }}</span>
+                  }
+                </td>
+              }
+              @if (r.hasClaims) {
+                <td data-label="Bill">
+                  @if (r.canClaim(row)) {
+                    <label
+                      ><input
+                        type="checkbox"
+                        [checked]="r.claimSelected(row)"
+                        [disabled]="
+                          (r.claims.length > 0 && r.contract(row) !== r.contract(r.claims[0])) ||
+                          (r.claims.length >= r.claimLimit && !r.claimSelected(row))
+                        "
+                        (change)="r.selectClaim(row)"
+                      />
+                      Select for billing</label
+                    >
+                  } @else {
+                    —
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p role="status">
+      {{ r.emptyText }}
+    </p>
+  }
+  <footer>
+    <span role="status"
+      >{{ r.rangeText(r.page, r.size, data.results.length, data.count) }} · {{ r.pageText(r.page, r.size, data.count) }}</span
+    >
+    <label
+      >Rows per page<mat-select
+        cvSelect
+        aria-label="Rows per page"
+        [(ngModel)]="r.size"
+        [disabled]="r.busy"
+        (selectionChange)="r.pageTo(1)"
+      >
+        @for (n of [8, 10, 25, 50, 100]; track n) {
+          <mat-option [value]="n">{{ n }}</mat-option>
+        }
+      </mat-select></label
+    >
+    <button [disabled]="r.busy || !data.previous" (click)="r.pageTo(r.page - 1)">Previous</button>
+    <button [disabled]="r.busy || !data.next" (click)="r.pageTo(r.page + 1)">Next</button>
+  </footer>
+</section>
+@if (current; as row) {
+  @let v = row.values;
+  @let state = v['Validation status'];
+  <section #review tabindex="-1" class="review" aria-label="Selected booking">
+    <div aria-live="polite">
+      <h2><i aria-hidden="true">assignment</i>Review Details</h2>
+      <p class="ref">Booking ref · {{ v['Booking reference'] || row.id }}</p>
+      <div class="decision" [attr.data-state]="state">
+        <b
+          ><i aria-hidden="true">{{ icon(state) }}</i
+          >{{
+            state === 'Validated'
+              ? 'Ready for billing'
+              : state === 'Invoiced'
+                ? 'Already invoiced'
+                : 'Held from billing · ' + (state || 'Review required')
+          }}</b
+        >
+        <p>{{ v['Review note'] || 'The completed log matches an effective funding contract.' }}</p>
+      </div>
+      @if (canCorrect) {
+        <a
+          routerLink="/manage/ecm"
+          [queryParams]="{
+            date: v['Date'],
+            booking: v['Booking reference'],
+            worker: v['ECM worker'],
+          }"
+          ><i aria-hidden="true">edit_calendar</i>Open booking in ECM</a
+        >
+        <small>Check the selected worker and evidence before choosing Correct attendance.</small>
+      }
+      <div class="commands">
+        @if (r.canClaim(row) && !r.claims.length) {
+          <button [disabled]="r.busy" (click)="r.open('claim', row)">Create draft invoice</button>
+        }
+        @if (row.actions.includes('import')) {
+          <button [disabled]="r.busy" (click)="r.open('import', row)">Import to timesheets</button>
+        }
+      </div>
+    </div>
+    <div>
+      <div class="toolbar">
+        <h2><i aria-hidden="true">description</i>Visit Summary</h2>
+        <div class="exports">
+          <button
+            aria-label="Previous booking"
+            (click)="move(-1)"
+            [disabled]="r.busy || (!index && !data.previous)"
+          >
+            <i aria-hidden="true">chevron_left</i>Previous
+          </button>
+          <button
+            aria-label="Next booking"
+            (click)="move(1)"
+            [disabled]="r.busy || (index === data.results.length - 1 && !data.next)"
+          >
+            Next<i aria-hidden="true">chevron_right</i>
+          </button>
+        </div>
+      </div>
+      <dl>
+        @for (c of summary; track c) {
+          <div>
+            <dt>{{ heading(c) }}</dt>
+            <dd>{{ cell(row, c) || '—' }}</dd>
+          </div>
+        }
+      </dl>
+      <small
+        >SS reference is blank when unrecorded. Approved Timesheet Hours requires a matching work approval. A booking can have several worker logs.</small
+      >
+    </div>
+  </section>
+}

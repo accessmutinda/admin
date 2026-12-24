@@ -1,0 +1,242 @@
+.report-workspace,
+.report-heading,
+.report-heading h1,
+.report-workspace h2 {
+  font-family: var(--font-sans);
+}
+.report-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 8px;
+  overflow-wrap: anywhere;
+}
+.report-workspace section {
+  padding: 8px;
+  margin: 0;
+}
+.settings {
+  display: grid;
+  gap: 12px;
+  container-type: inline-size;
+}
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.report-workspace fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.report-workspace legend {
+  padding: 0;
+  color: #123c54;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+.report-workspace .report-grid + fieldset {
+  margin-top: 10px;
+}
+.report-workspace .span,
+.report-actions {
+  grid-column: 1/-1;
+}
+.report-workspace .column-heading,
+.report-actions,
+.groups label,
+.column-heading label,
+.formats label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.column-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+.column-heading h2 {
+  margin: 0;
+}
+.groups label,
+.formats label,
+.column-heading label {
+  font-weight: 500;
+  min-height: 27px;
+  cursor: pointer;
+}
+.report-workspace input[type='radio'] {
+  margin: 0;
+  accent-color: #0057d4;
+  flex: none;
+}
+.formats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(90px, 100%), 1fr));
+  gap: 6px;
+}
+.formats label {
+  min-height: 44px;
+  border: 1px solid #dce4ec;
+  justify-content: center;
+  background: white;
+  border-radius: 7px;
+  font-weight: 700;
+}
+.formats label:has(:checked) {
+  background: #f3fbff;
+  border-color: #007caa;
+  color: #00528c;
+}
+.groups + small {
+  margin-top: 8px;
+  color: #526c7b;
+}
+.sample h2 {
+  margin: 0;
+}
+.sample p {
+  margin: 6px 0 10px;
+}
+.sample-scroll {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.sample-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.sample-scroll :is(th, td) {
+  min-width: 92px;
+  max-width: 170px;
+  padding: 8px 6px;
+  text-align: left;
+  white-space: normal;
+  vertical-align: top;
+  border: 1px solid var(--line);
+  line-height: 1.45;
+}
+.sample-scroll th {
+  background: #f1f7fa;
+  font-weight: 800;
+}
+.sample .sample-info {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: #eff8ff;
+  border-radius: 7px;
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+.report-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.report-actions button {
+  min-height: 44px;
+}
+.report-actions span {
+  margin-right: auto;
+}
+.report-workspace :focus-visible {
+  outline: 2px solid #007caa;
+  outline-offset: 2px;
+}
+@container (max-width:505px) {
+  .report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:350px) {
+  .report-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 1100px) {
+  .report-workspace {
+    grid-template-columns: minmax(0, 1fr) 270px;
+  }
+}
+@media (max-width: 760px) {
+  .report-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-grid:has(input[type='search']) {
+    grid-template-columns: 1fr;
+  }
+  .sample-scroll {
+    display: none;
+  }
+  .mobile-sample summary {
+    cursor: pointer;
+    padding: 12px 6px;
+    min-height: 44px;
+    color: #00528c;
+    font-weight: 700;
+  }
+  .mobile-sample details {
+    border-top: 1px solid var(--line);
+  }
+  .mobile-sample dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 6px;
+    margin: 0;
+  }
+  .mobile-sample dt {
+    font-weight: 700;
+  }
+  .mobile-sample dd {
+    margin: 0;
+  }
+  .report-actions button {
+    flex: 1 1 150px;
+  }
+}
+@media (pointer: coarse) {
+  .groups label,
+  .column-heading label {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-workspace button {
+    transition: none;
+  }
+}
+
+@media (min-width: 761px) {
+  .mobile-sample {
+    display: none;
+  }
+}
+.report-workspace .formats label input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  max-width: 16px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+}
+
+.sample-pages {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.report-actions strong {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #123c54;
+}

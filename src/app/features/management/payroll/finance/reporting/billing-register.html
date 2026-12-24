@@ -1,0 +1,311 @@
+@let r = report;
+@let m = data.meta;
+@let order = m.filters.order;
+<section aria-label="Billing filters">
+  <form id="billingFilters" (ngSubmit)="!r.busy && !r.invalidDates && r.load()">
+    <div class="choices">
+      <label
+        ><span><i aria-hidden="true">calendar_month</i>Issue date range</span>
+        <mat-select
+          cvSelect
+          aria-label="Issue date range"
+          name="range"
+          [(ngModel)]="r.range"
+          (selectionChange)="period()"
+        >
+          <mat-option value="all">All issue dates</mat-option>
+          @for (days of r.periods; track days) {
+            <mat-option [value]="days">Last {{ r.qty(days, 'day') }}</mat-option>
+          }
+          <mat-option value="custom">Custom dates</mat-option>
+        </mat-select></label
+      >
+      @for (f of filters; track f[0]) {
+        <label
+          ><span
+            ><i aria-hidden="true">{{ f[2] }}</i
+            >{{ f[1] }}</span
+          >
+          <mat-select
+            cvSelect
+            [aria-label]="f[1]"
+            [name]="f[0]"
+            [multiple]="r.multi(f[0])"
+            placeholder="All"
+            [(ngModel)]="r.filters[f[0]]"
+          >
+            @if (!r.multi(f[0])) {
+              <mat-option value="">All</mat-option>
+            }
+            @for (o of m.facets[f[0]]; track o[0]) {
+              <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+            } @empty {
+              <mat-option disabled>No options</mat-option>
+            }
+          </mat-select></label
+        >
+      }
+      @if (r.range === 'custom') {
+        <label
+          >From<input type="date" required name="start" [(ngModel)]="r.filters['start']"
+        /></label>
+        <label>To<input type="date" required name="end" [(ngModel)]="r.filters['end']" /></label>
+      }
+      <div class="apply">
+        <button type="button" [disabled]="r.busy" (click)="reset()">Reset</button
+        ><button class="primary" [disabled]="r.busy || r.invalidDates">Apply filters</button>
+      </div>
+    </div>
+    @if (r.invalidDates) {
+      <p role="alert">Choose a valid issue date range of up to 366 days.</p>
+    }
+  </form>
+</section>
+<div class="totals">
+  @for (tile of tiles; track tile[0]) {
+    <article class="cv-metric" [attr.data-tone]="tile[3] | cardTone">
+      <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">{{ tile[2] }}</span>
+      <div>
+        <h2>{{ r.metricLabel('billing', tile[0]) }}</h2>
+        <strong>{{ m.metrics[tile[0]] ?? '—' }}</strong>
+        <small
+          >{{ r.num(m.metrics[tile[0] + ' count']) }} {{ tile[1] }}
+          @if ($last) {
+            · {{ m.metrics['Overdue'] ?? '—' }} overdue
+          }
+        </small>
+      </div>
+    </article>
+  }
+</div>
+<div class="toolbar controls">
+  <button class="jump" (click)="list.focus()">
+    <i aria-hidden="true">receipt_long</i>Invoices &amp; Claims
+  </button>
+  @if (m.can_create && r.allowed('electronic-attendance')) {
+    <a routerLink="/manage/finance/electronic-attendance" [queryParams]="{ view: 'Create Claim' }"
+      ><i aria-hidden="true">add_box</i>Create Claim</a
+    >
+  }
+  <div class="exports">
+    @if (r.access.can('finance', 'overview', 'create')) {
+      <button [disabled]="r.busy" (click)="r.open('save')">
+        <i aria-hidden="true">star</i>Save report
+      </button>
+    }
+    @if (m.can_export) {
+      @for (f of formats; track f) {
+        <button
+          [disabled]="r.busy || !data.count"
+          (click)="export(f)"
+          [attr.aria-label]="'Export ' + f"
+        >
+          <i aria-hidden="true">{{
+            f === 'PDF' ? 'picture_as_pdf' : f === 'Word' ? 'description' : 'table_view'
+          }}</i
+          >{{ f }}
+        </button>
+      }
+    } @else {
+      <span>Export permission required</span>
+    }
+  </div>
+</div>
+<section #list tabindex="-1" aria-label="Invoices and claims">
+  <div class="toolbar">
+    <h2>Invoices &amp; Claims ({{ r.num(data.count) }})</h2>
+    <div class="searchbox">
+      <label for="invoiceSearch">Search invoices</label>
+      <input
+        type="search"
+        id="invoiceSearch"
+        form="billingFilters"
+        placeholder="Invoice, service user or contract"
+        maxlength="120"
+        [(ngModel)]="r.filters['search']"
+      />
+      <button
+        type="submit"
+        form="billingFilters"
+        [disabled]="r.busy || r.invalidDates"
+        aria-label="Search invoices"
+      >
+        <i aria-hidden="true">search</i>
+      </button>
+    </div>
+  </div>
+  @if (data.count) {
+    <div class="records" tabindex="0" role="region" aria-label="Invoice register">
+      <table>
+        <thead>
+          <tr>
+            @for (k of register; track k) {
+              <th
+                scope="col"
+                [attr.aria-sort]="
+                  order === k ? 'ascending' : order === '-' + k ? 'descending' : null
+                "
+              >
+                @if (['Invoice', 'Contract', 'Total', 'Due', 'Status'].includes(k)) {
+                  <button [disabled]="r.busy" (click)="r.sort(k)">
+                    {{ labels[k] || k
+                    }}<i aria-hidden="true">{{
+                      order === k
+                        ? 'arrow_upward_alt'
+                        : order === '-' + k
+                          ? 'arrow_downward_alt'
+                          : 'unfold_more'
+                    }}</i>
+                  </button>
+                } @else {
+                  {{ labels[k] || k }}
+                }
+              </th>
+            }
+            @if (m.can_export) {
+              <th scope="col">Download</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.results; track row.id) {
+            @let v = row.values;
+            <tr [class.chosen]="row.id === invoice?.id">
+              @for (k of register; track k) {
+                <td [attr.data-label]="labels[k] || k">
+                  @if (k === 'Invoice') {
+                    <button
+                      class="number"
+                      [attr.aria-pressed]="row.id === invoice?.id"
+                      aria-controls="claimDetails"
+                      (click)="selected.set(row.id)"
+                    >
+                      {{ v[k] }}
+                    </button>
+                  } @else if (k === 'Status') {
+                    <span class="pill" [attr.data-state]="v[k]">{{ status(v) }}</span>
+                  } @else {
+                    {{ value(k, v[k]) }}
+                  }
+                </td>
+              }
+              @if (m.can_export) {
+                <td data-label="Download">
+                  <button
+                    class="download"
+                    [attr.aria-label]="'Download ' + v['Invoice'] + ' as PDF'"
+                    [disabled]="r.busy || !row.values['Lines'] || row.values['Lines'] === '0'"
+                    (click)="download(row)"
+                  >
+                    <i aria-hidden="true">download</i>
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <footer>
+      <span
+        >{{ r.rangeText(r.page, r.size, data.results.length, data.count, 'invoice') }}</span
+      >
+      <label
+        >Rows per page<mat-select
+          cvSelect
+          aria-label="Rows per page"
+          [ngModel]="r.size"
+          (selectionChange)="r.size = $event.value; r.pageTo(1)"
+          [disabled]="r.busy"
+        >
+          @for (n of [8, 10, 25, 50, 100]; track n) {
+            <mat-option [value]="n">{{ n }}</mat-option>
+          }
+        </mat-select></label
+      >
+      <button [disabled]="r.busy || !data.previous" (click)="r.pageTo(r.page - 1)">Previous</button>
+      <span>{{ r.pageText(r.page, r.size, data.count) }}</span>
+      <button [disabled]="r.busy || !data.next" (click)="r.pageTo(r.page + 1)">Next</button>
+      <button (click)="details.focus()">View claim lines</button>
+    </footer>
+  } @else if (!r.busy && !r.error) {
+    <p role="status">
+      {{
+        hasFilters
+          ? r.emptyText
+          : 'No invoices have been created in this workspace.'
+      }}
+    </p>
+  }
+</section>
+<div #details id="claimDetails" tabindex="-1">
+  @if (invoice; as row) {
+    @let v = row.values;
+    <section aria-label="Claim lines">
+      <div class="toolbar">
+        <h2 aria-live="polite">
+          <i aria-hidden="true">description</i>Claim lines · {{ v['Invoice'] }}
+        </h2>
+        <span class="pill" [attr.data-state]="v['Status']">{{ status(v) }}</span>
+        <div class="exports">
+          @for (action of row.actions; track action) {
+            @if (commands[action]) {
+              <button [disabled]="r.busy" (click)="r.open(action, row)">
+                {{ commands[action] }}
+              </button>
+            }
+          }
+        </div>
+      </div>
+      <dl>
+        @for (
+          k of ['Funder', 'Contract', 'Service period', 'Issued', 'Submitted', 'Due', 'Total', 'Paid', 'Balance'];
+          track k
+        ) {
+          <div>
+            <dt>{{ labels[k] || k }}</dt>
+            <dd>{{ value(k, v[k]) }}</dd>
+          </div>
+        }
+      </dl>
+      @if (lines.length) {
+        <div class="records" role="region" tabindex="0" aria-label="Claim line items">
+          <table>
+            <thead>
+              <tr>
+                @for (k of detail; track k) {
+                  <th scope="col">{{ labels[k] || k }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of lines; track $index) {
+                <tr>
+                  @for (k of detail; track k) {
+                    <td [attr.data-label]="labels[k] || k">
+                      {{ value(k, line[k]) }}
+                      @if (k === 'Service user') {
+                        <small>{{ date(line['Date']) }}</small>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p>No claim lines available.</p>
+      }
+      @if (payments.length) {
+        <h3>Payments received</h3>
+        @for (payment of payments; track $index) {
+          <p>{{ date(payment['Paid']) }} · {{ payment['Reference'] }} · {{ payment['Amount'] }}</p>
+        }
+      }
+      @if (v['Status'] === 'Draft' && !row.actions.includes('approve')) {
+        <p class="note">A different authorised reviewer must approve this draft.</p>
+      }
+    </section>
+  }
+</div>

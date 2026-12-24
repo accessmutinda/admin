@@ -1,0 +1,145 @@
+.workspace,
+.tiles,
+.checks {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(290px, 34%) minmax(0, 1fr);
+}
+.choices,
+.quick.tiles,
+.checks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wide {
+  grid-column: 1/-1;
+}
+.tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tiles button {
+  background: linear-gradient(120deg, var(--cv-card-start), var(--cv-card-end));
+  border-color: var(--cv-card-border);
+  color: inherit;
+  min-height: 56px;
+  flex-wrap: wrap;
+  padding: 6px;
+  gap: 5px;
+}
+.tiles i:first-child {
+  background: var(--cv-card-accent);
+  color: white;
+  width: 26px;
+  line-height: 26px;
+  border-radius: 6px;
+}
+.tiles i:last-child {
+  font-size: 15px;
+}
+.choices,
+.tiles,
+.checks,
+.records,
+.file {
+  margin-top: 10px;
+}
+.checks label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #00528c;
+  flex: none;
+}
+p {
+  margin: 8px 0;
+  color: #455f72;
+  line-height: 1.5;
+}
+.toolbar h2,
+.file strong {
+  margin-right: auto;
+}
+.primary i {
+  color: white;
+}
+.file {
+  padding-top: 7px;
+  border-top: 1px solid #e9eff3;
+  overflow-wrap: anywhere;
+}
+.records tr :is(th, td) {
+  min-width: 0;
+  padding: 7px 5px;
+  font-weight: 400;
+}
+.records th,
+.records tr td:first-child {
+  font-weight: 700;
+}
+.records button {
+  padding: 4px 7px;
+}
+:focus-visible {
+  outline: 3px solid #00528c;
+  outline-offset: 2px;
+}
+@container (max-width:970px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:810px) {
+  .workspace {
+    display: block;
+  }
+}
+@media (max-width: 760px) {
+  .workspace {
+    display: block;
+  }
+  .records tr td {
+    padding: 8px;
+  }
+  .records button,
+  .toolbar button {
+    min-height: 44px;
+  }
+}
+@container (max-width:320px) {
+  .choices,
+  .checks,
+  .tiles,
+  .quick.tiles {
+    grid-template-columns: 1fr;
+  }
+}
+.file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.file-actions button {
+  max-width: 100%;
+  white-space: normal;
+}
+.records td {
+  overflow-wrap: anywhere;
+}
+mat-select-trigger {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.feedback {
+  overflow-wrap: anywhere;
+  background: #eaf3ff;
+  padding: 10px 14px;
+  border-radius: 7px;
+  margin: 12px 0;
+}
+.feedback.warning {
+  background: #fff6d8;
+  border: 1px solid #f4bd47;
+}

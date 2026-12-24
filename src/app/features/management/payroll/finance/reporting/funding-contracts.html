@@ -1,0 +1,315 @@
+@let r = report;
+@let m = data.meta;
+@let totals = m.metrics;
+<section aria-label="Funding filters">
+  <form id="fundingFilters" (ngSubmit)="!r.invalidDates && r.load()">
+    <div class="choices" [class.grouped]="hasCategories">
+      <label
+        ><span><i aria-hidden="true">calendar_month</i>Date range</span>
+        <mat-select
+          cvSelect
+          aria-label="Date range"
+          name="range"
+          [(ngModel)]="r.range"
+          (selectionChange)="period()"
+        >
+          @for (days of periods; track days) {
+            <mat-option [value]="days">Last {{ r.qty(days, 'day') }}</mat-option>
+          }
+          <mat-option value="custom">Custom dates</mat-option>
+        </mat-select></label
+      >
+      @for (f of filters; track f[0]) {
+        @if (f[0] !== 'funding_group' || hasCategories) {
+          <label
+            ><span
+              ><i aria-hidden="true">{{ f[2] }}</i
+              >{{ f[1] }}</span
+            >
+            <mat-select
+              cvSelect
+              [aria-label]="f[1]"
+              [name]="f[0]"
+              [multiple]="r.multi(f[0])"
+              placeholder="All"
+              [(ngModel)]="r.filters[f[0]]"
+            >
+              @if (!r.multi(f[0])) {
+                <mat-option value="">All</mat-option>
+              }
+              @for (o of m.facets[f[0]]; track o[0]) {
+                <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+              } @empty {
+                <mat-option disabled>No options</mat-option>
+              }
+            </mat-select></label
+          >
+        }
+      }
+      @if (r.range === 'custom') {
+        <label
+          >From<input type="date" required name="start" [(ngModel)]="r.filters['start']"
+        /></label>
+        <label>To<input type="date" required name="end" [(ngModel)]="r.filters['end']" /></label>
+      }
+    </div>
+    @if (r.invalidDates) {
+      <p role="alert">Choose a valid range of up to 366 days.</p>
+    }
+    <div class="apply">
+      <button type="button" [disabled]="r.busy" (click)="reset()">Reset filters</button>
+      <button class="primary" [disabled]="r.busy || r.invalidDates">
+        <i aria-hidden="true">play_arrow</i>Generate Report
+      </button>
+    </div>
+  </form>
+</section>
+<div class="totals">
+  @for (c of cards; track c[0]) {
+    <article class="cv-metric" [attr.data-tone]="c[4] | cardTone">
+      <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">{{ c[3] }}</span>
+      <div>
+        <h2>{{ r.metricLabel('funding-contracts', c[0]) }}</h2>
+        <strong>{{ totals[c[1]] ?? '—' }}</strong
+        ><small>{{ totals[c[1]] == null ? 'Additional access required' : c[2] }}</small>
+      </div>
+    </article>
+  }
+</div>
+@if (groups.length) {
+  <h2><i aria-hidden="true">groups</i>Funders and categories</h2>
+  <nav class="categories" aria-label="Filter report by funder">
+    @for (g of groups; track g.name) {
+      <a routerLink="/manage/finance/funding-contracts" [queryParams]="category(g)">
+        <i aria-hidden="true">account_balance</i>
+        <span
+          ><small>{{ g.category ? 'Category' : 'Funder' }}</small
+          >{{ g.name }}<strong>{{ g.totals['Claim value'] ?? '—' }}</strong
+          ><small>{{
+            g.share
+              ? g.share + ' of approved billing'
+              : totals['Claim value'] == null
+                ? 'Billing access required'
+                : 'No approved billing'
+          }}</small></span
+        >
+        <i aria-hidden="true">chevron_right</i></a
+      >
+    }
+  </nav>
+}
+<section>
+  <div class="toolbar">
+    <h2><i aria-hidden="true">bar_chart</i>Funding &amp; Contract Summary</h2>
+    <span>{{ date(m.start) }} – {{ date(m.end) }}</span>
+    <div class="exports">
+      @if (m.can_export) {
+        @for (f of formats; track f) {
+          <button
+            [disabled]="r.busy || !data.count"
+            (click)="export(f)"
+            [attr.aria-label]="'Export ' + f"
+          >
+            <i aria-hidden="true">{{
+              f === 'PDF' ? 'picture_as_pdf' : f === 'Word' ? 'description' : 'table_view'
+            }}</i
+            >{{ f }}
+          </button>
+        }
+      } @else {
+        <span>Export permission required</span>
+      }
+    </div>
+  </div>
+  <p class="note">
+    Claims use invoice dates. Unbilled visits use booked dates and require an effective rate. Status
+    is current. Each contract appears once in exports.
+    @if (+(totals['Unrated visits'] || 0) > 0) {
+      <strong>{{ r.qty(totals['Unrated visits'], 'visit') }} without an effective rate excluded.</strong>
+    }
+  </p>
+  @if (groups.length) {
+    <div class="records" role="region" tabindex="0" aria-label="Funding summary">
+      <table>
+        <thead>
+          <tr>
+            @for (h of headers; track h) {
+              <th scope="col">{{ h === 'Contract' ? 'Contract Name' : r.columnTitle(h) }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (g of groups; track g.name) {
+            <tr class="parent">
+              <td data-label="Funder">
+                <button
+                  [attr.aria-expanded]="expanded(g)"
+                  (click)="openGroups.set(g.name, !expanded(g))"
+                >
+                  <i aria-hidden="true">{{ expanded(g) ? 'expand_more' : 'chevron_right' }}</i
+                  >{{ g.name }}
+                </button>
+              </td>
+              <td data-label="Contracts">
+                {{ r.qty(g.children.length, 'contract') }}
+              </td>
+              <td data-label="Service Type">
+                {{
+                  g.children.length === 1
+                    ? g.children[0].values['Service'] || 'All services'
+                    : 'See contracts'
+                }}
+              </td>
+              @for (k of figures; track k) {
+                <td [attr.data-label]="r.columnTitle(k)">{{ g.totals[k] ?? '—' }}</td>
+              }
+              <td data-label="Funding Status">
+                <span class="state" [class.active]="g.status === 'Active'">{{ g.status }}</span>
+              </td>
+            </tr>
+            @if (expanded(g)) {
+              @for (row of g.children; track row.id) {
+                @let v = row.values;
+                <tr>
+                  <td data-label="Funder">{{ v['Funder'] || g.name }}</td>
+                  <td data-label="Contract Name">
+                    {{ v['Contract name'] || v['Contract']
+                    }}<small>{{ v['Service user'] }} · {{ v['Hourly rate'] }}/h</small>
+                  </td>
+                  <td data-label="Service Type">{{ v['Service'] || 'All services' }}</td>
+                  @for (k of figures; track k) {
+                    <td [attr.data-label]="r.columnTitle(k)">{{ v[k] ?? '—' }}</td>
+                  }
+                  <td data-label="Funding Status">{{ v['Status'] }}</td>
+                </tr>
+              }
+            }
+          }
+          <tr class="total">
+            <td data-label="Summary">Total</td>
+            <td data-label="Contracts">
+              {{ r.qty(data.count, 'contract') }}
+            </td>
+            <td class="blank"></td>
+            @for (k of figures; track k) {
+              <td [attr.data-label]="r.columnTitle(k)">{{ totals[k] ?? '—' }}</td>
+            }
+            <td class="blank"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  } @else if (!r.busy && !r.error) {
+    <p role="status">
+      {{
+        hasFilters
+          ? r.emptyText
+          : 'No funding contracts have been recorded.'
+      }}
+    </p>
+  }
+</section>
+<section>
+  <div class="toolbar">
+    <h2><i aria-hidden="true">layers</i>Funding Sources</h2>
+    <div class="exports">
+      @if (data.count > 5) {
+        <button
+          [attr.aria-expanded]="showAll"
+          (click)="showAll = !showAll; !showAll && r.page > 1 && r.pageTo(1)"
+        >
+          {{ showAll ? 'Show fewer' : 'View all (' + r.num(data.count) + ')' }}
+        </button>
+      }
+      @if (m.can_create) {
+        @if (r.missingSource; as reason) {
+          <a [routerLink]="reason[0]">{{ reason[2] }}</a>
+        } @else {
+          <button class="primary" [disabled]="r.busy" (click)="r.open('funding-contracts')">
+            Add contract
+          </button>
+        }
+      }
+    </div>
+  </div>
+  <p class="note">
+    Peak hours use approved visits by booked start, Monday to Sunday in company time. Partial weeks
+    include only selected days. Each rate period is checked separately against its full weekly
+    maximum. Flags do not change billing or payments.
+  </p>
+  @if (data.count) {
+    <div class="records" role="region" tabindex="0" aria-label="Funding sources">
+      <table>
+        <thead>
+          <tr>
+            @for (k of sources; track k) {
+              <th scope="col">{{ r.columnTitle(k) }}</th>
+            }
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.results.slice(0, showAll ? r.size : 5); track row.id) {
+            @let v = row.values;
+            <tr>
+              @for (k of sources; track k) {
+                <td [attr.data-label]="r.columnTitle(k)">
+                  {{
+                    v[k] ??
+                      (k === 'Service'
+                        ? 'All services'
+                        : k === 'Contract name'
+                          ? v['Contract']
+                          : '—')
+                  }}
+                  @if (k === 'Funder' && v['Funder category']) {
+                    <small>{{ v['Funder category'] }}</small>
+                  }
+                  @if (k === 'Peak weekly hours' && v['Peak week starting']) {
+                    <small>Week of {{ date(v['Peak week starting']) }}</small>
+                  }
+                  @if (k === 'Weeks over maximum' && +(v[k] || 0) > 0) {
+                    <small class="excess"><i aria-hidden="true">warning</i>Review excess</small>
+                  }
+                  @if (k === 'Maximum weekly hours' && !v[k]) {
+                    <small>No maximum set</small>
+                  }
+                  @if (k === 'Source name') {
+                    <small>{{ v['Service user'] }}</small>
+                  }
+                  @if (k === 'Contract name') {
+                    <small
+                      >{{ date(v['Starts']) }} – {{ v['Ends'] ? date(v['Ends']) : 'Open' }}</small
+                    >
+                  }
+                </td>
+              }
+              <td data-label="Actions">
+                @if (row.actions.includes('edit-source')) {
+                  <button
+                    (click)="edit(row)"
+                    [disabled]="r.busy"
+                    [attr.aria-label]="'Edit contract ' + v['Contract']"
+                  >
+                    Edit
+                  </button>
+                } @else {
+                  Read only
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (showAll && data.count > r.size) {
+      <footer>
+        <button [disabled]="!data.previous || r.busy" (click)="r.pageTo(r.page - 1)">
+          Previous</button
+        >{{ r.pageText(r.page, r.size, data.count) }}<button [disabled]="!data.next || r.busy" (click)="r.pageTo(r.page + 1)">Next</button>
+      </footer>
+    }
+  } @else if (!r.busy && !r.error && groups.length) {
+    <p>No funding sources to display.</p>
+  }
+</section>

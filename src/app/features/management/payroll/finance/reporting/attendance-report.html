@@ -1,0 +1,284 @@
+@let r = report;
+@let m = data.meta;
+@let order = m.filters.order;
+<section aria-label="Attendance filters">
+  <form (ngSubmit)="r.load()">
+    <div class="choices">
+      <label
+        ><span><i aria-hidden="true">calendar_month</i>Date range</span>
+        <mat-select
+          cvSelect
+          aria-label="Date range"
+          name="range"
+          [(ngModel)]="r.range"
+          (selectionChange)="period()"
+        >
+          @for (days of r.periods; track days) {
+            <mat-option [value]="days">Last {{ r.qty(days, 'day') }}</mat-option>
+          }
+          <mat-option value="custom">Custom dates</mat-option>
+        </mat-select></label
+      >
+      @for (f of filters; track f[0]) {
+        <label
+          ><span
+            ><i aria-hidden="true">{{ f[2] }}</i
+            >{{ f[1] }}</span
+          >
+          <mat-select
+            cvSelect
+            [aria-label]="f[1]"
+            [name]="f[0]"
+            [multiple]="r.multi(f[0])"
+            placeholder="All"
+            [(ngModel)]="r.filters[f[0]]"
+          >
+            @if (!r.multi(f[0])) {
+              <mat-option value="">All</mat-option>
+            }
+            @for (o of m.facets[f[0]]; track o[0]) {
+              <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+            } @empty {
+              <mat-option disabled>No options</mat-option>
+            }
+          </mat-select></label
+        >
+      }
+      @if (r.range === 'custom') {
+        <label
+          >From<input type="date" required name="start" [(ngModel)]="r.filters['start']"
+        /></label>
+        <label>To<input type="date" required name="end" [(ngModel)]="r.filters['end']" /></label>
+      }
+      @for (key of ['role', 'status']; track key) {
+        @if (m.facets[key]?.length || r.filters[key]) {
+          <label
+            >{{ r.builderFields[key]
+            }}<mat-select
+              cvSelect
+              [name]="key"
+              [aria-label]="r.builderFields[key]"
+              [multiple]="r.multi(key)"
+              placeholder="All"
+              [(ngModel)]="r.filters[key]"
+            >
+              @if (!r.multi(key)) {
+                <mat-option value="">All</mat-option>
+              }
+              @for (o of m.facets[key]; track o[0]) {
+                <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+              }
+            </mat-select></label
+          >
+        }
+      }
+      <label class="search"
+        >Search records<input
+          type="search"
+          name="search"
+          maxlength="120"
+          placeholder="Name or reference"
+          [(ngModel)]="r.filters['search']"
+      /></label>
+      <div class="apply">
+        <button type="button" [disabled]="r.busy" (click)="reset()">Reset</button>
+        <button class="primary" [disabled]="r.busy || r.invalidDates">Apply filters</button>
+      </div>
+    </div>
+    @if (r.invalidDates) {
+      <p role="alert">Choose a valid date range of up to 366 days.</p>
+    }
+  </form>
+</section>
+<div class="totals" aria-label="Attendance summary">
+  @for (item of metrics(m.metrics); track item[0]) {
+    <article class="cv-metric" [attr.data-tone]="item[4] | cardTone">
+      <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">{{ item[3] }}</span>
+      <div>
+        <h2>{{ item[0] }}</h2>
+        <strong>{{ item[1] ?? '—' }}</strong
+        ><small>{{ item[2] }}</small>
+      </div>
+    </article>
+  }
+</div>
+<section class="register">
+  <div class="toolbar">
+    <h2><i aria-hidden="true">calendar_month</i> Attendance Report</h2>
+    <span>{{ date(m.start) }} – {{ date(m.end) }}</span>
+    <div class="exports">
+      @if (r.access.can('finance', 'overview', 'create')) {
+        <button (click)="r.open('save')" [disabled]="r.busy">
+          <i aria-hidden="true">star</i>Save report
+        </button>
+      }
+      @if (m.can_export) {
+        @for (format of formats; track format) {
+          <button
+            [attr.aria-label]="'Export ' + format"
+            [disabled]="r.busy || !data.count"
+            (click)="export(format)"
+          >
+            <i aria-hidden="true">{{
+              format === 'PDF' ? 'picture_as_pdf' : format === 'Word' ? 'description' : 'table_view'
+            }}</i
+            >{{ format }}
+          </button>
+        }
+      } @else {
+        <span>Export permission required</span>
+      }
+    </div>
+  </div>
+  <p class="note">
+    <i aria-hidden="true">info</i>Verify logged times, approvals and contract rates before claiming.
+    Each visit counts once. Hours, variances and estimates use individual worker logs.
+  </p>
+  <details #notes (keydown.escape)="notes.open = false">
+    <summary>Calculation and field notes</summary>
+    <p>
+      Billable visits have at least one unclaimed, valid worker log on a published booking with an
+      effective contract. Estimates sum elapsed hours at the effective rate per worker. Held and claimed logs are excluded.
+      Percentages use all distinct matching visits. Missing starts cannot count as late.
+    </p>
+    <p>
+      {{ approvedWork }}
+    </p>
+    <p>
+      @if (m.metrics['Late threshold'] != null) {
+        ECM counts arrivals at least {{ r.qty(m.metrics['Late threshold'], 'minute') }} after the planned
+        start as late.
+      } @else {
+        The ECM lateness threshold is unavailable.
+      }
+      Time-sensitive calls count as late only beyond their own tolerance. Duration variance is actual minus planned minutes for eligible completed logs. Positive means overrun, negative means underrun and zero means equal duration. A dash means unavailable. SU code and SS reference
+      are separate identifiers.
+    </p>
+  </details>
+  @if (r.claims.length) {
+    <div class="toolbar">
+      <button class="primary" (click)="r.open('claim', r.claims[0])">
+        Create draft from {{ r.qty(r.claims.length, 'record') }}</button
+      ><button (click)="r.claims = []">Clear selection</button>
+      <small role="status">
+        Across all pages and filters · up to {{ r.qty(r.claimLimit, 'record') }} per draft
+      </small>
+    </div>
+  }
+  @if (data.count) {
+    <div class="mobile-sort">
+      <label
+        >Sort by<mat-select
+          cvSelect
+          aria-label="Sort by"
+          placeholder="Default order"
+          [value]="order?.replace('-', '')"
+          (selectionChange)="r.sort($event.value)"
+        >
+          @for (c of r.columns; track c) {
+            <mat-option [value]="c">{{ title(c) }}</mat-option>
+          }
+        </mat-select></label
+      >
+      @if (order) {
+        <button (click)="r.sort(order.replace('-', ''))">
+          {{ order.startsWith('-') ? 'Descending' : 'Ascending' }}
+        </button>
+      }
+    </div>
+    <div
+      class="records"
+      tabindex="0"
+      role="region"
+      aria-label="Attendance records, scroll for more columns"
+    >
+      <table aria-label="Attendance records">
+        <thead>
+          <tr>
+            @for (c of r.columns; track c) {
+              <th
+                scope="col"
+                [attr.aria-sort]="
+                  order === c ? 'ascending' : order === '-' + c ? 'descending' : null
+                "
+              >
+                <button [disabled]="r.busy" (click)="r.sort(c)">
+                  {{ title(c) }}
+                  <i aria-hidden="true">{{
+                    order === c
+                      ? 'arrow_upward'
+                      : order === '-' + c
+                        ? 'arrow_downward'
+                        : 'unfold_more'
+                  }}</i>
+                </button>
+              </th>
+            }
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.results; track row.id) {
+            <tr>
+              @for (c of r.columns; track c) {
+                <td [attr.data-label]="title(c)">
+                  <span>{{ cell(row, c) || '—' }}</span>
+                </td>
+              }
+              <td data-label="Actions">
+                <div class="commands">
+                  @if (r.canClaim(row)) {
+                    <label
+                      ><input
+                        type="checkbox"
+                        [checked]="r.claimSelected(row)"
+                        [disabled]="
+                          (r.claims.length > 0 && r.contract(row) !== r.contract(r.claims[0])) ||
+                          (r.claims.length >= r.claimLimit && !r.claimSelected(row))
+                        "
+                        (change)="r.selectClaim(row)"
+                      />Select for billing</label
+                    >
+                  }
+                  @for (action of row.actions; track action) {
+                    @if (action !== 'claim' || (r.canClaim(row) && !r.claims.length)) {
+                      <button [disabled]="r.busy" (click)="r.open(action, row)">
+                        {{ r.actions[action] || action }}
+                      </button>
+                    }
+                  } @empty {
+                    —
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p role="status">
+      {{ r.emptyText }}
+    </p>
+  }
+  <footer>
+    <span role="status"
+      >{{ r.rangeText(r.page, r.size, data.results.length, data.count) }} · {{ r.pageText(r.page, r.size, data.count) }}</span
+    >
+    <label
+      >Rows per page<mat-select
+        cvSelect
+        aria-label="Rows per page"
+        [(ngModel)]="r.size"
+        [disabled]="r.busy"
+        (selectionChange)="r.pageTo(1)"
+      >
+        @for (n of [8, 10, 25, 50, 100]; track n) {
+          <mat-option [value]="n">{{ n }}</mat-option>
+        }
+      </mat-select></label
+    >
+    <button [disabled]="r.busy || !data.previous" (click)="r.pageTo(r.page - 1)">Previous</button>
+    <button [disabled]="r.busy || !data.next" (click)="r.pageTo(r.page + 1)">Next</button>
+  </footer>
+</section>

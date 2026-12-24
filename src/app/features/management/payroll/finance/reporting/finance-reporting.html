@@ -1,0 +1,991 @@
+<nav class="co-breadcrumb" aria-label="Breadcrumb">
+  <a routerLink="/manage/finance/overview">Finance</a><span>› {{ title[0] }}</span>
+</nav>
+<div
+  class="heading page-heading"
+  [class.report-heading]="
+    building ||
+    visits ||
+    area === 'report-preview' ||
+    area === 'saved-reports' ||
+    area === 'exports-downloads' ||
+    area === 'billing' ||
+    area === 'funding-contracts' ||
+    area === 'service-types'
+  "
+  [class.overhead]="area === 'overview'"
+>
+  <div>
+    <h1>{{ creatingClaim ? 'Create Claim' : title[2] }}</h1>
+    <p class="subtitle">
+      {{ description }}
+    </p>
+  </div>
+  @if (area === 'overview' && result) {
+    <form class="period" (ngSubmit)="applyRange()">
+      <label
+        ><span>Date range</span><mat-select cvSelect aria-label="Date range" [(ngModel)]="range" name="range">
+          @for (d of ['7', '30', '90']; track d) {
+            <mat-option [value]="d">Last {{ qty(d, 'day') }}</mat-option>
+          }
+          <mat-option value="custom">Custom dates</mat-option></mat-select
+        ></label
+      >
+      @for (f of facets; track f[0]) {
+        <div class="facet">
+          <div>
+            {{ f[1] }}
+            <button
+              type="button"
+              class="link"
+              [attr.aria-label]="'Search ' + f[1] + ' options'"
+              [attr.aria-expanded]="!search.hidden"
+              (click)="
+                search.hidden = !search.hidden;
+                search.hidden ? (searches[f[0]] = '') : search.focus()
+              "
+            >
+              <i aria-hidden="true">search</i>
+            </button>
+          </div>
+          <input
+            #search
+            hidden
+            type="search"
+            [attr.aria-label]="'Search ' + f[1]"
+            placeholder="Search options"
+            [(ngModel)]="searches[f[0]]"
+            [name]="f[0] + 'Search'"
+          />
+          <mat-select
+            cvSelect
+            multiple
+            [aria-label]="f[1]"
+            placeholder="All"
+            [(ngModel)]="filters[f[0]]"
+            [name]="f[0]"
+          >
+            @for (o of optionsFor(f[0]); track o[0]) {
+              <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+            } @empty {
+              <mat-option disabled>No matches</mat-option>
+            }
+          </mat-select>
+        </div>
+      }
+      @if (range === 'custom') {
+        <label
+          ><span>From</span><input name="start" required type="date" [(ngModel)]="filters['start']"
+        /></label>
+        <label><span>To</span><input name="end" required type="date" [(ngModel)]="filters['end']" /></label>
+      }
+      <button class="primary" [disabled]="busy || (range === 'custom' && invalidDates)">Apply</button>
+      @if (range === 'custom' && invalidDates) {
+        <span role="alert">Choose a valid date range of up to 366 days.</span>
+      }
+    </form>
+  }
+  @if (!builder && tabs.length) {
+    <div class="line">
+      @for (a of tabs; track a) {
+        <a
+          class="tab"
+          [class.chosen]="a === source"
+          [routerLink]="routeFor(a)"
+          [queryParams]="paramsFor(a)"
+          >{{ heading(a)[0] }}</a
+        >
+      }
+    </div>
+  }
+</div>
+@if (busy && !centreTask) {
+  <p role="status" aria-live="polite" class="info">{{ area === 'exports-downloads' ? 'Loading export history…' : 'Working…' }}</p>
+}
+@if (notice && !centreTask) {
+  <p role="status" class="info">{{ notice }}</p>
+}
+@if (error && !panel && !centreTask) {
+  <div class="warning" role="alert">
+    {{ error }}
+    @if (source) {
+      <button (click)="retry()">Reload</button>
+    } @else if (builder) {
+      <a routerLink="/manage/finance/report-builder">Open Report Builder</a>
+    }
+  </div>
+}
+@if (result; as data) {
+  @let m = data.meta;
+  @if (calculationNotes.length) {
+    <details class="metric-notes" #notes (keydown.escape)="notes.open = false">
+      <summary>How these figures are calculated</summary>
+      <p>Figures cover all matching records within your access. A dash means unavailable.</p>
+      @for (note of calculationNotes; track note) { <p>{{ note }}</p> }
+    </details>
+  }
+  @if (building) {
+    <div class="report-workspace">
+      <div class="settings">
+        <section>
+          <div class="report-grid">
+            <label
+              >Report name *<input
+                required
+                maxlength="140"
+                [(ngModel)]="reportName"
+                (ngModelChange)="notice = ''"
+            /></label>
+            <label
+              >Report source *
+              <mat-select
+                cvSelect
+                required
+                aria-label="Report source"
+                [disabled]="busy"
+                [(ngModel)]="source"
+                (selectionChange)="switchSource()"
+              >
+                @for (a of available; track a) {
+                  <mat-option [value]="a">{{ heading(a)[0] }}</mat-option>
+                }
+              </mat-select></label
+            >
+            @if (dated) {
+              <label
+                >Date range *
+                <mat-select
+                  cvSelect
+                  required
+                  aria-label="Date range"
+                  [disabled]="busy"
+                  [(ngModel)]="range"
+                  (selectionChange)="changePeriod()"
+                >
+                  @if (!periodRequired) {
+                    <mat-option value="all">All dates</mat-option>
+                  }
+                  @for (d of periods; track d) {
+                    <mat-option [value]="d">Last {{ qty(d, 'day') }}</mat-option>
+                  }
+                  <mat-option value="custom">Custom dates</mat-option>
+                </mat-select></label
+              >
+              @if (range === 'custom') {
+                <label
+                  >From<input
+                    required
+                    type="date"
+                    [(ngModel)]="filters['start']"
+                    (change)="refreshSample()"
+                /></label>
+                <label
+                  >To<input
+                    required
+                    type="date"
+                    [(ngModel)]="filters['end']"
+                    (change)="refreshSample()"
+                /></label>
+              } @else if (range !== 'all') {
+                <small class="span">{{ displayCell(m.start) }} – {{ displayCell(m.end) }}</small>
+              }
+            }
+          </div>
+        </section>
+        <section>
+          <h2><i aria-hidden="true">tune</i>Report filters</h2>
+          <div class="report-grid">
+            @for (key of filterKeys; track key) {
+              <div class="field">
+                @let caption = builderFields[key];
+                @let many = multi(key);
+                @let selectedCount = filters[key]?.length || 0;
+                <label
+                  >{{ caption }}
+                  @if (many || key === 'client' || key === 'worker') {
+                    <input
+                      type="search"
+                      [attr.aria-label]="'Search ' + caption"
+                      [placeholder]="
+                        key === 'client' || key === 'worker'
+                          ? 'Name or reference'
+                          : 'Search options'
+                      "
+                      autocomplete="off"
+                      [(ngModel)]="searches[key]"
+                      (ngModelChange)="key === 'client' && clearLookup()"
+                      (keyup.enter)="key === 'client' && lookupClient()"
+                    />
+                  }
+                </label>
+                <mat-select
+                  cvSelect
+                  [aria-label]="caption"
+                  [disabled]="busy"
+                  [multiple]="many"
+                  placeholder="All"
+                  [(ngModel)]="filters[key]"
+                  (selectionChange)="refreshSample()"
+                >
+                  @if (many) {
+                    <mat-select-trigger>{{ num(selectedCount) }} selected</mat-select-trigger>
+                  } @else {
+                    <mat-option value="">All</mat-option>
+                  }
+                  @for (o of optionsFor(key); track o[0]) {
+                    <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+                  } @empty {
+                    <mat-option disabled>No matches</mat-option>
+                  }
+                </mat-select>
+                @if (key === 'client' && canLookupNhs) {
+                  <button
+                    type="button"
+                    [disabled]="busy || !validNhsSearch"
+                    (click)="lookupClient()"
+                  >
+                    Find by NHS number
+                  </button>
+                }
+              </div>
+            }
+            <label
+              >Search records<input
+                type="search"
+                placeholder="Name or reference"
+                maxlength="120"
+                [(ngModel)]="filters['search']"
+                (change)="refreshSample()"
+                (keyup.enter)="refreshSample()"
+            /></label>
+          </div>
+          <fieldset>
+            <legend>Output format *</legend>
+            <div class="formats">
+              @for (f of formats; track f) {
+                <label
+                  ><input
+                    type="radio"
+                    name="builder-format"
+                    [value]="f"
+                    [(ngModel)]="format"
+                    (ngModelChange)="notice = ''"
+                  />{{ f }}</label
+                >
+              }
+            </div>
+          </fieldset>
+        </section>
+        <section>
+          <div class="column-heading">
+            <h2><i aria-hidden="true">view_column</i>Report columns *</h2>
+            <span aria-live="polite">{{ num(columns.length) }} of {{ qty(m.columns.length, 'column') }} selected</span>
+            <label
+              ><input
+                type="checkbox"
+                [checked]="columns.length === m.columns.length"
+                [indeterminate]="columns.length > 0 && columns.length < m.columns.length"
+                (change)="
+                  columns = columns.length === m.columns.length ? [] : m.columns; notice = ''
+                "
+              />Select all</label
+            >
+          </div>
+          <div class="report-grid groups">
+            @for (group of columnGroups(m.columns); track group.name) {
+              <fieldset>
+                <legend>{{ group.name }}</legend>
+                @for (c of group.items; track c) {
+                  <label
+                    ><input
+                      type="checkbox"
+                      [checked]="columns.includes(c)"
+                      (change)="toggle(c); notice = ''"
+                    />{{ columnTitle(c) }}</label
+                  >
+                }
+              </fieldset>
+            }
+          </div>
+          @if (visits) {
+            <small
+              >SU reference and SS reference are separate identifiers. Missing source values export
+              as blank cells.</small
+            >
+          }
+        </section>
+      </div>
+      <section class="sample" aria-labelledby="sample-title">
+        <h2 id="sample-title"><i aria-hidden="true">table_view</i>Report sample</h2>
+        @if (invalidDates || sampleFailed) {
+          <p role="status">Preview unavailable. {{ missing }}</p>
+        } @else if (!columns.length) {
+          <p role="status">Choose columns to preview the report.</p>
+        } @else if (!data.count) {
+          <p role="status">
+            {{ emptyText }}
+          </p>
+        } @else {
+          <p role="status">
+            @if (page === 1 && data.count > data.results.length) {
+              Showing the first {{ num(data.results.length) }} of {{ qty(data.count, 'matching record') }}
+            } @else {
+              {{ rangeText(page, 10, data.results.length, data.count, 'matching record') }}
+            }
+          </p>
+          <div
+            class="sample-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="Report sample, scroll for more columns"
+          >
+            <table aria-label="Report preview">
+              <thead>
+                <tr>
+                  @for (c of columns; track c) {
+                    <th scope="col">{{ columnTitle(c) }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of data.results; track $index) {
+                  <tr>
+                    @for (c of columns; track c) {
+                      <td [attr.data-label]="columnTitle(c)">
+                        {{ displayCell(row.values[c]) || '—' }}
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="mobile-sample">
+            @for (row of data.results; track row.id) {
+              <details>
+                <summary>
+                  Record {{ num((page - 1) * 10 + $index + 1) }} · {{ columnTitle(columns[0]) }}
+                  {{ displayCell(row.values[columns[0]]) || '—' }}
+                </summary>
+                <dl>
+                  @for (c of columns; track c) {
+                    <dt>{{ columnTitle(c) }}</dt>
+                    <dd>{{ displayCell(row.values[c]) || '—' }}</dd>
+                  }
+                </dl>
+              </details>
+            }
+          </div>
+        }
+        @if (data.count > 10 && !invalidDates && !sampleFailed) {
+          <div class="sample-pages">
+            <button [disabled]="busy || !data.previous" (click)="pageTo(page - 1)">
+              Previous sample
+            </button>
+            <button [disabled]="busy || !data.next" (click)="pageTo(page + 1)">Next sample</button>
+          </div>
+        }
+        <p class="sample-info">
+          <i aria-hidden="true">info</i
+          ><span
+            >Each sample page shows up to 10 rows. Generation includes every matching record and
+            only the selected columns.
+            @if (visits) {
+              The presentation uses one full name per person. Split names are available for raw
+              output.
+            }
+          </span>
+        </p>
+      </section>
+      <div class="report-actions">
+        @if (readyFile) {
+          <strong role="status"
+            >{{ format }} ready · {{ qty(generatedCount, 'row') }}. Download saves this result. Run again
+            to refresh it.</strong
+          >
+        }
+        @if (outputReason) {
+          <span id="generation-reason" role="status">{{ outputReason }}</span>
+        }
+        <button (click)="preview(definition(reportName.trim()))" [disabled]="busy || !!missing">
+          <i aria-hidden="true">visibility</i>Preview Report
+        </button>
+        @if (access.can('finance', 'overview', 'create')) {
+          <button (click)="savePreset()" [disabled]="busy || !!missing">
+            <i aria-hidden="true">star</i>Save Preset
+          </button>
+        }
+        <button
+          class="primary"
+          (click)="generate()"
+          [disabled]="busy || !!outputReason"
+          [attr.aria-describedby]="outputReason ? 'generation-reason' : null"
+        >
+          <i aria-hidden="true">description</i>{{ readyFile ? 'Run again' : 'Generate Report' }}
+        </button>
+        <button (click)="generate(true)" [disabled]="busy || !!outputReason">
+          <i aria-hidden="true">download</i>Download {{ format }}
+        </button>
+      </div>
+    </div>
+  } @else if (area === 'overview') {
+    <div class="overview">
+      <div class="numbers">
+        @for (metric of metrics; track metric[0]) {
+          @let availableValue = m.metrics[metric[0]] != null;
+          <article class="cv-metric" [attr.data-tone]="metric[3] | cardTone">
+              <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">{{
+                metric[2]
+              }}</span>
+              <div>
+                <h2>{{ metricLabel(area, metric[0]) }}</h2>
+                <strong>{{ metric[0] === 'Unbilled Visits' ? num(m.metrics[metric[0]]) : (m.metrics[metric[0]] ?? '—') }}</strong>
+                <small>{{ availableValue ? metric[1] : metric[0] === 'Unpaid Supplier Invoices'
+                  ? 'Supplier access required' : metric[0] === 'Unbilled Visits'
+                  ? 'Billing and attendance access required' : 'Billing access required' }}</small>
+              </div>
+            </article>
+        }
+      </div>
+      @if (+(m.metrics['Unrated visits'] || 0) > 0) {
+        <p role="status">Visits excluded without an effective rate · {{ num(m.metrics['Unrated visits']) }}</p>
+      }
+      @if (!m.charts['Billing by Funder']) {
+        <p>Billing figures are unavailable for this account.</p>
+      }
+      @if (
+        m.metrics['Approved Billing'] === '£0.00' &&
+        m.metrics['Draft Claims'] === '£0.00' &&
+        (m.filters.funder?.length || m.filters.service?.length)
+      ) {
+        <p role="status">Approved and draft billing total £0.00 for these filters.</p>
+      }
+      <div class="layout">
+        <div>
+          <section>
+            <h2><i aria-hidden="true">monitoring</i>Finance Reporting Hub</h2>
+            <div class="hub">
+              @for (card of hub; track card[0]) {
+                @let a = screens[card[0]];
+                @if (allowed(a.key)) {
+                  <a
+                    [routerLink]="routeFor(a.key)"
+                    [queryParams]="carry(a.key)"
+                    [class.wide]="card[0] === 8"
+                    ><i aria-hidden="true">{{ a.icon }}</i>
+                    <div class="grow">
+                      <strong>{{ card[1] }}</strong
+                      ><small>{{ card[2] }}</small>
+                    </div>
+                    <i aria-hidden="true">chevron_right</i></a
+                  >
+                }
+              }
+            </div>
+          </section>
+          <div class="graphs">
+            @for (g of graphs; track g.title) {
+              <section>
+                <h2>
+                  <i aria-hidden="true">{{ g.billing ? 'paid' : 'layers' }}</i
+                  >{{ g.title }}
+                </h2>
+                @if (g.background) {
+                  <div class="breakdown">
+                    <div class="ring" aria-hidden="true" [style.background]="g.background">
+                      <div>
+                        <b>{{ g.total }}</b
+                        >{{ g.billing ? 'Approved billing' : 'Invoice hours' }}
+                      </div>
+                    </div>
+                    <div class="legend" role="region" tabindex="0" [attr.aria-label]="g.title + ' breakdown'">
+                      <table [attr.aria-label]="g.title">
+                        <thead>
+                          <tr>
+                            <th scope="col">{{ g.billing ? 'Funder' : 'Service type' }}</th>
+                            <th scope="col">{{ g.billing ? 'Approved billing' : 'Invoice hours' }}</th>
+                            <th scope="col">Share</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (part of g.parts; track part.label) {
+                            <tr>
+                              <th scope="row"><span class="dot" [style.background]="part.color"></span>{{ part.label }}</th>
+                              <td>{{ part.value }}</td><td>{{ part.percent }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                        <tfoot><tr><th scope="row">Total</th><td>{{ g.total }}</td><td>100%</td></tr></tfoot>
+                      </table>
+                    </div>
+                  </div>
+                } @else {
+                  <p>No approved {{ g.billing ? 'billing' : 'invoice hours' }} in this period.</p>
+                }
+              </section>
+            }
+          </div>
+        </div>
+        <aside>
+          @for (a of ['exports-downloads', 'saved-reports']; track a) {
+            @let saved = a === 'saved-reports';
+            @if (allowed(a)) {
+              <section>
+                <h2>
+                  <i aria-hidden="true">{{ saved ? 'star' : 'download' }}</i
+                  >{{ saved ? 'Saved Report Presets' : 'Recent Exports'
+                  }}<a
+                    [routerLink]="routeFor(a)"
+                    [attr.aria-label]="saved ? 'View all presets' : 'View all exports'"
+                    >View all</a
+                  >
+                </h2>
+                @for (row of saved ? m.saved_reports : m.exports_downloads; track row.id) {
+                  @if (report(row); as def) {
+                    <div class="entry">
+                      @if (saved) {
+                        <i aria-hidden="true">star</i
+                        ><button class="link grow" (click)="preview(def, 'report-builder')">
+                          <span>{{ def.name }}<small>{{ heading(def.report)[0] }} · {{ row.values['Created'] }}</small></span>
+                          <i aria-hidden="true">chevron_right</i>
+                        </button>
+                      } @else {
+                        @let ext =
+                          def.format === 'Excel'
+                            ? 'xlsx'
+                            : def.format === 'Word'
+                              ? 'docx'
+                              : def.format.toLowerCase();
+                        <b class="badge" [attr.aria-label]="def.format">{{ ext }}</b>
+                        <div class="grow">
+                          <b>{{ def.name }}.{{ ext }}</b
+                          ><small
+                            >{{ row.values['Requested'] }} · {{ heading(def.report)[0] }} ·
+                            {{ row.values['Source'] }}</small
+                          >
+                          @if (m.reports?.includes(def.report)) {
+                            <button class="link" [disabled]="busy" (click)="exportReport(def)">
+                              <i aria-hidden="true">download</i>Rerun &amp; download
+                            </button>
+                          } @else {
+                            <small>Export permission required</small>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                } @empty {
+                  <p>{{ saved ? 'No saved presets yet.' : 'No recent exports.' }}</p>
+                }
+                @if (!saved && m.exports_downloads?.length) {
+                  <small
+                    >London request times. Reruns use current records. Original files are unavailable here.</small
+                  >
+                }
+              </section>
+            }
+          }
+          @if (m.metrics['Gross pay']; as pay) {
+            <section>
+              <h2>Gross Pay Estimate</h2>
+              <a [routerLink]="routeFor('pay-runs')" [queryParams]="carry('pay-runs')"
+                >{{ pay }} · Pay runs</a
+              ><small>Payday only · before deductions</small>
+            </section>
+          }
+        </aside>
+      </div>
+      <section class="report-note">
+        <b>Report formats</b> Excel, PDF, Word and CSV. <b>Attendance columns</b> Service user and
+        worker names and references, address, role, service, funder, planned and logged times,
+        durations, variances, status and charge. Billing uses invoice issue dates. Unbilled visits use booked dates.
+      </section>
+    </div>
+  } @else if (area === 'report-preview') {
+    <cv-generated-preview [report]="this" [data]="data" />
+  } @else if (area === 'saved-reports') {
+    <cv-preset-library [report]="this" [data]="data" />
+  } @else if (area === 'exports-downloads') {
+    <cv-export-centre [report]="this" />
+  } @else if (area === 'billing') {
+    <cv-billing-register [report]="this" />
+  } @else if (area === 'funding-contracts') {
+    <cv-funding-contracts [report]="this" />
+  } @else if (area === 'electronic-attendance') {
+    <cv-electronic-attendance [report]="this" />
+  } @else if (area === 'attendance-reports') {
+    <cv-attendance-report [report]="this" />
+  } @else {
+    @if (area === 'service-types') {
+      <cv-service-catalogue [report]="this" [meta]="m" />
+    } @else {
+      <section class="filters">
+        @if (dated) {
+          <label
+            ><span><i aria-hidden="true">calendar_month</i>From</span
+            ><input type="date" [(ngModel)]="filters['start']"
+          /></label>
+          <label
+            ><span><i aria-hidden="true">calendar_month</i>To</span
+            ><input type="date" [(ngModel)]="filters['end']"
+          /></label>
+        }
+        @for (f of m.facets | keyvalue; track f.key) {
+          <label
+            ><span
+              ><i aria-hidden="true">filter_list</i
+              >{{
+                builderFields[f.key] || labels[f.key] || (f.key.replaceAll('_', ' ') | titlecase)
+              }}</span
+            >
+            <mat-select
+              cvSelect
+              [aria-label]="builderFields[f.key] || labels[f.key] || (f.key.replaceAll('_', ' ') | titlecase)"
+              [multiple]="multi(f.key)"
+              placeholder="All"
+              [(ngModel)]="filters[f.key]"
+            >
+              @if (!multi(f.key)) {
+                <mat-option value="">All</mat-option>
+              }
+              @for (o of f.value; track o[0]) {
+                <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
+              }
+            </mat-select></label
+          >
+        }
+        @if (source !== 'overview') {
+          <label
+            ><span><i aria-hidden="true">search</i>Search</span
+            ><input type="search" [(ngModel)]="filters['search']" (keyup.enter)="load()"
+          /></label>
+        }
+        <button (click)="load(1, true)">Reset</button
+        ><button class="primary" (click)="load()" [disabled]="busy">Apply filters</button>
+      </section>
+      <div class="finance-summary">
+        @for (metric of m.metrics | keyvalue: null; track metric.key) {
+          <article
+            class="metric co-stat co-surface"
+            [attr.data-tone]="['blue', 'amber', 'teal', 'purple', 'red', 'green'][$index % 6]"
+          >
+            <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">{{
+              [
+                'monitoring',
+                'receipt_long',
+                'schedule',
+                'payments',
+                'event',
+                'account_balance_wallet',
+              ][$index % 6]
+            }}</span>
+            <div>
+              <h2>{{ metricLabel(area, metric.key) }}</h2>
+              <strong>{{ metric.value ?? '—' }}</strong>
+              @if (metricNote(metric.key); as note) { <small>{{ note }}</small> }
+            </div>
+          </article>
+        }
+      </div>
+    }
+    @if (builder) {
+      <section>
+        <h2>Report columns</h2>
+        <div class="column-grid">
+          @for (c of m.columns; track c) {
+            <label class="check"
+              ><input
+                type="checkbox"
+                [checked]="columns.includes(c)"
+                (change)="toggle(c)"
+                [disabled]="columns.length === 1 && columns.includes(c)"
+              />{{ columnTitle(c) }}</label
+            >
+          }
+        </div>
+      </section>
+    }
+    @if (['attendance-reports', 'electronic-attendance'].includes(source)) {
+      <p class="info">
+        Charges use completed attendance and the applicable funding contract. A dash means no charge
+        is available.
+      </p>
+    }
+    @if (source === 'pay-runs') {
+      <p class="info">
+        Gross Pay Estimate uses approved work before deductions. Exported runs still require a separate payment record.
+      </p>
+    }
+    @if (source === 'exports-downloads' || source === 'saved-reports') {
+      <p class="info">
+        Downloads rerun the report with current records and permissions. Scheduled reports appear in
+        Exports &amp; Downloads. <a routerLink="/manage/finance/report-builder">Create report</a>
+      </p>
+    }
+    @if (missingSource; as missing) {
+      <p class="info">
+        {{ missing[2] }}
+        @if (source === 'supplier-invoices') {
+          <a routerLink="/manage/finance/billing" [queryParams]="{ view: 'Contractors' }"
+            >Suppliers</a
+          >
+        } @else if (access.canPath(missing[0])) {
+          <a [routerLink]="missing[0]">{{ missing[1] }}</a>
+        }
+      </p>
+    }
+    <section class="builder" [class.catalogue-activity]="area === 'service-types'">
+      <div class="line">
+        <h2 class="grow">
+          <i aria-hidden="true">{{ heading(source)[1] }}</i
+          >{{ area === 'service-types' ? 'Activity summary' : heading(source)[0] }} ·
+          {{ num(data.count) }}
+        </h2>
+
+        @if (!builder && m.can_create && forms[area] && !missingSource) {
+          <button class="primary" (click)="open(area)">
+            <i aria-hidden="true">add</i>{{ actions[area] }}
+          </button>
+        }
+        @if (!builder && source === 'billing' && m.can_create && allowed('electronic-attendance')) {
+          <a class="tab" routerLink="/manage/finance/electronic-attendance"
+            >Create from attendance</a
+          >
+        }
+        @if (
+          m.can_export ||
+          (available.includes(source) && access.can('finance', 'overview', 'create'))
+        ) {
+          <label class="output"
+            >Format<mat-select cvSelect aria-label="Format" [(ngModel)]="format">
+              @for (f of formats; track f) {
+                <mat-option [value]="f">{{ f }}</mat-option>
+              }
+            </mat-select></label
+          >
+          @if (available.includes(source) && access.can('finance', 'overview', 'create')) {
+            <button (click)="open('save')"><i aria-hidden="true">star</i>Save report</button>
+          }
+          @if (m.can_export) {
+            <button class="primary" [disabled]="busy || !data.count" (click)="exportReport()">
+              <i aria-hidden="true">download</i>Export {{ format }}
+            </button>
+          }
+        }
+      </div>
+      @if (claims.length) {
+        <div class="actions">
+          <button class="primary" (click)="open('claim', claims[0])">
+            Create draft from {{ qty(claims.length, 'record') }}</button
+          ><button (click)="claims = []">Clear selection</button>
+        </div>
+      }
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              @if (hasClaims) {
+                <th>Bill</th>
+              }
+              @for (c of columns; track c) {
+                <th>
+                  <button class="link" (click)="sort(c)">
+                    {{ columnTitle(c) }}
+                    {{ m.filters.order === c ? '↑' : m.filters.order === '-' + c ? '↓' : '' }}
+                  </button>
+                </th>
+              }
+              @if (!builder && area !== 'service-types') {
+                <th>Actions</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of data.results; track row.id) {
+              <tr>
+                @if (hasClaims) {
+                  <td>
+                    @if (row.actions.includes('claim')) {
+                      <input
+                        type="checkbox"
+                        [attr.aria-label]="'Select visit ' + ($index + 1)"
+                        [checked]="claimSelected(row)"
+                        [disabled]="claims.length > 0 && contract(row) !== contract(claims[0])"
+                        (change)="selectClaim(row)"
+                      />
+                    }
+                  </td>
+                }
+                @for (c of columns; track c) {
+                  <td [attr.data-label]="columnTitle(c)">{{ row.values[c] ?? '—' }}</td>
+                }
+                @if (!builder && area !== 'service-types') {
+                  <td>
+                    <div class="line">
+                      @if (row.lines?.length) {
+                        <button (click)="open('details', row)">Details</button>
+                      }
+                      @if (report(row); as saved) {
+                        <button [disabled]="busy" (click)="preview(saved)">Preview</button>
+                        <button [disabled]="busy" (click)="exportReport(saved)">Download</button>
+                      }
+                      @for (a of row.actions; track a) {
+                        @if (a !== 'claim' || !claims.length) {
+                          <button [disabled]="busy" (click)="open(a, row)">
+                            {{ actions[a] || a | titlecase }}
+                          </button>
+                        }
+                      }
+                    </div>
+                  </td>
+                }
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="columns.length + 1">
+                  {{ emptyText }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="line pager">
+        <span class="grow" aria-live="polite">{{ pageText(page, size, data.count) }} · {{ qty(data.count, 'record') }}</span>
+        <label>Rows per page
+          <mat-select
+            cvSelect
+            aria-label="Rows per page"
+            [(ngModel)]="size"
+            (selectionChange)="pageTo(1)"
+          >
+            @for (n of [8, 25, 50, 100]; track n) {
+              <mat-option [value]="n">{{ n }}</mat-option>
+            }
+          </mat-select>
+        </label>
+        <button [disabled]="!data.previous || busy" (click)="pageTo(page - 1)">Previous</button
+        ><button [disabled]="!data.next || busy" (click)="pageTo(page + 1)">Next</button>
+      </div>
+    </section>
+  }
+  @if (panel) {
+    <div class="shade" (keydown.escape)="!busy && (panel = '')">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="editor-title"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+      >
+        <div class="line">
+          <h2 class="grow" id="editor-title">{{ actions[panel] || panel | titlecase }}</h2>
+          <button aria-label="Close" [disabled]="busy" (click)="panel = ''">
+            <i aria-hidden="true">close</i>
+          </button>
+        </div>
+        @if (panel === 'claim' && claims.length > 1) {
+          <p>Bill {{ qty(claims.length, 'attendance record') }} selected across pages and filters under this contract?</p>
+          <details>
+            <summary>Review selected records</summary>
+            <ol>
+              @for (log of claims; track log.id) {
+                <li>
+                  {{ displayCell(log.values['Date']) }} · {{ log.values['Worker'] || '—' }}
+                  · {{ log.values['Actual minutes'] }} min · {{ log.values['Charge'] || '—' }}
+                </li>
+              }
+            </ol>
+          </details>
+        } @else if (selected; as r) {
+          <p>
+            {{ r.values[m.columns[0]] }} ·
+            {{
+              r.values['Worker'] ||
+                r.values['Party'] ||
+                r.values['Service user'] ||
+                r.values['Status']
+            }}
+            {{ r.values['Charge'] || r.values['Balance'] }}
+          </p>
+        }
+        @if (area === 'billing' && selected) {
+          @if (panel === 'submit') {
+            <p>Record this invoice as submitted. This does not send it to the funder.</p>
+          }
+          @if (panel === 'pay') {
+            <p>Record an amount already received. This does not move money.</p>
+          }
+          @if (panel === 'cancel') {
+            <p>Cancel this draft and release its attendance records for billing.</p>
+          }
+        }
+        @if (panel === 'edit-source') {
+          <p>
+            Rate {{ selected?.values?.['Hourly rate'] }} from
+            {{ displayCell(selected?.values?.['Starts'] ?? null) }}. For a new rate, end this period
+            and add a contract starting the next day.
+          </p>
+        }
+        @if (panel === 'details') {
+          @for (line of selected?.lines; track $index) {
+            <article>
+              @for (pair of line | keyvalue; track pair.key) {
+                <div class="row">
+                  <span class="grow">{{ pair.key === 'Gross estimate' ? metricLabel(area, pair.key) : pair.key }}</span
+                  ><strong>{{ pair.value ?? '—' }}</strong>
+                </div>
+              }
+            </article>
+          }
+        } @else {
+          <ng-template #entry let-key let-record="record">
+            <label
+              >{{ labels[key] || (key.replaceAll('_', ' ') | titlecase) }}
+              @if (options(key); as opts) {
+                <mat-select
+                  cvSelect
+                  [aria-label]="labels[key] || (key.replaceAll('_', ' ') | titlecase)"
+                  [(ngModel)]="record[key]"
+                  [placeholder]="opts.length ? 'Select…' : 'No eligible records'"
+                >
+                  @for (opt of opts; track opt[0]) {
+                    <mat-option [value]="opt[0]">{{ opt[1] }}</mat-option>
+                  }
+                </mat-select>
+              } @else {
+                <input [type]="input(key)" [(ngModel)]="record[key]" step="any" />
+              }
+            </label>
+          </ng-template>
+          <div class="editor-grid">
+            @for (k of editor; track k) {
+              <ng-container *ngTemplateOutlet="entry; context: { $implicit: k, record: fields }" />
+            }
+          </div>
+          @if (panel === 'supplier-invoices') {
+            @for (item of items; track item) {
+              <h2>Line {{ $index + 1 }}</h2>
+              <div class="editor-grid">
+                @for (k of itemsFields; track k) {
+                  <ng-container *ngTemplateOutlet="entry; context: { $implicit: k, record: item }" />
+                }
+              </div>
+              @if (items.length > 1) {
+                <button (click)="items.splice($index, 1)">Remove line</button>
+              }
+            }
+            <button (click)="items.push({})">Add line</button>
+          }
+          @if (error) {
+            <p role="alert" class="warning">{{ error }}</p>
+          }
+          <div class="actions">
+            <button [disabled]="busy" (click)="panel = ''">Close</button
+            ><button class="primary" [disabled]="busy" (click)="submit()">Confirm</button>
+          </div>
+        }
+      </section>
+    </div>
+  }
+}

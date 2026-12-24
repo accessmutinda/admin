@@ -1,0 +1,238 @@
+@let m = data.meta;
+@let r = report;
+<section aria-labelledby="generated-name">
+  <div class="line">
+    <div class="grow">
+      <h2 id="generated-name">
+        <i aria-hidden="true">table_view</i>{{ r.reportName || r.heading(r.source)[2] }}
+      </h2>
+      <p>Full report · {{ r.qty(data.count, 'row') }} · {{ generated ? 'Generated ' + generated + ' (London)' : 'Generation time unavailable' }}</p>
+    </div>
+    @if (r.allowed('report-builder')) {
+      <a
+        class="edit"
+        routerLink="/manage/finance/report-builder"
+        [queryParams]="{ source: r.source }"
+        [info]="r.reportTransfer(r.definition(r.reportName), 'report-builder')"
+      >
+        <i aria-hidden="true">edit</i>Edit report
+      </a>
+    }
+    @if (r.available.includes(r.source) && r.access.can('finance', 'overview', 'create')) {
+      <button (click)="r.open('save')" [disabled]="r.busy">Save report</button>
+    }
+  </div>
+  <div class="line filters">
+    <div>
+      <i aria-hidden="true">date_range</i><span><b>Period</b>{{ period }}</span>
+    </div>
+    @if (r.visits || ['funding-contracts', 'billing', 'reconciliation'].includes(r.source) || m.filters.funder?.length) {
+      <div>
+        <i aria-hidden="true">groups</i>
+        <span><b>Funders</b>{{ m.filters.funder?.length ? r.num(m.filters.funder?.length) + ' selected' : 'All funders' }}</span>
+      </div>
+    }
+    @if (r.visits || ['funding-contracts', 'billing', 'reconciliation', 'service-types'].includes(r.source) || m.filters.service?.length) {
+      <div>
+        <i aria-hidden="true">layers</i>
+        <span><b>Service types</b>{{ m.filters.service?.length ? r.num(m.filters.service?.length) + ' selected' : 'All service types' }}</span>
+      </div>
+    }
+    @if (m.can_export) {
+      <div role="group" class="line actions" aria-label="Export full report">
+        @for (format of r.formats; track format) {
+          <button
+            [attr.data-tone]="tones[$index] | cardTone"
+            (click)="download(format)"
+            [disabled]="r.busy || !data.count || (format === 'Excel' && inclusionRequired)"
+          >
+            <i aria-hidden="true">{{ icons[$index] }}</i
+            >Export {{ format }}
+          </button>
+        }
+      </div>
+    } @else {
+      <p>You do not have permission to export this report.</p>
+    }
+  </div>
+  @if (compatible) {
+    <div class="line controls">
+      <button (click)="toggleProfile()" [disabled]="r.busy">
+        {{ original ? 'Restore selected columns' : 'Use attendance reference columns' }}
+      </button>
+      @if (m.can_export) {
+        <label
+          >Excel layout
+          <mat-select cvSelect aria-label="Excel layout" [(ngModel)]="layout" [disabled]="r.busy">
+            <mat-option value="selected">Selected columns</mat-option>
+            <mat-option value="sheet1">sheet1 · Raw</mat-option>
+            <mat-option value="Sheet2">Sheet2 · Presentation</mat-option>
+            <mat-option value="both">Both worksheets</mat-option>
+          </mat-select>
+        </label>
+        @if (layout === 'both' || layout === 'Sheet2') {
+          <label
+            >Sheet2 inclusion
+            <mat-select
+              cvSelect
+              aria-label="Sheet2 inclusion"
+              [disabled]="r.busy"
+              [(ngModel)]="rule"
+              [placeholder]="layout === 'both' ? 'Choose a rule' : 'All matching rows'"
+            >
+              <mat-option value="all">All matching rows</mat-option>
+              <mat-option value="positive">Positive logged durations only</mat-option>
+            </mat-select>
+          </label>
+        }
+      }
+    </div>
+    @if (layout !== 'selected') {
+      <div class="note" role="status">
+        <b>Provisional client layout</b> · Excel uses fixed fields, including fields outside the
+        grid. Other formats use the displayed columns.
+        @if (layout !== 'Sheet2') {
+          <p>
+            sheet1 includes {{ r.qty(data.count, 'row') }} and excludes 0. It contains names and
+            identifiers. Reason, monitoring, cancellation and cancellation pay fields lack confirmed
+            mappings and remain blank.
+          </p>
+        }
+        @if (layout !== 'sheet1') {
+          @if (layout === 'both' && !rule) {
+            <p>Choose a Sheet2 rule to enable the combined export.</p>
+          } @else {
+            <p>
+              Sheet2 includes {{ r.qty(data.count - excluded, 'row') }} and excludes {{ r.num(excluded) }}.
+              @if (rule === 'positive') {
+                Excluded {{ r.qty(missing, 'missing duration') }} and {{ r.qty(invalid, 'non-positive duration') }}.
+              } @else {
+                All matching rows are retained.
+              }
+            </p>
+          }
+          <p>
+            Client exclusions and masking await confirmation. SU Name and worker reference stay
+            blank. Service Level uses Type of Care.
+          </p>
+        }
+        <p>
+          Date uses the logged date where available, otherwise the scheduled date. Truncated
+          duration rounds to the nearest minute, with halves away from zero. Rounding is for
+          reporting only.
+        </p>
+      </div>
+    }
+    @if (missing || invalid) {
+      <p class="note">
+        Review {{ r.qty(missing, 'missing duration') }} and {{ r.qty(invalid, 'non-positive duration') }}. These intervals cannot be billed.
+      </p>
+    }
+  }
+</section>
+<section>
+  <div class="line register-title">
+    <h2 class="grow"><i aria-hidden="true">table_view</i>Report Preview</h2>
+    <span>{{ r.rangeText(r.page, r.size, data.results.length, data.count) }} · {{ r.qty(r.columns.length, 'column') }}</span>
+  </div>
+  <div class="mobile-sort">
+    <label
+      >Sort by<mat-select
+        cvSelect
+        aria-label="Sort by"
+        [ngModel]="sortKey"
+        [disabled]="r.busy"
+        (selectionChange)="sort($event.value)"
+        placeholder="Choose column"
+      >
+        @for (key of r.columns; track key) {
+          <mat-option [value]="key">{{ r.columnTitle(key) }}</mat-option>
+        }
+      </mat-select></label
+    >
+    <button [disabled]="!sortKey || r.busy" (click)="r.sort(sortKey)">
+      {{ sortedDesc ? 'Descending' : 'Ascending' }}
+    </button>
+  </div>
+  <div
+    role="region"
+    tabindex="0"
+    aria-label="Generated report rows, scroll for more columns"
+    class="grid"
+  >
+    <table aria-labelledby="generated-name">
+      <thead>
+        <tr>
+          @for (key of r.columns; track key) {
+            <th
+              scope="col"
+              [attr.aria-sort]="
+                m.filters.order === key
+                  ? 'ascending'
+                  : m.filters.order === '-' + key
+                    ? 'descending'
+                    : null
+              "
+            >
+              <button [disabled]="r.busy" (click)="r.sort(key)">
+                {{ r.columnTitle(key) }}
+                {{ m.filters.order === key ? '↑' : m.filters.order === '-' + key ? '↓' : '' }}
+              </button>
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of data.results; track row.id) {
+          @let flag = r.visits ? issue(row.values) : '';
+          <tr [class.review]="flag">
+            @for (key of r.columns; track key) {
+              <td [attr.data-label]="r.columnTitle(key)">
+                {{ cell(key, row.values[key]) }}
+                @if (flag && $first) {
+                  <strong>{{ flag }}</strong>
+                }
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr>
+            <td [attr.colspan]="r.columns.length">
+              {{ r.emptyText }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="line pages">
+    <span class="grow" aria-live="polite"
+      >{{ r.pageText(r.page, r.size, data.count) }} · {{ r.qty(data.count, 'record') }}</span
+    >
+    <label
+      >Rows per page
+      <mat-select
+        cvSelect
+        aria-label="Rows per page"
+        [disabled]="r.busy"
+        [(ngModel)]="r.size"
+        (selectionChange)="r.pageTo(1)"
+      >
+        @for (n of [8, 25, 50, 100]; track n) {
+          <mat-option [value]="n">{{ n }}</mat-option>
+        }
+      </mat-select>
+    </label>
+    <button [disabled]="!data.previous || r.busy" (click)="r.pageTo(r.page - 1)">Previous</button>
+    <button [disabled]="!data.next || r.busy" (click)="r.pageTo(r.page + 1)">Next</button>
+  </div>
+</section>
+<section class="line guidance">
+  <i aria-hidden="true">info</i
+  ><span class="grow"
+    >Downloads include all matching pages. Report Builder shows up to ten sample rows per page.
+    @if (compatible && layout !== 'selected') {
+      The chosen Excel layout and inclusion rule apply.
+    }
+  </span>
+</section>

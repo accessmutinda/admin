@@ -1,0 +1,220 @@
+@let r = report;
+@let canBuild = report.available.includes('attendance-reports') && report.allowed('report-builder');
+<nav aria-label="Reference lists">
+  <button (click)="jump(services)"><i aria-hidden="true">category</i>Service Types</button>
+  <button (click)="jump(roles)"><i aria-hidden="true">groups</i>Worker Roles</button>
+</nav>
+<div class="layout">
+  <section #services tabindex="-1" aria-label="Service Types">
+    <ng-container [ngTemplateOutlet]="list" [ngTemplateOutletContext]="{ $implicit: groups[0] }" />
+  </section>
+  <section #roles tabindex="-1" aria-label="Worker Roles">
+    <ng-container [ngTemplateOutlet]="list" [ngTemplateOutletContext]="{ $implicit: groups[1] }" />
+  </section>
+  <aside>
+    <h2><i aria-hidden="true">info</i>Used in Reports</h2>
+    <p>
+      Attendance counts each booking once. Each worker has a separate assignment and logged time.
+    </p>
+    @if (canBuild) {
+      <p>Choose a service or role to open Report Builder with the applied dates and filters.</p>
+      <a
+        class="builder-link"
+        [routerLink]="r.busy ? null : '/manage/finance/report-builder'"
+        [queryParams]="{ source: 'attendance-reports' }"
+        [info]="builderInfo()"
+        >Open Report Builder<i aria-hidden="true">arrow_forward</i></a
+      >
+    }
+    <h2><i aria-hidden="true">download</i>Export Formats</h2>
+    @if (meta.can_export) {
+      <p>Download the activity summary for all matching groups.</p>
+      <div class="formats">
+        @for (format of formats; track format) {
+          <button
+            [disabled]="r.busy || !r.result?.count"
+            (click)="export(format)"
+            [attr.aria-label]="'Download activity as ' + format"
+          >
+            <i aria-hidden="true">{{
+              format === 'Word' ? 'description' : format === 'PDF' ? 'picture_as_pdf' : 'table_view'
+            }}</i
+            >{{ format }}
+          </button>
+        }
+      </div>
+    } @else {
+      <p>Export permission is required to download activity.</p>
+    }
+  </aside>
+</div>
+<ng-template #list let-group>
+  <h2>
+    <i aria-hidden="true">{{ group.icon }}</i
+    >{{ group.title }}
+  </h2>
+  <p>{{ group.help }}</p>
+  <ul>
+    @for (option of meta.facets[group.key]; track option[0]) {
+      <li
+        [attr.data-tone]="
+          (group.key === 'role' ? '#087cf0' : tones[$index % tones.length]) | cardTone
+        "
+      >
+        @if (canBuild) {
+          <a
+            [routerLink]="r.busy ? null : '/manage/finance/report-builder'"
+            [queryParams]="{ source: 'attendance-reports' }"
+            [info]="builderInfo(group.key, option[0])"
+          >
+            <i aria-hidden="true">{{ icon(group.key, option[1]) }}</i>
+            {{ option[1] }}<i aria-hidden="true">chevron_right</i>
+          </a>
+        } @else {
+          <span
+            ><i aria-hidden="true">{{ icon(group.key, option[1]) }}</i
+            >{{ option[1] }}</span
+          >
+        }
+      </li>
+    } @empty {
+      <li>No {{ group.title.toLowerCase() }} configured or recorded for this period.</li>
+    }
+  </ul>
+</ng-template>
+<section aria-label="Activity filters">
+  <form (ngSubmit)="!r.invalidDates && !r.busy && r.load()">
+    <div class="choices">
+      <label
+        >From<input type="date" required name="start" [(ngModel)]="r.filters['start']"
+      /></label>
+      <label>To<input type="date" required name="end" [(ngModel)]="r.filters['end']" /></label>
+      @for (group of groups; track group.key) {
+        <label
+          ><span>{{ group.title }}</span>
+          <mat-select
+            cvSelect
+            multiple
+            [name]="group.key"
+            [aria-label]="group.title"
+            placeholder="All"
+            [(ngModel)]="r.filters[group.key]"
+          >
+            @for (option of meta.facets[group.key]; track option[0]) {
+              <mat-option [value]="option[0]">{{ option[1] }}</mat-option>
+            } @empty {
+              <mat-option disabled>No options</mat-option>
+            }
+          </mat-select>
+        </label>
+      }
+      <label class="search"
+        >Search activity<input
+          type="search"
+          name="search"
+          maxlength="120"
+          placeholder="Service or role"
+          [(ngModel)]="r.filters['search']"
+      /></label>
+      <div class="apply">
+        <button type="button" (click)="r.load(1, true)" [disabled]="r.busy">Reset</button
+        ><button class="primary" [disabled]="r.invalidDates || r.busy">Apply filters</button>
+      </div>
+    </div>
+    @if (r.invalidDates) {
+      <p role="alert">Choose a valid period of up to 366 days.</p>
+    }
+  </form>
+</section>
+<div class="totals">
+  @for (item of metrics; track item[0]) {
+    <article class="cv-metric" [attr.data-tone]="item[3] | cardTone">
+      <span class="co-stat-icon material-symbols-outlined" aria-hidden="true">{{ item[2] }}</span>
+      <div>
+        <h2>{{ item[0] }}</h2>
+        <strong>{{ item[0] === 'Logged hours' ? (meta.metrics[item[0]] ?? '—') : r.num(meta.metrics[item[0]]) }}</strong
+        ><small>{{ item[1] }}</small>
+      </div>
+    </article>
+  }
+</div>
+@if (meta.samples; as samples) {
+  <section>
+    <h2><i aria-hidden="true">table_view</i>Sample Finance Report</h2>
+    <p>
+      {{ display(meta.start) }} – {{ display(meta.end) }} · Up to five matching assignments. Claim
+      estimates use completed time and the applicable rate. A dash means unavailable.
+    </p>
+    @if (samples.length) {
+      <div class="scroll" tabindex="0" role="region" aria-label="Sample attendance lines">
+        <table>
+          <thead>
+            <tr>
+              @for (
+                label of [
+                  'Date',
+                  'Service user',
+                  'Funder',
+                  'Service type',
+                  'Worker role',
+                  'Planned time',
+                  'Actual time',
+                  'Rated charge',
+                ];
+                track label
+              ) {
+                <th scope="col">{{ label }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of samples; track $index) {
+              <tr>
+                <td data-label="Date">{{ display(row['Date']) }}</td>
+                <td data-label="Service user">
+                  {{ row['Service user'] }}
+                  @if (row['Reference']) {
+                    ({{ row['Reference'] }})
+                  }
+                </td>
+                <td data-label="Funder">{{ row['Funder'] || '—' }}</td>
+                <td data-label="Service type">
+                  <span class="identity"
+                    ><i aria-hidden="true">{{ icon('service', row['Service'] || '') }}</i
+                    >{{ row['Service'] || '—' }}</span
+                  >
+                </td>
+                <td data-label="Worker role">
+                  <span class="identity"
+                    ><i aria-hidden="true">{{ icon('role', row['Role'] || '') }}</i
+                    >{{ row['Role'] || '—' }}</span
+                  >
+                </td>
+                <td data-label="Planned time">
+                  {{ time(row, true) }}
+                </td>
+                <td data-label="Actual time">
+                  {{ time(row, false) }}
+                </td>
+                <td data-label="Rated charge">{{ row['Charge'] || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p role="status">
+        {{
+          filtered
+            ? 'No attendance matches these filters.'
+            : 'No attendance recorded in this period.'
+        }}
+      </p>
+    }
+  </section>
+} @else {
+  <section>
+    <h2>Sample Finance Report</h2>
+    <p>Attendance access is required to view individual lines.</p>
+  </section>
+}

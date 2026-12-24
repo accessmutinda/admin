@@ -1,0 +1,366 @@
+<div class="workspace">
+  <div>
+    <section>
+      <h2><i aria-hidden="true">tune</i>Export Current Report</h2>
+      <div class="choices">
+        <label class="wide"
+          >Report type<mat-select
+            cvSelect
+            aria-label="Report type"
+            [ngModel]="source"
+            (ngModelChange)="choose($event)"
+          >
+            @for (s of sources; track s) {
+              <mat-option [value]="s">{{ report.heading(s)[2] }}</mat-option>
+            }
+          </mat-select></label
+        >
+        @if (clientFilters && (funders.length || services.length)) {
+          <div class="wide">
+            @if (funders.length) { <p>Funder · {{ funders.join(', ') }}</p> }
+            @if (services.length) { <p>Service type · {{ services.join(', ') }}</p> }
+            <button type="button" (click)="funders = []; services = []; changed()">Clear client filters</button>
+          </div>
+        }
+        @if (dated) {
+          <label>From<input type="date" [attr.aria-invalid]="!!dateError" [attr.aria-describedby]="dateError ? 'export-validation' : null" [(ngModel)]="start" (ngModelChange)="changed()" /></label
+          ><label>To<input type="date" [attr.aria-invalid]="!!dateError" [attr.aria-describedby]="dateError ? 'export-validation' : null" [(ngModel)]="end" (ngModelChange)="changed()" /></label>
+        } @else {
+          <p class="wide">All dates. This report has no period filter.</p>
+        }
+        <label class="wide">Report name<input maxlength="140" [(ngModel)]="name" (ngModelChange)="changed()" /></label>
+        <label class="wide"
+          >Format<mat-select cvSelect aria-label="Format" [(ngModel)]="format" (ngModelChange)="formatChanged()">
+            @for (f of formats; track f) {
+              <mat-option [value]="f">{{ f }}</mat-option>
+            }
+          </mat-select></label
+        >
+        <label class="wide"
+          >{{ report.num(columns.length) }} of {{ report.qty(fields.length, 'column') }} selected<mat-select
+            cvSelect
+            multiple
+            aria-label="Selected columns"
+            [attr.aria-invalid]="!columns.length"
+            [attr.aria-describedby]="!columns.length ? 'export-validation' : null"
+            [attr.title]="columnSummary"
+            [(ngModel)]="columns" (ngModelChange)="changed()"
+          >
+            <mat-select-trigger>{{ columnSummary }}</mat-select-trigger>
+            @for (c of fields; track c) {
+              <mat-option [value]="c">{{ columnTitle(source, c) }}</mat-option>
+            }
+          </mat-select></label
+        >
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" [disabled]="!email" [(ngModel)]="notify" (ngModelChange)="changed()" />Email notification</label
+        ><label><input type="checkbox" [disabled]="!storage" [(ngModel)]="protect" (ngModelChange)="changed()" (change)="password = ''" />Password protection</label>
+      </div>
+      <p>{{ email ? 'Notify my approved mailbox. Sign in to download. No attachments.' : 'Email requires an approved mailbox and delivery service.' }}</p>
+      @if (storage && protect) {
+        <div class="choices"><label class="wide">AES ZIP password · 12 or more characters
+          <input type="password" [attr.aria-invalid]="passwordMissing" aria-describedby="export-password-help" autocomplete="new-password" maxlength="128" [(ngModel)]="password" (ngModelChange)="changed()" />
+        </label></div>
+        <p id="export-password-help">Use at least 12 characters. The ZIP package is encrypted. Extracted files, including CSV, are plain. Passwords cannot be recovered.</p>
+      } @else {
+        <p>{{ storage ? 'CSV is plain text. Enable password protection for an encrypted ZIP.' : 'Retention is off. Protected packages are unavailable. CSV is plain text.' }}</p>
+      }
+      <div class="checks">
+        <label><input type="checkbox" [(ngModel)]="headers" (ngModelChange)="changed()" />Include headers</label
+        ><label><input type="checkbox" [(ngModel)]="summary" (ngModelChange)="changed()" />Filter summary</label>
+      </div>
+      <p>
+        Delivery, protection, headers and summary apply to this download only. Presets keep the report, dates, format and
+        columns.
+      </p>
+      @if (reason) {
+        <p id="export-validation" role="status" aria-live="polite">{{ reason }}</p>
+      }
+      @if (report.centreTask === 'export' || report.centreTask === 'preset') {
+        <ng-container *ngTemplateOutlet="feedback" />
+      }
+      <div class="toolbar" [attr.aria-busy]="report.busy">
+        <button class="primary" (click)="run()" [disabled]="report.busy || !!reason || passwordMissing">
+          <i aria-hidden="true">download</i>Export Report
+        </button>
+        <button
+          [disabled]="report.busy || !!reason || !canCreate() || !name.trim()"
+          (click)="save()"
+        >
+          Save as Preset
+        </button>
+      </div>
+    </section>
+    <section>
+      <h2><i aria-hidden="true">bolt</i>Quick Formats</h2>
+      <div class="tiles quick">
+        @for (f of formats; track f) {
+          <button
+            [attr.data-tone]="examples[$index][2] | cardTone"
+            [disabled]="report.busy || !!reason || passwordMissing"
+            (click)="run(definition(f))"
+          >
+            <i aria-hidden="true">download</i>{{ f }}
+          </button>
+        }
+      </div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2><i aria-hidden="true">folder_open</i>Finance Report Outputs</h2>
+      @if (exampleError()) { <p role="alert">{{ exampleError() }}</p> }
+      <p>Download fictional examples in {{ format }}. No workspace records are included.</p>
+      <div class="tiles">
+        @for (e of examples; track e[0]) {
+          <button [attr.data-tone]="e[2] | cardTone" (click)="sample(e)">
+            <i aria-hidden="true">{{ e[1] }}</i
+            >{{ e[0] }}<i aria-hidden="true">download</i>
+          </button>
+        }
+      </div>
+    </section>
+    <section>
+      <div class="toolbar">
+        <h2><i aria-hidden="true">history</i>Export History</h2>
+        @if (data.count > 3) {
+          <button (click)="showHistory = !showHistory" [attr.aria-expanded]="showHistory">
+            {{ showHistory ? 'Show less' : 'View all' }}
+          </button>
+        }
+      </div>
+      <p>
+        Run again uses current data with the original filters and columns. Email is never resent automatically. Requests do not confirm
+        download or payment.
+      </p>
+      @if (report.historyError) {
+        <p role="alert">{{ report.historyError }} <button (click)="report.retry()" [disabled]="report.busy">Retry history</button></p>
+      }
+      @if (report.centreTask === 'rerun' || report.centreTask === 'email' || (report.centreTask === 'original' && !recentOriginal)) {
+        <ng-container *ngTemplateOutlet="feedback" />
+      }
+      @if (data.results.length) {
+        <div class="records">
+          <table>
+            <thead>
+              <tr>
+                @for (h of history; track h) {
+                  <th>{{ h }}</th>
+                }
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (
+                row of data.results.slice(0, showHistory ? data.results.length : 3);
+                track row.id
+              ) {
+                @let v = row.values;@let def = report.report(row);
+                <tr>
+                  @for (
+                    x of [
+                      v['Request ID'] || row.id,
+                      v['Name'],
+                      'You',
+                      v['Format'],
+                      v['Requested'],
+                      !def
+                        ? 'Access removed'
+                        : status(row),
+                    ];
+                    track $index
+                  ) {
+                    <td [attr.data-label]="history[$index]">{{ x }}</td>
+                  }
+                  <td data-label="Action">
+                    <div class="file-actions">
+                    @if (def) {
+                      @if (v['Filename']) {
+                        <button [disabled]="report.busy" (click)="original(row)">Download original</button>
+                      }
+                      @if (v['Retryable'] && (v['Delivery'] === 'Email failed' || v['Delivery'] === 'Pending')) {
+                        <button [disabled]="report.busy" (click)="retryEmail(row)">Retry email</button>
+                      }
+                      <button [disabled]="report.busy || passwordMissing || (!!v['Protection'] && !protect)" (click)="run(def, true)">Run again</button>
+                      @if (v['Protection'] && (!protect || passwordMissing)) { <p>Enter a new ZIP password to run again.</p> }
+                    } @else {
+                      Unavailable
+                    }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (showHistory && (data.next || data.previous)) {
+          <footer>
+            <button
+              [disabled]="report.busy || !data.previous"
+              (click)="report.pageTo(data.previous!)"
+            >
+              Previous</button
+            >{{ report.pageText(report.page, report.size, data.count) }} · {{ report.qty(data.count, 'request') }}<button
+              [disabled]="report.busy || !data.next"
+              (click)="report.pageTo(data.next!)"
+            >
+              Next
+            </button>
+          </footer>
+        }
+      } @else {
+        @if (!report.historyError && !report.busy && !report.error) {
+          <p role="status">No export requests have been recorded yet.</p>
+        }
+      }
+    </section>
+    <section>
+      <div class="toolbar">
+        <h2><i aria-hidden="true">schedule</i>Scheduled Exports</h2>
+        <button
+          [disabled]="!editable.length || report.busy"
+          (click)="begin($event)"
+          [attr.aria-expanded]="editing"
+        >
+          Add schedule
+        </button>
+        @if (presets().length) {
+          <button (click)="showSchedules = !showSchedules" [attr.aria-expanded]="showSchedules">
+            {{ showSchedules ? 'Show less' : 'View all' }}
+          </button>
+        }
+      </div>
+      <p>{{ storage ? 'Scheduled files appear in Recent Files. Passwords apply to manual exports only.' : 'Schedules record requests only. Run again to download current data.' }}</p>
+      @if (report.centreTask === 'schedule') { <ng-container *ngTemplateOutlet="feedback" /> }
+      @if (!report.allowed('saved-reports')) {
+        <p>Permission to view saved reports is required.</p>
+      } @else if (loading()) {
+        <p role="status">Loading presets…</p>
+      } @else if (failed()) {
+        <button (click)="refresh()">Retry schedules</button>
+      } @else {
+        @if (editing) {
+          <div class="choices">
+            <label
+              >Preset<mat-select
+                cvSelect
+                aria-label="Preset"
+                #preset
+                [ngModel]="selected"
+                (ngModelChange)="edit($event)"
+              >
+                @for (r of editable; track r.id) {
+                  <mat-option [value]="r">{{ r.values['Name'] }}</mat-option>
+                }
+              </mat-select></label
+            >
+            <label
+              >Cadence<mat-select cvSelect aria-label="Cadence" [(ngModel)]="cadence" (ngModelChange)="report.clearCentreFeedback(true)">
+                @for (c of ['Weekly', 'Monthly', 'Off']; track c) {
+                  <mat-option [value]="c">{{ c }}</mat-option>
+                }
+              </mat-select></label
+            >
+            @if (email) { <div class="wide checks"><label><input type="checkbox" [(ngModel)]="scheduleNotify" (ngModelChange)="report.clearCentreFeedback(true)" />Email me when ready</label></div> }
+            <button class="primary" [disabled]="report.busy || !selected" (click)="schedule()">
+              Save schedule</button
+            ><button (click)="close()">Cancel</button>
+          </div>
+        }
+        @if (!editable.length) {
+          <p>
+            {{
+              presets().length
+                ? 'No editable schedules. Check your permissions.'
+                : 'Save a preset to schedule a report.'
+            }}
+          </p>
+        }
+        @if (presets().length) {
+          <div class="records">
+            <table>
+              <thead>
+                <tr>
+                  @for (h of schedules; track h) {
+                    <th>{{ h }}</th>
+                  }
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of presets().slice(0, showSchedules ? presets().length : 3); track r.id) {
+                  @let v = r.values;
+                  <tr>
+                    @for (
+                      x of [
+                        v['Name'],
+                        v['Schedule'],
+                        storage ? (v['Delivery'] || 'Export Centre') : 'History only',
+                        uk(v['Next run'] || ''),
+                        v['Paused'] ? 'Paused' : v['Schedule'] === 'Off' ? 'Disabled' : 'Enabled',
+                      ];
+                      track $index
+                    ) {
+                      <td [attr.data-label]="schedules[$index]">{{ x }}</td>
+                    }
+                    <td data-label="Action">
+                      @if (r.actions.includes('schedule')) {
+                        <button (click)="begin($event, r)">Edit</button>
+                      } @else {
+                        Read only
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    </section>
+    <section>
+      <h2><i aria-hidden="true">folder</i>Recent Files</h2>
+      @if (report.centreTask === 'original' && recentOriginal) {
+        <ng-container *ngTemplateOutlet="feedback" />
+      }
+      @if (storage) {
+        <p>Original files · London time. Expired files cannot be retrieved.</p>
+        @for (row of data.meta.recent; track row.id) {
+          @let v = row.values;
+          <div class="toolbar file">
+            <strong>{{ v['Filename'] }}</strong>
+            <span>{{ v['Format'] }} · {{ report.qty(v['Bytes'], 'byte') }}</span>
+            <span>{{ v['Generated'] }} · Expires {{ v['Expires'] }}</span>
+            <button [disabled]="report.busy" (click)="original(row, true)">Download original</button>
+          </div>
+        } @empty { <p>No retained files available.</p> }
+      } @else {
+      <p>
+        The last five files are stored in memory until you leave or reload this page. Times are in
+        London time.
+      </p>
+      @for (file of files(); track file) {
+        <div class="toolbar file">
+          <strong>{{ file.name }}</strong
+          ><span>{{ report.qty(file.blob.size, 'byte') }}</span><span>{{ file.time }}</span
+          ><button [disabled]="checking() || report.busy" (click)="again(file)">Download</button>
+        </div>
+      } @empty {
+        <p>No files stored on this page.</p>
+      }
+      }
+      @if (message()) { <p class="feedback" role="status" aria-live="polite">{{ message() }}</p> }
+    </section>
+  </div>
+</div>
+
+<ng-template #feedback>
+  @let task = report.centreTask;
+  @let label = task === 'original' || task === 'email' || task === 'rerun' ? fileLabel + ' · ' : '';
+  @if (report.busy || report.notice) {
+    <p class="feedback" role="status" aria-live="polite">{{ label }}{{ report.busy ? progress : report.notice }}</p>
+  } @else if (report.error) {
+    <p class="feedback warning" role="alert">{{ label }}{{ report.error }}</p>
+  }
+</ng-template>
