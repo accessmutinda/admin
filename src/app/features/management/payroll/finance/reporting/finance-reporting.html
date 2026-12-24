@@ -609,10 +609,14 @@
   } @else if (area === 'attendance-reports') {
     <cv-attendance-report [report]="this" />
   } @else {
+    @let compact = area === 'supplier-invoices' || area === 'pay-runs' || area === 'reconciliation';
+    @let numericColumns = area === 'pay-runs' ? ['Work records', 'Gross'] : ['Lines', 'Total', 'Paid', 'Balance'];
+    @let dateColumns = area === 'pay-runs' ? ['Starts', 'Ends', 'Payday'] : ['Issued', 'Due'];
     @if (area === 'service-types') {
       <cv-service-catalogue [report]="this" [meta]="m" />
     } @else {
-      <section class="filters">
+      <section class="filters" [class.compact-filters]="compact"
+        [class.reconciliation-filters]="area === 'reconciliation'">
         @if (dated) {
           <label
             ><span><i aria-hidden="true">calendar_month</i>From</span
@@ -656,7 +660,7 @@
         <button (click)="load(1, true)">Reset</button
         ><button class="primary" (click)="load()" [disabled]="busy">Apply filters</button>
       </section>
-      <div class="finance-summary">
+      <div class="finance-summary" [class.compact-summary]="compact">
         @for (metric of m.metrics | keyvalue: null; track metric.key) {
           <article
             class="metric co-stat co-surface"
@@ -727,7 +731,7 @@
         }
       </p>
     }
-    <section class="builder" [class.catalogue-activity]="area === 'service-types'">
+    <section class="builder" [class.compact-register]="compact" [class.catalogue-activity]="area === 'service-types'">
       <div class="line">
         <h2 class="grow">
           <i aria-hidden="true">{{ heading(source)[1] }}</i
@@ -773,6 +777,17 @@
           ><button (click)="claims = []">Clear selection</button>
         </div>
       }
+      @if (compact) {
+        <label class="compact-sort">Sort by
+          <mat-select cvSelect aria-label="Sort by" placeholder="Default order"
+            [value]="m.filters.order" (selectionChange)="pageTo(1, $event.value)">
+            @for (c of columns; track c) {
+              <mat-option [value]="c">{{ columnTitle(c) }} ↑ Ascending</mat-option>
+              <mat-option [value]="'-' + c">{{ columnTitle(c) }} ↓ Descending</mat-option>
+            }
+          </mat-select>
+        </label>
+      }
       <div class="scroll">
         <table>
           <thead>
@@ -781,7 +796,7 @@
                 <th>Bill</th>
               }
               @for (c of columns; track c) {
-                <th>
+                <th [class.numeric-cell]="compact && numericColumns.includes(c)">
                   <button class="link" (click)="sort(c)">
                     {{ columnTitle(c) }}
                     {{ m.filters.order === c ? '↑' : m.filters.order === '-' + c ? '↓' : '' }}
@@ -810,7 +825,11 @@
                   </td>
                 }
                 @for (c of columns; track c) {
-                  <td [attr.data-label]="columnTitle(c)">{{ row.values[c] ?? '—' }}</td>
+                  <td [attr.data-label]="columnTitle(c)"
+                    [class.numeric-cell]="compact && numericColumns.includes(c)">
+                    {{ compact && dateColumns.includes(c)
+                      ? (displayCell(row.values[c]) || '—') : (row.values[c] ?? '—') }}
+                  </td>
                 }
                 @if (!builder && area !== 'service-types') {
                   <td>
