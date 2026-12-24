@@ -9,7 +9,6 @@ import {
 } from '../features/management/shared/management.store';
 import { seedCareDemo } from './care-demo';
 import { seedSystemOperations } from './system-demo-operations';
-import { seedSystemFinance } from './system-demo-finance';
 import { seedSystemQuality } from './system-demo-quality';
 import { seedStaffPortal } from './staff-portal-demo';
 import { seedSystemCommunications } from './system-demo-communications';
@@ -48,7 +47,6 @@ export function seedSystemDemo(
   }
   let next = seedCareDemo(data, today);
   next = seedSystemOperations(next, today, now);
-  next = seedSystemFinance(next, today);
   next = seedSystemQuality(next, today);
   next = seedStaffPortal(seedSystemCommunications(next, today), today);
   next = seedSystemAcademy(next, today);

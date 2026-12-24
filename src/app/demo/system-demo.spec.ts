@@ -3,7 +3,6 @@ import { seedSystemCompany } from './system-demo-company';
 import { DEMO_EMAIL } from './business-fixtures';
 import type { WorkspaceData, Company } from '../features/management/shared/management.store';
 import { ASSESSMENT_TEMPLATES } from '../features/management/quality/quality.models';
-import { invoiceTotal } from '../features/management/payroll/payroll.models';
 
 const blank = (): WorkspaceData => ({
   people: [],
@@ -80,37 +79,11 @@ describe('Connected system demonstration', () => {
       upgraded.journal!.entries.length,
     );
   });
-  it('keeps financial records tied to completed visits and reconciles payroll lines', () => {
-    const data = seedSystemDemo(blank(), today, now),
-      rota = data.rota!,
-      payroll = data.payroll!;
-    expect(payroll.runs).toHaveLength(6);
-    expect(rota.ecm!.invoices).toHaveLength(48);
-    const billed = new Set<string>();
-    for (const invoice of rota.ecm!.invoices)
-      for (const line of invoice.lines) {
-        const visit = rota.visits.find((item) => item.id === line.visitId)!;
-        expect(visit.clientId).toBe(invoice.clientId);
-        expect(visit.date).toBe(line.date);
-        expect(visit.attendance.every((attendance) => attendance.end)).toBe(true);
-        expect(line.amount).toBe(line.hours * line.rate);
-        expect(billed.has(line.visitId)).toBe(false);
-        billed.add(line.visitId);
-      }
-    for (const run of payroll.runs)
-      for (const line of run.lines) {
-        const work = line.workIds.map((id) => payroll.work.find((record) => record.id === id)!);
-        expect(
-          work.every((record) => record.personId === line.personId && record.runId === run.id),
-        ).toBe(true);
-        expect(line.hours).toBe(work.reduce((sum, record) => sum + record.actualHours, 0));
-        expect(line.total).toBe(line.basic + line.overtime + line.allowances + line.adjustment);
-        expect(line.basic).toBe(Math.round(line.hours * line.rate * 100) / 100);
-      }
-    for (const invoice of payroll.invoices)
-      expect(
-        invoice.payments.reduce((sum, payment) => sum + payment.amount, 0),
-      ).toBeLessThanOrEqual(invoiceTotal(invoice));
+  it('does not generate payroll, invoices or claims', () => {
+    const data=seedSystemDemo(blank(),today,now);
+    expect(data.payroll?.runs??[]).toEqual([]);
+    expect(data.payroll?.invoices??[]).toEqual([]);
+    expect(data.rota?.ecm?.invoices??[]).toEqual([]);
   });
 
   it('preserves existing records and edits and does not duplicate a completed seed', () => {
@@ -136,11 +109,11 @@ describe('Connected system demonstration', () => {
     expect(data.journal!.tasks[0]).toBe(source.journal.tasks[0]);
     expect(data.permissions).toBe(source.permissions);
     data.journal!.tasks[1].title = 'Edited demo task';
-    data.payroll!.invoices.pop();
+
     const again = seedSystemDemo(data, '2026-10-25', now);
     expect(again).toBe(data);
     expect(again.journal!.tasks[1].title).toBe('Edited demo task');
-    expect(again.payroll!.invoices).toHaveLength(5);
+    expect(again.payroll).toBe(data.payroll);
   });
 
   it('keeps quality, inspector, training and communications references valid', () => {

@@ -94,10 +94,9 @@ describe('New workspace demonstration records', () => {
   it('upgrades an existing company without resurrecting removed records or unrelated fixtures', () => {
     const data = seedSystemDemo(blank(), today, now);
     data.systemDemoVersion = 3;
-    data.payroll!.invoices.pop();
-    const count = data.payroll!.invoices.length;
+    const original = data.payroll;
     const next = seedSystemDemo(data, today, now);
-    expect(next.payroll!.invoices).toHaveLength(count);
+    expect(next.payroll).toEqual(original);
     const cleared = {
       ...blank(),
       systemDemoVersion: 3,
