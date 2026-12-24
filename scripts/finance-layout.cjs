@@ -43,9 +43,11 @@ const options = [
 const cols = ['Invoice', 'Contract', 'Total', 'Status'];
 function data(area) {
   const facets = Object.fromEntries(
-    (area === 'supplier-invoices'
+    (['supplier-invoices', 'pay-runs'].includes(area)
       ? ['status']
-      : ['status', 'service', 'funder', 'worker', 'client', 'contract', 'role']
+      : area === 'reconciliation'
+        ? ['client', 'contract', 'funder', 'service', 'status']
+        : ['status', 'service', 'funder', 'worker', 'client', 'contract', 'role']
     ).map((k) => [k, options]),
   );
   const row = {
@@ -54,6 +56,28 @@ function data(area) {
     values: { Invoice: 'QA-01', Contract: 'QA-SUP', Total: '£1,250.00', Status: 'Draft' },
     actions: [],
   };
+  if (area === 'supplier-invoices' || area === 'reconciliation') {
+    row.values = {
+      Invoice: 'QA-01', Party: 'Synthetic supplier', Contract: 'QA-SUP-2312',
+      Issued: '2026-12-20', Due: '2027-01-20', Lines: '1', Total: '£1,250.00',
+      Paid: '£0.00', Balance: '£1,250.00', Status: 'Recorded',
+    };
+    row.actions = ['confirm', 'cancel'];
+    row.lines = [{ Description: 'Synthetic service', Amount: '£1,250.00' }];
+  }
+  if (area === 'reconciliation') {
+    row.values = { Type: 'Supplier', ...row.values };
+    row.actions = [];
+  }
+  if (area === 'pay-runs') {
+    row.values = {
+      Name: 'QA weekly run', Starts: '2026-12-14', Ends: '2026-12-20', Payday: '2026-12-24',
+      Frequency: 'Weekly', 'Work records': '1', Gross: '£1,250.00', Status: 'Draft',
+      'Payment reference': null,
+    };
+    row.actions = ['confirm', 'cancel'];
+    row.lines = [{ Kind: 'Synthetic work', Hours: '35', 'Gross estimate': '£1,250.00' }];
+  }
   if (process.env.DIALOGS) {
     if (area === 'funding-contracts') row.actions = ['edit-source'];
     if (area === 'supplier-invoices') {
@@ -85,7 +109,7 @@ function data(area) {
     company_id,
     facets,
     filters: {},
-    columns: cols,
+    columns: ['supplier-invoices', 'pay-runs', 'reconciliation'].includes(area) ? Object.keys(row.values) : cols,
     today: '2026-12-24',
     start: '2026-11-25',
     end: '2026-12-24',
@@ -100,8 +124,8 @@ function data(area) {
         Overdue: '0',
       },
       reconciliation: {
-        Records: '1',
-        'Client outstanding': '£0.00',
+        Records: '2',
+        'Client outstanding': '£1,250.00',
         'Supplier outstanding': '£0.00',
       },
       'pay-runs': { Records: '1', 'Gross estimate': '£1,250.00' },
@@ -128,7 +152,26 @@ function data(area) {
   };
   if (process.env.EMPTY)
     return { count: 0, next: null, previous: null, results: [], meta: { ...meta, metrics: {} } };
-  return { count: 1, next: null, previous: null, results: [row], meta };
+  const results = [row];
+  if (area === 'exports-downloads') {
+    Object.assign(row.values, {
+      'Request ID': '00000000-0000-4000-8000-000000000001',
+      Requested: '24/12/2026 14:30', Status: 'Generated', Delivery: 'History',
+    });
+    results.push({
+      ...row, id: 'qa-email',
+      values: { ...row.values, 'Request ID': '00000000-0000-4000-8000-000000000002',
+        Name: 'Weekly attendance summary', Delivery: 'Email failed', Retryable: 'Yes', Protection: 'AES ZIP' },
+    });
+  }
+  if (area === 'reconciliation') {
+    results.push({
+      ...row, id: 'qa-client',
+      values: { ...row.values, Type: 'Client', Invoice: 'QA-02', Party: 'Synthetic account',
+        Contract: 'QA-CON-314', Status: 'Approved' },
+    });
+  }
+  return { count: results.length, next: null, previous: null, results, meta };
 }
 const fonts = new Map();
 async function mock(route) {
@@ -314,6 +357,8 @@ async function mock(route) {
             );
           })
           .map((c) => c.querySelector('h2')?.innerText);
+        const history = root.querySelector('.export-history');
+        if (history && history.scrollWidth > history.clientWidth + 1) throw Error('History overflow at ' + innerWidth);
         const mobileRows =
           innerWidth > 760 ||
           [...root.querySelectorAll('.builder td[data-label]')].every(
@@ -368,20 +413,11 @@ async function mock(route) {
           (await cards.allTextContents()).join(' ').includes(labels[name]),
           name + ' metric title',
         );
-        const note = finance
-          .locator(
-            name === 'attendance'
-              ? 'details:has-text("Calculation and field notes")'
-              : '.metric-notes',
-          )
-          .first();
-        const trigger = note.locator('summary');
-        await trigger.focus();
-        await page.keyboard.press('Enter');
-        assert(await note.evaluate((e) => e.open));
-        await page.keyboard.press('Escape');
-        assert(await note.evaluate((e) => !e.open && e.contains(document.activeElement)));
       }
+      assert.equal(
+        await finance.locator('summary').filter({ hasText: /How these figures are calculated|Calculation and field notes/ }).count(),
+        0,
+      );
 
       const surface =
         name === 'invoice' || dialogs[name]
@@ -523,6 +559,28 @@ async function mock(route) {
         });
         await settle();
         const desktop = await capture();
+        if (name === 'exports' && !process.env.EMPTY) {
+          const history = finance.locator('.export-history tbody tr');
+          assert.equal(await history.count(), 2);
+          const first = history.first();
+          assert.match(await first.innerText(), /24\/12\/2026 14:30/);
+          assert(await first.evaluate((row) => row.offsetHeight <= 70), 'Compact export history');
+          assert.equal(await history.last().getByRole('button', {name: 'Retry email'}).count(), 1);
+        }
+        if (!process.env.EMPTY && ['supplier', 'payruns', 'reconciliation'].includes(name)) {
+          const cards = finance.locator('.compact-summary article');
+          assert.equal(await cards.evaluateAll((items) =>
+            new Set(items.map((item) => item.offsetTop)).size), 1, 'Desktop summary rows');
+          const rows = finance.locator('.compact-register tbody tr');
+          if (name === 'reconciliation') {
+            assert.equal(await rows.count(), 2);
+            assert.match(await rows.nth(0).innerText(), /QA-SUP-2312/);
+            assert.match(await rows.nth(1).innerText(), /QA-CON-314/);
+          }
+          const registerRow = rows.first();
+          assert.match(await registerRow.innerText(), /20\/12\/2026/);
+          assert(await registerRow.evaluate((row) => row.offsetHeight <= 52), 'Compact register row');
+        }
         all[name] = [desktop];
         console.log(
           name,
