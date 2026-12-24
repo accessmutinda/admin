@@ -147,16 +147,6 @@ footer {
   margin: 6px 0;
   font-size: 11px;
 }
-details {
-  font-size: 11px;
-  margin: 6px 0 9px;
-}
-summary {
-  cursor: pointer;
-  color: #00528c;
-  font-weight: 700;
-  width: fit-content;
-}
 .records {
   max-width: 100%;
   overflow: auto;

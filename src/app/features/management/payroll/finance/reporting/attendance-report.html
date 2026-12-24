@@ -134,27 +134,6 @@
     <i aria-hidden="true">info</i>Verify logged times, approvals and contract rates before claiming.
     Each visit counts once. Hours, variances and estimates use individual worker logs.
   </p>
-  <details #notes (keydown.escape)="notes.open = false">
-    <summary>Calculation and field notes</summary>
-    <p>
-      Billable visits have at least one unclaimed, valid worker log on a published booking with an
-      effective contract. Estimates sum elapsed hours at the effective rate per worker. Held and claimed logs are excluded.
-      Percentages use all distinct matching visits. Missing starts cannot count as late.
-    </p>
-    <p>
-      {{ approvedWork }}
-    </p>
-    <p>
-      @if (m.metrics['Late threshold'] != null) {
-        ECM counts arrivals at least {{ r.qty(m.metrics['Late threshold'], 'minute') }} after the planned
-        start as late.
-      } @else {
-        The ECM lateness threshold is unavailable.
-      }
-      Time-sensitive calls count as late only beyond their own tolerance. Duration variance is actual minus planned minutes for eligible completed logs. Positive means overrun, negative means underrun and zero means equal duration. A dash means unavailable. SU code and SS reference
-      are separate identifiers.
-    </p>
-  </details>
   @if (r.claims.length) {
     <div class="toolbar">
       <button class="primary" (click)="r.open('claim', r.claims[0])">

@@ -772,30 +772,3 @@ tr:hover td {
     row-gap: 8px;
   }
 }
-
-.metric-notes {
-  margin-bottom: 12px;
-  font: 400 12px/1.5 var(--font-sans);
-  overflow-wrap: anywhere;
-}
-.metric-notes summary {
-  cursor: pointer;
-  width: fit-content;
-  color: var(--blue);
-  font-weight: 700;
-  padding-block: 4px;
-}
-.metric-notes summary:focus-visible {
-  outline: 2px solid #007caa;
-  outline-offset: 2px;
-}
-.metric-notes p {
-  margin-top: 4px;
-  max-width: 95ch;
-}
-@media (pointer: coarse), (max-width: 760px) {
-  .metric-notes summary {
-    min-height: 44px;
-    padding-block: 12px;
-  }
-}

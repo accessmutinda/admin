@@ -1,7 +1,7 @@
 import { RouterTestingHarness } from '@angular/router/testing';
 import { response, setup } from '../finance.test-support';
 import { attendanceMetrics } from './attendance-report';
-import { metricLabel, guidance } from './finance-metrics';
+import { metricLabel } from './finance-metrics';
 import { reportColumnTitle } from './report-builder';
 
 describe('Finance measurement scopes', () => {
@@ -19,8 +19,6 @@ describe('Finance measurement scopes', () => {
     );
     expect(metricLabel('reconciliation', 'Client outstanding')).toBe('Outstanding Client Balance');
     expect(metricLabel('pay-runs', 'Gross estimate')).toBe('Gross Pay Estimate');
-    expect(guidance['overview'].join(' ')).toContain('excludes unbilled visits');
-    expect(guidance['pay-runs'].join(' ')).toContain('Export does not confirm payment');
   });
 
   it('labels legacy fields without changing keys or workbook columns', () => {
@@ -51,7 +49,7 @@ describe('Finance measurement scopes', () => {
     );
   });
 
-  it('renders scoped guidance and accessible chart titles without exposing internal labels', async () => {
+  it('keeps Overview metrics and accessible chart titles without calculation notes', async () => {
     const { api } = setup();
     const data = response();
     Object.assign(data.meta.metrics, {
@@ -69,11 +67,19 @@ describe('Finance measurement scopes', () => {
     expect(root.querySelector('.graphs table')!.getAttribute('aria-label')).toBe(
       'Service-Type Mix (Approved Invoice Hours)',
     );
-    const details = root.querySelector<HTMLDetailsElement>('.metric-notes')!;
-    details.querySelector('summary')!.click();
-    expect(details.open).toBe(true);
-    expect(details.textContent).toContain('issue date');
-    details.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(details.open).toBe(false);
+    expect(root.querySelector('.metric-notes')).toBeNull();
+    expect(root.textContent).not.toContain('How these figures are calculated');
   });
+
+  for (const area of ['funding-contracts', 'attendance-reports', 'billing', 'pay-runs']) {
+    it('omits calculation dropdowns on ' + area, async () => {
+      setup();
+      const h = await RouterTestingHarness.create('/manage/finance/' + area);
+      await h.fixture.whenStable();
+      h.detectChanges();
+      const root = h.routeNativeElement!;
+      expect(root.querySelector('mat-select')).not.toBeNull();
+      expect(root.textContent).not.toMatch(/How these figures are calculated|Calculation and field notes/);
+    });
+  }
 });

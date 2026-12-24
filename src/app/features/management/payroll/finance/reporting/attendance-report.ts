@@ -1,4 +1,4 @@
-import { metricLabel, approvedWork } from './finance-metrics';
+import { metricLabel } from './finance-metrics';
 import { numberText, quantity } from './finance-wording';
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -112,7 +112,7 @@ export function attendanceMetrics(m: Record<string, string | null>) {
   styleUrl: './attendance-report.css',
 })
 export class AttendanceReport {
-  readonly approvedWork = approvedWork;
+
   @Input({ required: true }) report!: FinanceReporting;
   readonly metrics = attendanceMetrics;
   readonly title = attendanceTitle;

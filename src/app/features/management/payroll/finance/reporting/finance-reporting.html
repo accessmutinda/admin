@@ -117,13 +117,6 @@
 }
 @if (result; as data) {
   @let m = data.meta;
-  @if (calculationNotes.length) {
-    <details class="metric-notes" #notes (keydown.escape)="notes.open = false">
-      <summary>How these figures are calculated</summary>
-      <p>Figures cover all matching records within your access. A dash means unavailable.</p>
-      @for (note of calculationNotes; track note) { <p>{{ note }}</p> }
-    </details>
-  }
   @if (building) {
     <div class="report-workspace">
       <div class="settings">

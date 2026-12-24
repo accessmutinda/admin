@@ -1,4 +1,4 @@
-import { guidance, metricLabel, metricNote } from './finance-metrics';
+import { metricLabel, metricNote } from './finance-metrics';
 import { PresetLibrary } from './preset-library';
 import type { ExportOutput } from './export-report';
 import { ExportCentre } from './export-centre';
@@ -246,10 +246,6 @@ export class FinanceReporting {
   readonly metrics = metrics;
   readonly metricLabel = metricLabel;
   readonly metricNote = metricNote;
-  get calculationNotes() {
-    if (this.area === 'attendance-reports') return [];
-    return guidance[this.source] ?? [];
-  }
   graphs: ReturnType<typeof charts> = [];
   range = '30';
   searches: Fields = {};
