@@ -105,6 +105,33 @@ export class AcademyStructureEditor {
   protected addUpload(item: AcademyLesson) {
     this.openLesson(item);
   }
+  protected attachVideo(item: AcademyLesson, lessonId: string) {
+    const lesson = this.course?.lessons.find((l) => l.id === lessonId);
+    if (
+      !this.course ||
+      !lesson ||
+      lesson.videoId ||
+      !item.videoId ||
+      !this.unusedUploads().includes(item)
+    )
+      return;
+
+    lesson.videoId = item.videoId;
+    lesson.captionId = item.captionId;
+    lesson.transcript = item.transcript;
+    lesson.thumbnailId = item.thumbnailId || lesson.thumbnailId;
+    if (lesson.type === 'Reading') lesson.type = 'Video';
+
+    // A removed lesson may have returned both a video and documents to the queue.
+    if (item.handoutIds.length) {
+      item.videoId = item.captionId = item.transcript = item.thumbnailId = '';
+      item.type = 'Reading';
+    } else {
+      this.course.pendingLessons = this.unusedUploads().filter((l) => l.id !== item.id);
+    }
+    this.error.set('');
+    this.notice.set(`Video attached to “${lesson.title}”. Save Structure to retain the change.`);
+  }
   protected deleteUpload(item: AcademyLesson) {
     if (!this.course) return;
     this.course.pendingLessons = this.unusedUploads().filter((l) => l.id !== item.id);

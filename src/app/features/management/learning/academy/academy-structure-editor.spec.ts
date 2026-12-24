@@ -107,6 +107,45 @@ describe('Academy module and lesson workflow', () => {
     });
     page = TestBed.runInInjectionContext(() => new AcademyStructureEditor());
   });
+  it('saves a queued video with the existing lesson text and required handouts', async () => {
+    const course = page['course']!;
+    const lesson = course.lessons[0];
+    lesson.handoutIds = ['guide'];
+    lesson.requireResourceAck = true;
+    const video = {
+      ...lesson,
+      id: 'upload',
+      videoId: 'film',
+      captionId: 'cc',
+      transcript: 'Speech',
+      handoutIds: [],
+    };
+    course.pendingLessons = [video];
+    page['attachVideo'](video, lesson.id);
+    await page['save']();
+    expect(current.pendingLessons).toEqual([]);
+    expect(current.lessons).toEqual([
+      {
+        ...source().lessons[0],
+        type: 'Video',
+        videoId: 'film',
+        captionId: 'cc',
+        transcript: 'Speech',
+        handoutIds: ['guide'],
+        requireResourceAck: true,
+      },
+    ]);
+  });
+  it('keeps a second video queued when the lesson already has one', () => {
+    const course = page['course']!;
+    const lesson = course.lessons[0];
+    lesson.videoId = 'original';
+    const video = { ...lesson, id: 'upload', videoId: 'second' };
+    course.pendingLessons = [video];
+    page['attachVideo'](video, lesson.id);
+    expect(lesson.videoId).toBe('original');
+    expect(course.pendingLessons).toEqual([video]);
+  });
   it('renames modules and moves lessons using stable lesson identities', () => {
     page['openModule'](page['modules']()[0]);
     page['form'].title = 'Recognising concerns';

@@ -134,7 +134,7 @@
               <span class="material-symbols-outlined" aria-hidden="true">warning</span>Unused
               uploads ({{ unusedUploads().length }})
             </h3>
-            <p>Add these uploads to a module as lessons, or delete them from this course.</p>
+            <p>Attach a video to an existing lesson or add an upload as a new lesson.</p>
             @for (item of unusedUploads(); track item.id) {
               <article class="unused-upload">
                 <div class="unused-upload-title">
@@ -146,6 +146,24 @@
                 <small>{{
                   item.videoId ? 'Video · Not used in a module' : 'Resource · Not used in a module'
                 }}</small>
+                @if (item.videoId && course.lessons.length) {
+                  <label class="field"
+                    >Attach video to existing lesson
+                    <mat-select
+                      cvSelect
+                      placeholder="Choose a lesson"
+                      [attr.aria-label]="'Attach ' + uploadName(item) + ' to existing lesson'"
+                      (selectionChange)="attachVideo(item, $event.value)"
+                    >
+                      @for (target of course.lessons; track target.id) {
+                        <mat-option [value]="target.id" [disabled]="!!target.videoId">
+                          {{ target.moduleTitle }} · {{ target.title
+                          }}{{ target.videoId ? ' (has video)' : '' }}
+                        </mat-option>
+                      }
+                    </mat-select>
+                  </label>
+                }
                 <div class="actions">
                   <button
                     class="academy-button"
